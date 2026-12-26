@@ -317,8 +317,6 @@ html:not(.inTab) #tabPage{display:none}
 .cxMsg .xMeta button{color:var(--cx-text);opacity:.78;padding:2px 0}.cxMsg .xMeta button:hover{opacity:1;text-decoration:underline;text-underline-offset:3px}
 .cxMsg.you{margin-bottom:24px}
 .cxMsg .xMeta .cxStopOne{opacity:1;color:var(--red);border:1px solid color-mix(in srgb,var(--red) 40%,transparent);border-radius:var(--r,4px);padding:2px 9px;font-weight:600}.cxMsg .xMeta .cxStopOne:hover{background:#ff9a8a1f;text-decoration:none}
-.cxSteer{height:30px;padding:0 12px;border-radius:var(--r,4px);border:1px solid var(--line);background:none;color:var(--cx-text);font:600 12px var(--sans);cursor:pointer}
-.cxSteer{color:rgb(var(--acc));border-color:rgba(var(--acc),.45)}.cxSteer:hover{background:rgba(var(--acc),.12)}.cxSteer[hidden]{display:none}
 .cxActs{display:flex;gap:6px;align-items:center;margin-left:auto;flex:none}
 
 /* Older chats */
@@ -356,8 +354,8 @@ html:not(.inTab) #tabPage{display:none}
 .cxQueue header{display:flex;align-items:center;gap:8px;padding:4px 6px 4px 10px;border-bottom:1px solid var(--line)}
 .cxQueue header small{color:var(--cx-dim)}.cxQueue .sp{flex:1}
 .cxQueue>div{display:flex;align-items:center;gap:2px;padding:2px 6px 2px 10px}.cxQueue>div:hover{background:var(--cx-soft)}
-.cxQueue>div>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--cx-text)}
-.cxQueue button{height:24px;padding:0 8px;border-radius:var(--r,4px);color:var(--cx-dim);font:600 12px var(--sans);cursor:pointer;white-space:nowrap}.cxQueue button:hover{background:rgba(var(--acc),.14);color:var(--cx-text)}
+.cxQueue>div>span{cursor:text;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--cx-text)}
+.cxQueue button{height:24px;padding:0 8px;border-radius:var(--r,4px);color:var(--cx-dim);font:600 12px var(--sans);cursor:pointer;white-space:nowrap}.cxQueue button:hover{background:rgba(var(--acc),.14);color:var(--cx-text)}.cxQueue button.x{width:24px;padding:0;display:grid;place-items:center}.cxQueue button.x svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:1.6}
 /* chat list: menu button and pinned chats */
 .cxItem .cxDots{position:absolute;right:30px;top:50%;translate:0 -50%;width:22px;height:22px;border-radius:var(--r,4px);display:none;place-items:center;color:var(--cx-dim);background:var(--a-bg,#26272c);cursor:pointer}
 .cxItem .cxDots svg{width:13px;height:13px}.cxItem:hover .cxDots,.cxItem:focus-within .cxDots{display:grid}.cxItem .cxDots:hover{color:var(--cx-text)}
