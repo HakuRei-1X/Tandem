@@ -103,5 +103,5 @@
       if(!by.size)out.push(el('p','plNote','No copies yet. They are made when a model starts to work here, or with Copy now.'));s.replaceChildren(...out);
     };draw();
   }
-  P.items0.push(['video','Video tools','watch, cut, subtitles, on this PC',video,'This project'],['blender','Blender','look, render, export, let a model build',blend,'This project'],['safecopies','Safe copies','of Blender, Photoshop and video files',copies,'This project']);
+  P.items0.push(['video','Video tools','Trim or add subtitles',video,'This project'],['blender','Blender','Edit and render 3D files',blend,'This project'],['safecopies','Safe copies','Recover media files',copies,'This project']);
 })();

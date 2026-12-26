@@ -292,10 +292,27 @@ html:not(.inTab) #tabPage{display:none}
 #app #spaces :is([data-space=agents],[data-space=local]){display:none!important}
 .cxMore{display:flex;flex-direction:column;gap:2px;margin-top:auto;padding-top:8px;border-top:1px solid var(--cx-line)}
 .cxMore button{height:32px;padding:0 10px;border-radius:var(--r,4px);text-align:left;color:var(--cx-dim);font:600 13px var(--sans);cursor:pointer}
+.cxMore [data-more=find]{display:flex;align-items:center;justify-content:space-between;gap:4px;color:var(--cx-text)}
+.cxMore [data-more=find] kbd{font:500 11px var(--sans);color:var(--cx-dim);white-space:nowrap}
+.cxMore [data-more=find] kbd:empty{display:none}
+.cxMore button:focus-visible,.cxSide .cxSearch:focus-visible{outline:2px solid rgb(var(--acc));outline-offset:-2px}
 .cxMore button:hover{background:var(--cx-soft);color:var(--cx-text)}
 #tHome .homeMain nav>[data-go=chats]{grid-column:1/-1}
 #tHome .homeMain nav>:is([data-go=agents],[data-go=local]){display:none}
-@media(max-width:900px){#app #tabPage.panel:not(.sideOff){grid-template-columns:190px minmax(0,1fr)}#tabPage #logDock{display:none!important}.cxFolder{display:none}.cxPanes{grid-auto-columns:100%}}
+@media(max-width:900px){
+  #app #tabPage.panel:is(.logOff,.noChat):not(.sideOff){grid-template-columns:190px minmax(0,1fr)}
+  #app #tabPage.panel:not(.logOff,.noChat,.dockFull){grid-template-columns:minmax(0,1fr) minmax(328px,40%)}
+  #tabPage:not(.logOff,.noChat)>.cxSide{display:none}
+  .cxPanes{grid-auto-columns:100%}
+}
+@media(max-width:730px){
+  #app #tabPage.panel:not(.logOff,.noChat,.dockFull){grid-template-columns:minmax(0,1fr)}
+  #tabPage:not(.logOff,.noChat)>.cxMain{display:none}
+  #tabPage .cxHead{flex-wrap:wrap;gap:4px;padding:5px 8px}
+  #tabPage .cxFolder{max-width:42%}
+  #tabPage .cxHead .cxPill{padding-inline:5px}
+}
+@media(max-height:610px){.cxMore button{height:28px}.cxSide{gap:5px}.cxSaved{display:none}}
 /* Codex and Claude: state, limits and controls */
 .cxMain{grid-template-areas:"head" "use" "pipe" "log" "status" "comp";grid-template-rows:auto auto auto minmax(0,1fr) auto auto}
 .cxUseBar{grid-area:use;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));background:var(--cx-panel);border:1px solid var(--cx-pborder);border-block:0 1px;border-bottom-color:var(--cx-line)}

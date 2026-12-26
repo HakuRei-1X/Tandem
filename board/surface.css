@@ -393,7 +393,7 @@ html.tandemIdle .garnish *,html.tandemIdle .mark *,html.tandemIdle .clock i,html
 .wallMixer :disabled{opacity:.45;cursor:default}
 .wallMixer p{margin:12px 0 0;color:var(--mn-dim);font:12px/1.4 var(--sans)}
 .wallMixer p:empty{display:none}
-#boardKeys{width:100%;height:34px;margin:10px 0;justify-content:space-between}
+
 dialog.tandemKeys{width:min(450px,92vw);max-height:90vh;overflow:auto}
 .tandemKeys div{font-size:13px}
 .tandemKeys kbd{font:12px var(--mono);color:var(--dim)}

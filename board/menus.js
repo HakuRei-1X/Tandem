@@ -4,7 +4,7 @@
   window.meName=()=>preferredName||'You';
   const initials=()=>(preferredName||'').trim().split(/\s+/).filter(Boolean).slice(0,2).map(w=>Array.from(w)[0]).join('').toUpperCase()||'?';
   window.paintMe=()=>{
-    btn.innerHTML='<span class="meFace" aria-hidden="true"></span><span class="meName"></span>';
+    btn.innerHTML='<span class="meFace" aria-hidden="true"></span><span class="meName"></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m8 2 4 0 .6 2.2 1.8 1 2.2-.5 2 3.4-1.7 1.6v1.2l1.7 1.6-2 3.4-2.2-.5-1.8 1L12 18H8l-.6-1.8-1.8-1-2.2.5-2-3.4 1.7-1.6V9.5L1.4 8l2-3.4 2.2.5 1.8-1Z"/><circle cx="10" cy="10" r="3"/></svg>';
     $('.meFace',btn).textContent=initials();$('.meName',btn).textContent=preferredName||'Profile';
     btn.title=preferredName?preferredName+' · profile and settings':'Profile and settings';btn.setAttribute('aria-label',btn.title);
     window.tandemTabs?.paint();
@@ -16,26 +16,34 @@
     colors:'<path d="M10 3s5 5 5 8.500a5 5 0 0 1-10 0C5 8 10 3 10 3z"/><path d="M10 14a2.500 2.500 0 0 1-2.500-2.500"/>',fonts:'<path d="M4 16 8.500 4.500h1L14 16M5.600 12h6.800M15 16h2"/>',style:'<rect x="3" y="4" width="14" height="10" rx="1"/><path d="M7 17h6M10 14v3"/>',
     stats:'<path d="M3.500 16.500h13M6 13.500v-3M10 13.500v-8M14 13.500V8"/>',projects:'<path d="M3 6v9.500h14V7.500h-7L8.500 5H3z"/>',memory:'<path d="M5 3.500h10v13l-5-3-5 3z"/>',
     browser:'<circle cx="10" cy="10" r="6.500"/><path d="M3.500 10h13M10 3.500c4 4 4 9 0 13M10 3.500c-4 4-4 9 0 13"/>',mini:'<rect x="3" y="4" width="14" height="12" rx="1"/><path d="M10.500 10.500H17V16h-6.500z"/>',
+    keys:'<rect x="2" y="5" width="16" height="10" rx="2"/><path d="M5 8h1m2 0h1m2 0h1m2 0h1M6 12h8"/>',
+    permissions:'<path d="m10 2 7 3v4q0 6-7 9-7-3-7-9V5zM7 9l2 2 4-4"/>',
+    helpers:'<path d="M3 4h14v10H9l-5 3v-3H3zM6 8h8M6 11h5"/>',
     setup:'<path d="M3.500 6.500h7M14.500 6.500h2M3.500 13.500h2M9.500 13.500h7"/><circle cx="12.500" cy="6.500" r="1.800"/><circle cx="7.500" cy="13.500" r="1.800"/>',update:'<path d="M10 3.500V12M6.500 9l3.500 3.500L13.500 9M4 16.500h12"/>'};
   btn.setAttribute('aria-haspopup','menu');
   btn.onclick=e=>{
     e.stopPropagation();if(popFor==='me')return closeCtx();
-    closeCtx();popFor='me';const pop=$('#pop');anchorPop(btn);
+    closeCtx();popFor='me';btn.setAttribute('aria-expanded','true');const pop=$('#pop');anchorPop(btn);
     const item=([k,l])=>'<button type="button" role="menuitem" data-me="'+k+'"><svg viewBox="0 0 20 20" aria-hidden="true">'+ICON[k]+'</svg><span>'+l+'</span></button>';
     const part=(cls,name,list)=>'<div class="'+cls+'" role="group" aria-label="'+name+'">'+list.map(item).join('')+'</div>';
     pop.innerHTML='<div class="meMenu" role="menu" tabindex="-1" aria-label="Profile and settings"><section class="meCard"><header><span class="meFace" aria-hidden="true"></span><span><strong></strong><small></small></span></header>'+
       part('meTiles','Profile',[['name','Name'],['photo','Picture'],['github','GitHub']])+'</section><h4>Appearance</h4>'+
-      part('meTiles','Appearance',[['colors','Colors'],['fonts','Fonts'],['style','Wallpaper']])+'<h4>Tandem</h4>'+
-      part('meRows','Tandem',[['stats','Activity'],['projects','Projects'],['memory','Memory'],['browser','Browser'],['mini','Corner window']])+
+      part('meTiles','Appearance',[['colors','Colors'],['fonts','Fonts'],['style','Wallpaper']])+'<h4>Settings</h4>'+
+      part('meRows','Settings',[['helpers','Chat helpers'],['keys','Keyboard shortcuts'],['permissions','Permissions'],['memory','Memory'],['browser','Browser'],['mini','Corner window']])+
+      part('meFoot','Activity and projects',[['stats','Activity'],['projects','Projects']])+
       part('meFoot','Setup',[['setup','Set up'],['update','Updates']])+'</div>';
     $('.meFace',pop).textContent=initials();$('strong',pop).textContent=preferredName||'Add your name';
     const h=handle();$('header small',pop).textContent=h?'@'+h:'Saved on this PC';
     const note=(k,v)=>{const s=document.createElement('small');s.textContent=v;$('[data-me='+k+']',pop).append(s)},tip=(k,v)=>{$('[data-me='+k+']',pop).title=v};
-    tip('github',window.photoFrom?.()?'GitHub picture in use':GH.login?'Use the picture of @'+GH.login:'Connect GitHub');tip('photo','Picture and banner');tip('style','Wallpaper and cursor');tip('stats','Activity and usage');note('update',window.tandemVersion?'v'+window.tandemVersion:'');
+    tip('helpers','Notifications, game mode and chat behavior');tip('permissions','File access, commands and token limits');tip('setup','Install or connect models');tip('github',window.photoFrom?.()?'GitHub picture in use':GH.login?'Use the picture of @'+GH.login:'Connect GitHub');tip('photo','Picture and banner');tip('style','Wallpaper and cursor');tip('stats','Activity and usage');note('update',window.tandemVersion?'v'+window.tandemVersion:'');
     $('.meMenu',pop).onclick=ev=>{const k=ev.target.closest('[data-me]')?.dataset.me;if(!k)return;closeCtx();
+      if(k==='keys')return window.tandemKeys.show();
+      if(k==='helpers')return window.tandemPlus.settingsPage();
+      if(k==='permissions'){window.tandemTabs.showPanel();return $('[data-tab=perms]').click()}
       if(k==='github')return GH.login?window.githubPhoto(false):$('#ghBtn').click();if(k==='update')return window.tandemUpdate(true);if(k==='setup')return window.showWelcome();if(k==='memory')return window.tandemLearned.open();
       k==='name'?editProfile():window.showProfile(k)};
     $('.meMenu',pop).onkeydown=ev=>{
+      if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();closeCtx();btn.focus();return}
       const step={ArrowDown:1,ArrowRight:1,ArrowUp:-1,ArrowLeft:-1}[ev.key];if(!step)return;ev.preventDefault();
       const all=$$('[data-me]',pop),i=all.indexOf(document.activeElement);all[i<0?step>0?0:all.length-1:(i+step+all.length)%all.length].focus();
     };
@@ -75,7 +83,7 @@
 // What your AIs remember: the small memory every model reads. They add to it while you chat; you can add to it or remove things.
 (()=>{
   const box=$('#learned');if(!box)return;
-  box.innerHTML='<header><b>What your AIs remember</b><small>Every model reads the notes that fit and adds to them as you chat. Say "like last time" and Tandem also looks in your older chats. Click a note to change it.</small></header><ul></ul><form><input maxlength="200" placeholder="Add something to remember" aria-label="Add something to remember"><button class="btn" type="submit">Add</button></form><p role="alert" hidden></p>';
+  box.innerHTML='<header><b>What your AIs remember</b><small>Models use relevant notes from your chats. Select a note to edit it or pin it to include it every time. Say “like last time” to search older chats.</small></header><ul></ul><form><input maxlength="200" placeholder="Add something to remember" aria-label="Add something to remember"><button class="btn" type="submit">Add</button></form><p role="alert" hidden></p>';
   const ul=$('ul',box),input=$('input',box),err=$('p',box);let last='';
   const cwd=()=>window.tandemTabs?.find(window.tandemTabs.active)?.cwd||S.agents?.codex?.cwd||'';
   async function call(b){
@@ -89,11 +97,11 @@
       const li=document.createElement('li');li.innerHTML='<span></span><small></small><button type="button" title="Forget this">×</button>';
       $('span',li).textContent=x.text;$('small',li).textContent=x.kind==='lesson'?'Lesson':x.project?'This project':'You';
       const p=document.createElement('button');p.type='button';p.className='pin';p.textContent=x.pin?'Unpin':'Pin';p.title=x.pin?'Stop sending this every time':'Always send this one';p.onclick=()=>call({action:'pin',id:x.id,on:!x.pin});$('small',li).after(p);li.classList.toggle('pinned',!!x.pin);
-      const span=$('span',li);span.tabIndex=0;span.setAttribute('role','button');span.title='Click to change';
+      const span=$('span',li);span.tabIndex=0;span.setAttribute('aria-label','Edit note: '+x.text);span.setAttribute('role','button');span.title='Edit this note';
       const edit=()=>{const i=document.createElement('input');i.maxLength=200;i.value=x.text;i.setAttribute('aria-label','Change this note');let off=false;const end=async keep=>{if(off)return;off=true;if(!keep||i.value.trim()===x.text||!await call({action:'edit',id:x.id,text:i.value})){last='';call({action:'list'})}};i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();end(true)}else if(e.key==='Escape'){e.stopPropagation();end(false)}};i.onblur=()=>end(true);span.replaceWith(i);i.focus()};
       span.onclick=edit;span.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();edit()}};const del=$('button:last-child',li);del.setAttribute('aria-label','Forget: '+x.text);
       del.onclick=()=>call({action:'remove',id:x.id});return li}));
-    if(!items.length){const li=document.createElement('li');li.className='none';li.textContent='Nothing yet. It fills in as you chat.';ul.append(li)}
+    if(!items.length){const li=document.createElement('li');li.className='none';li.textContent='Add a preference below or let Tandem learn as you chat.';ul.append(li)}
   }
   $('form',box).onsubmit=async e=>{e.preventDefault();if(input.value.trim()&&await call({action:'add',text:input.value}))input.value=''};
   window.tandemLearned={open(){window.tandemTabs.showPanel();$('.tab[data-tab=memory]').click()},load:()=>call({action:'list'}),changed(){if(tab==='memory')call({action:'list'});else $('#membadge').hidden=false}};
@@ -163,25 +171,25 @@
     nav.onkeydown=e=>{const l=['chat','all','tokens','kept'],d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d){e.preventDefault();show(l[(l.indexOf(view)+d+4)%4],true)}};out.push(nav);
     if(view==='chat'){
       if(list.length&&!window.tandemTabs.cwd){const c=el('section','pmCard pmRow pmNeed'),b=el('button','btn go','Choose a folder');b.type='button';b.onclick=e=>{e.stopPropagation();P.folder(b)};c.append(el('b','','This chat has no project folder'),el('p','','Most models can only talk without one: no files and no commands.'),b);out.push(c)}
-      out.push(...(list.length?card('',...list.map(row)):[el('p','pmNone','Open a chat to see what its models may do.')]));
+      out.push(...(list.length?card('',...list.map(row)):[el('p','pmNone','Choose a model in the message box to manage its access.')]));
       const now=el('p','pmNone',every==='all'?'Commands never ask, in every project. ':every?'Only risky commands ask, in every project. ':inChat?'In some chats, commands run without asking. ':'Models ask before commands. '),go=el('button','pmMore','Change');go.type='button';go.setAttribute('aria-label','Change when commands ask');go.onclick=()=>show('all',true);if(every==='all')now.classList.add('warn');now.append(go);out.push(now);
-      if(list.length)out.push(el('p','pmNone','Models stay inside the project folder. Only full access, more folders or a command you allow reaches further.'));
+      if(list.length)out.push(el('p','pmNone','Models work in the project folder by default. Full access, extra folders and approved commands can give them access elsewhere.'));
     }else if(view==='all'||view==='tokens'){
-      const cmd=[setting('Every command',every==='all'?'Never asks, also for deleting and pushing.':every?'Runs by itself. Risky ones still ask.':'Models ask, except for what you always allowed.',every==='all'?'Every model runs every command in every project without asking, also deleting, pushing and changing Windows. Private files stay closed.':every?'Every model runs commands in every project without asking. Risky ones, such as deleting, pushing or changing Windows, still ask. Private files stay closed.':'',pickMode({ask:'Ask first',run:'Ask only for risky ones',all:'Never ask'},every==='all'?'all':every?'run':'ask','Every command',async v=>{if(!await setEvery(v==='run'||v==='all'&&v)){last='';paint(true)}}))];
+      const cmd=[setting('Every command',every==='all'?'No approval required, even to delete or push.':every?'Only risky commands need approval.':'Ask first unless you have already allowed the command.',every==='all'?'Every model runs every command in every project without asking, also deleting, pushing and changing Windows. Private files stay closed.':every?'Every model runs commands in every project without asking. Risky ones, such as deleting, pushing or changing Windows, still ask. Private files stay closed.':'',pickMode({ask:'Ask first',run:'Ask only for risky ones',all:'Never ask'},every==='all'?'all':every?'run':'ask','Every command',async v=>{if(!await setEvery(v==='run'||v==='all'&&v)){last='';paint(true)}}))];
       if(inChat){const b=el('button','btn','Ask again');b.type='button';b.onclick=async()=>{b.disabled=true;try{const d=await(await post('/allowrules',{sessionOff:true})).json();if(d.error)toast(d.error)}catch{toast('Cannot reach Tandem.')};b.disabled=false;load()};cmd.push(setting('Allowed in a chat','Some chats run commands without asking.','In the chats where you chose "Allow all in this chat", commands run without asking until Tandem restarts. Risky ones still ask.',b))}
       const subs=localStorage.tandemSubagents==='on',lim=+(localStorage.tandemLimit??0),at=+(localStorage.tandemFresh??100000),cap=+localStorage.tandemThink||0;
       if(view==='all')out.push(...card('',...cmd,setting('Subagents',subs?'Models may start helpers for big jobs. Uses more tokens.':'Models do everything themselves.',subs?'Any model may start helpers for parts of a big job, when it works in a project folder. Each one reads things for itself, so this uses more tokens. They run on the same model, follow the same rules and ask you the same questions. A local model runs them one after another. The full Claude and Codex agents can always start subagents.':'Models do everything themselves. The full Claude and Codex agents can always start subagents.',onOff(subs,'Subagents for every model',v=>{localStorage.tandemSubagents=v?'on':'off';last='';paint(true)}))),el('p','pmNone','For every model, in every chat.'));
       else out.push(...card('',
           setting('Fresh start',at?'Long chats go on with a short note.':'Models re-read the whole chat at every step.',at?'When a model has this much to re-read, it writes itself a short note and carries on with that. You still see the whole chat. Lower saves more tokens, higher remembers more details.':'Models re-read the whole chat at every step until it no longer fits. That uses the most tokens.',pickMode({' 0':'Off',' 70000':'At 70K',' 100000':'At 100K',' 150000':'At 150K',' 200000':'At 200K'},' '+at,'Fresh start for long chats',v=>window.tandemPermits.setFresh(v.trim()))),
           setting('Trim long results',trim?'Models read the start, errors and end.':'Models read every result in full.',trim?'Long output from commands and older files becomes the start, the errors and the end, so models do not read all of it again at every step.':'Models read every result in full again at every step.',onOff(trim,'Trim long results',v=>window.tandemPermits.setTrim(v))),
-          setting('Limit for one reply',lim?'Past this, the model asks whether to go on.':'Models never stop to ask about tokens.',lim?'Past this, the model waits and asks whether to go on. For Claude models you pick and connected models. Codex models cannot be paused, and local ones are free.':'',pickMode({' 0':'No limit',' 50000':'50K',' 150000':'150K',' 300000':'300K',' 500000':'500K',' 1000000':'1M'},' '+lim,'Token limit for one reply',v=>window.tandemPermits.setLimit(v.trim()))),
-          setting('Limit for thinking',cap?'Past this, the model stops thinking and answers.':'Models think as long as they want.',cap?'When a model has thought this much in one reply, it stops thinking and goes on or answers right away. The work itself is not cut off. For Claude models you pick, connected and local ones. Codex, OpenCode and the full Claude agent cannot be stopped this way.':'',pickMode({' 0':'No limit',' 1000':'1K',' 2000':'2K',' 4000':'4K',' 8000':'8K',' 16000':'16K'},' '+cap,'Limit for thinking in one reply',v=>{localStorage.tandemThink=v.trim();last='';paint(true)}))),el('p','pmNone','For every model, in every chat.'));
+          setting('Limit for one reply',lim?'Past this, the model asks whether to go on.':'No token limit per reply.',lim?'Past this, the model waits and asks whether to go on. For Claude models you pick and connected models. Codex models cannot be paused, and local ones are free.':'',pickMode({' 0':'No limit',' 50000':'50K',' 150000':'150K',' 300000':'300K',' 500000':'500K',' 1000000':'1M'},' '+lim,'Token limit for one reply',v=>window.tandemPermits.setLimit(v.trim()))),
+          setting('Limit for thinking',cap?'Past this, the model stops thinking and answers.':'No separate limit for thinking.',cap?'When a model has thought this much in one reply, it stops thinking and goes on or answers right away. The work itself is not cut off. For Claude models you pick, connected and local ones. Codex, OpenCode and the full Claude agent cannot be stopped this way.':'',pickMode({' 0':'No limit',' 1000':'1K',' 2000':'2K',' 4000':'4K',' 8000':'8K',' 16000':'16K'},' '+cap,'Limit for thinking in one reply',v=>{localStorage.tandemThink=v.trim();last='';paint(true)}))),el('p','pmNone','For every model, in every chat.'));
     }else{
       const group=(name,items)=>{const ul=el('ul');ul.append(...items);const c=el('section','pmCard');c.append(ul);out.push(el('h4','',name),c)};
       if(commands.length)group('Local and connected models in this project',commands.map(c=>kept(c.program?'Any '+c.text+' command':c.text,c.where?'In '+c.where:'',()=>post('/harness',{action:'allowed',cwd:window.tandemTabs?.cwd||'',remove:c.id}))));
       for(const [key,ids] of Object.entries(rules)){if(!ids?.length)continue;const i=key.indexOf('|');group((NAMES[key.slice(0,i)]||key.slice(0,i))+' in '+key.slice(i+1),ids.map(id=>kept(...say(id),()=>post('/allowrules',{remove:{key,id}}))))}
       if(total&&Object.keys(rules).length){const c=el('button','btn pmClear','Remove all for Codex and Claude');c.type='button';c.onclick=async()=>{if(await askUser('Forget everything you always allowed? Codex and Claude will ask again.','Remove all','Remove')){await post('/allowrules',{clear:true}).catch(()=>{});load()}};out.push(c)}
-      if(!total)out.push(el('p','pmNone','Nothing. When a model asks and you choose “Always”, it shows here.'));
+      if(!total)out.push(el('p','pmNone','Nothing. When you select “Always” on a permission request, you can review or revoke it here.'));
     }
     box.dataset.view=view;
     box.replaceChildren(...out);Picks.sync(box);box.scrollTop=same?top:0;

@@ -130,7 +130,7 @@
   const run=(k,p)=>post('/vault',{[k]:p}).then(r=>r.json()).then(r=>r.ok||toast('It is not there any more.')).catch(()=>toast('Could not open the file.'));
   const tally=(items,get)=>{const m=new Map();for(const i of items)for(const x of get(i)){const h=m.get(x[0]);h?h.n++:m.set(x[0],{x,n:1})}return [...m.values()].sort((a,b)=>b.n-a.n).map(v=>v.x)};
   const showLibrary=makeBrowser({id:'fileVault',title:'Library',star:'files',search:'Search files, folders and chats',one:'file',many:'files',use:'Add to chat',grid:true,
-    empty:'Files your models make and files you send show up here.',note:'From your chats. Files that were deleted or moved are left out.',
+    empty:'Send a file or ask a model to create one to see it here.',note:'Files from your chats. Moved or deleted files are hidden.',
     tabs:[['all','All'],['star','Starred'],['ai','Made by AI',i=>i.origin==='ai'],['user','Sent by you',i=>i.origin==='user']],
     filters:[{key:'by',label:'Model',all:'Any model',options:l=>tally(l,i=>i.by.map(m=>[m.label,m.label,mark(m)])),test:(i,v)=>i.by.some(m=>m.label===v)},
       {key:'kind',label:'Type',all:'Any type',options:l=>tally(l,i=>[[i.kind,KIND[i.kind]||i.kind,I[i.kind]]]),test:(i,v)=>i.kind===v},
@@ -206,7 +206,7 @@
     const foot=node('div','pgFoot');foot.append(press('pgLink','Copy name',()=>copy(i.name)));if(i.folder)foot.append(press('pgLink','Show in its folder',()=>showFolder(i)));out.append(foot);return out;
   }
   const showPlugins=makeBrowser({id:'pluginLibrary',title:'Plugins and skills',star:'plugins',search:'Search plugins and skills',one:'result',many:'results',use:'Use in chat',grid:true,
-    empty:'No plugins or skills yet. Add them in Codex or Claude Code and they show up here.',note:'Installed on this PC. Select one to see what is inside. “Use in chat” starts your message with it.',
+    empty:'No plugins or skills yet. Add them in Codex or Claude Code and they show up here.',note:'Select an item for details. “Use in chat” fills in a draft for you to review.',
     tabs:[['plugin','Plugins',i=>i.kind==='Plugin'],['skill','Skills',i=>i.kind==='Skill'],['star','Starred'],['all','All']],
     filters:[{key:'agent',label:'Works with',all:'Any model',options:()=>[['codex','Codex',icon('codex')],['claude','Claude',icon('claude')],['both','Both']].slice(claudeOff()?3:0),test:(i,v)=>v==='both'?i.agents.length>1:i.agents.includes(v)},
       {key:'from',label:'From',all:'Any plugin',options:l=>tally(l,i=>[[folderOf(i),folderOf(i)]]),test:(i,v)=>folderOf(i)===v}],
@@ -230,7 +230,7 @@
       const e=node('div','pgRow'+(sub?' sub':''));e.setAttribute('role','listitem');e.tabIndex=-1;const kids=i.kind==='Plugin'&&!sub?inside(i).length+i.commands.length:0,on=opened.has(keyOf(i));
       e.innerHTML=(sub?'':art(i))+'<div><b></b><p></p></div>'+(sub?'':'<span class="pgBy">'+i.agents.map(a=>mark(who(a))).join('')+'</span>')+'<button type="button" class="pgUse" tabindex="-1">Use</button>'+(kids?'<button type="button" class="pgOpen" tabindex="-1" aria-expanded="'+on+'" aria-label="What is inside '+esc(i.title)+'"><svg viewBox="0 0 12 12" class="chev"><path d="M3 4.5 6 7.5 9 4.5"/></svg></button>':'');
       $('b',e).textContent=i.title;$('p',e).textContent=i.description||i.kind;e.title=i.description||i.title;
-      const use=()=>{shutPlugs();usePlug(i)};$('.pgUse',e).onclick=ev=>{ev.stopPropagation();use()};e.use=use;
+      const use=()=>{shutPlugs();usePlug(i)};$('.pgUse',e).setAttribute('aria-label','Use '+i.title+' in chat');$('.pgUse',e).onclick=ev=>{ev.stopPropagation();use()};e.use=use;
       if(kids){e.flip=want=>{const now=opened.has(keyOf(i));if(want===now)return;now?opened.delete(keyOf(i)):opened.add(keyOf(i));$('.pgOpen',e).setAttribute('aria-expanded',!now);if(now){while(e.nextSibling?.classList?.contains('sub'))e.nextSibling.remove()}else e.after(...parts(i))};e.onclick=()=>e.flip()}else e.onclick=use;
       return e;
     };
@@ -244,7 +244,8 @@
         group('Plugins',hit.filter(i=>i.kind==='Plugin').slice(0,30));group('Skills',hit.filter(i=>i.kind==='Skill').slice(0,40));
       }else{
         const star=plugs.filter(i=>window.tandemStars.has('plugins',keyOf(i))),recent=plugs.filter(i=>lastUse(i)&&!star.includes(i)).sort((a,b)=>lastUse(b)-lastUse(a)).slice(0,4);
-        group('Starred',star);group('Used lately',recent);group('Plugins',plugs.filter(i=>i.kind==='Plugin'));group(OWN,plugs.filter(i=>i.kind==='Skill'&&!i.plugin));
+        const rest=plugs.filter(i=>!star.includes(i)&&!recent.includes(i));
+        group('Starred',star);group('Recent',recent);group('Plugins',rest.filter(i=>i.kind==='Plugin'));group(OWN,rest.filter(i=>i.kind==='Skill'&&!i.plugin));
       }
       if(!out.length){const n=node('div','pgNone');n.append(node('b','',words.length?'Nothing matches “'+q.value.trim()+'”':'No plugins yet'),node('p','',words.length?'Try another word.':'Add plugins or skills in Codex or Claude Code, then press the arrow above to look again.'));out.push(n)}
       list.replaceChildren(...out);const n=plugs.filter(i=>i.kind==='Plugin').length;info.textContent=plugAt?count(n,'plugin')+' · '+count(plugs.length-n,'skill'):'';
@@ -270,5 +271,5 @@
   document.addEventListener('pointerdown',e=>{if(pg&&!pg.el.contains(e.target)&&!pg.from.contains(e.target))shutPlugs()},true);
   addEventListener('resize',()=>shutPlugs());addEventListener('blur',()=>shutPlugs());
   window.openPlugins=showPlugins;window.openLibrary=showLibrary;
-  const tab=document.createElement('button');tab.type='button';tab.textContent='Library';tab.className='vaultTab';tab.onclick=e=>{e.stopPropagation();showLibrary()};nav.append(tab);
+  const tab=document.createElement('button');tab.type='button';tab.textContent='Library';tab.title='Find files sent or created in chats';tab.setAttribute('aria-haspopup','dialog');tab.className='vaultTab';tab.onclick=e=>{e.stopPropagation();showLibrary()};nav.append(tab);
 })();

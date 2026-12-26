@@ -3,7 +3,8 @@
   let list=[],changed=()=>{},open='',busy=false;
   const dlg=document.createElement('dialog');dlg.id='connectDlg';dlg.setAttribute('aria-labelledby','cnTitle');
   dlg.innerHTML='<header><h2 id="cnTitle">Connect an AI</h2><button type="button" class="cnClose" aria-label="Close"><svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></header>'+
-    '<p class="cnLead">Use your own API key. The provider bills your account, and messages you send to that AI go to its company. In a group chat it also reads the other replies.</p>'+
+    '<label class="cnClaude"><input type="checkbox" id="claudeSetting">Enable Claude in Tandem</label>'+
+    '<h3>API connections</h3><p class="cnLead">Choose a provider and enter your API key. The provider bills your account and receives your messages, including other replies in a group chat.</p>'+
     '<div class="cnList"></div>'+
     '<section class="cxCx"><button type="button" class="cxCxBtn">+ Custom OpenAI-compatible endpoint…</button>'+
       '<form class="cxCxForm" hidden autocomplete="off">'+
@@ -28,7 +29,7 @@
     const go=$('.primary',cxf),err=$('.cnErr',cxf);busy=true;go.disabled=true;go.textContent='Testing…';err.hidden=true;
     try{
       await call({action:'saveCustom',name:cxF('name').value,base:cxF('base').value,key:cxF('key').value,model:cxF('model').value});
-      cxShow(false);open='';paint();changed();toast('Custom endpoint is connected. Find it under + Model.');
+      cxShow(false);open='';paint();changed();toast('Custom endpoint is connected. Select it in the chat model picker.');
     }catch(x){err.textContent=x.message;err.hidden=false;go.disabled=false;go.textContent='Test and add'}
     finally{busy=false}
   };
@@ -84,7 +85,7 @@
     const which=()=>p.services.find(s=>s.name.toLowerCase()===pick.value.trim().toLowerCase()||s.id===pick.value.trim().toLowerCase()),go=button('Add key',()=>{},'primary');go.type='submit';
     f.append(l,k,note('The service you choose bills your account and reads what you send to its models.'),err,acts(button('Sign in with an account',b=>again(b,'Opening…',async()=>{const r=await(await post('/setup',{action:'login',id:'opencode',window:true})).json();if(r.error)throw Error(r.error);toast('Choose your service in the window that opened. Then press Look again.')})),button('Look again',look),sp(),go));
     f.onsubmit=async e=>{e.preventDefault();if(busy)return;const s=which();if(!s){err.textContent='Choose a service from the list.';err.hidden=false;return pick.focus()}busy=true;go.disabled=true;go.textContent='Checking…';err.hidden=true;
-      try{const r=await call({action:'save',id:'opencode',service:s.id,key:key.value});key.value='';paint();changed();toast(s.name+' is added'+(r.models?' with '+r.models+' models. Find them under + Model.':', but OpenCode lists no models for it yet.')+(r.tested?'':' It only checks the key when you use it.'))}catch(x){err.textContent=x.message;err.hidden=false;go.disabled=false;go.textContent='Add key';key.focus()}finally{busy=false}};
+      try{const r=await call({action:'save',id:'opencode',service:s.id,key:key.value});key.value='';paint();changed();toast(s.name+' is added'+(r.models?' with '+r.models+' models. Find them in the chat model picker.':', but OpenCode lists no models for it yet.')+(r.tested?'':' It only checks the key when you use it.'))}catch(x){err.textContent=x.message;err.hidden=false;go.disabled=false;go.textContent='Add key';key.focus()}finally{busy=false}};
     return f;
   }
   function paint(error=''){
@@ -138,7 +139,7 @@
         if(error){err.textContent=error;err.hidden=false}
         f.onsubmit=async e=>{
           e.preventDefault();if(busy)return;busy=true;go.disabled=true;go.textContent='Testing…';err.hidden=true;
-          try{await call({action:'save',id:p.id,key:key.value,region:sel?.value});key.value='';open='';paint();changed();toast(p.name+' is connected. Find it under + Model.')}
+          try{await call({action:'save',id:p.id,key:key.value,region:sel?.value});key.value='';open='';paint();changed();toast(p.name+' is connected. Select it in the chat model picker.')}
           catch(x){err.textContent=x.message;err.hidden=false;go.disabled=false;go.textContent=p.connected?'Test and update':'Test and connect';key.focus()}
           finally{busy=false}
         };
@@ -151,6 +152,15 @@
       return row;
     }));
   }
+    const enable=$('#claudeSetting',dlg);
+    enable.onchange=()=>{
+      if(!enable.checked&&(S.agents.claude?.busy||S.agents.claude?.queued)){
+        enable.checked=true;toast('Finish or stop Claude before disabling it.');return;
+      }
+      localStorage.claudeEnabled=enable.checked?'on':'off';
+      document.documentElement.classList.toggle('codexOnly',claudeOff());
+      if(claudeOff())window.pcPermissions?.reset();window.dispatchEvent(new Event('tandem-providers'));
+    };
   $('.cnClose',dlg).onclick=()=>dlg.close();
   dlg.onclose=()=>{open='';box.replaceChildren();cxShow(false);cxClear()}; // Leaves no typed key behind.
   const credits={};
@@ -178,6 +188,6 @@
       // Endpoints saved before Tandem kept context and thinking details: ask the server once, quietly.
       for(const p of list.filter(p=>p.custom&&p.models.some(m=>!p.info?.[m])))try{await call({action:'saveCustom',id:p.id});changed()}catch{}
     },
-    async show(mode){try{await call({action:'list'})}catch(e){return toast(e.message)}open=list.some(p=>p.custom&&p.id===mode)?mode:'';paint();if(mode==='custom')cxShow(true);dlg.showModal()}
+    async show(mode){enable.checked=!claudeOff();try{await call({action:'list'})}catch(e){return toast(e.message)}open=list.some(p=>p.custom&&p.id===mode)?mode:'';paint();if(mode==='custom')cxShow(true);dlg.showModal()}
   };
 })();

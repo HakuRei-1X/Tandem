@@ -30,7 +30,7 @@
     {id:'claude',name:'Claude Code',about:'Uses your Claude account',from:'claude.ai',ai:1},
     {id:'codex',name:'Codex',about:'Uses your ChatGPT account',from:'chatgpt.com',ai:1},
     {id:'local',name:'Local models',about:'Run on this PC. No account needed',ai:1},
-    {id:'cloud',name:'Other AIs',about:'Gemini, Grok, DeepSeek and more, with your own API key',ai:1},
+    {id:'cloud',name:'API providers',about:'Gemini, Grok, DeepSeek and more, with your own API key',ai:1},
     {id:'omp',name:'Tools for every model',about:'Local and connected models can edit files and run commands, with your OK (omp, free)',from:'omp.sh',hands:1},
     {id:'git',name:'Git',about:'Saves versions of your projects, so you can go back',from:'winget'},
     {id:'gh',name:'GitHub',about:'Puts projects online and brings in your picture',from:'winget'},
@@ -107,10 +107,10 @@
   window.showWelcome=(isFirst=false)=>{
     if(dlg.open)return;first=isFirst;state={};waiting='';folder='';
     const row=r=>'<li data-row="'+r.id+'"><i aria-hidden="true"></i><span class="wlText"><b>'+r.name+'</b><small>'+r.about+'</small></span><span class="wlState" role="status"></span><button type="button"></button></li>';
-    dlg.innerHTML='<header><h2 id="wlTitle">'+(first?'Welcome to Tandem':'Set up Tandem')+'</h2><p>Chat with your AIs one at a time, or let them work as a team. Everything here is optional.</p></header><div class="wlBody">'+
+    dlg.innerHTML='<header><h2 id="wlTitle">'+(first?'Welcome to Tandem':'Set up Tandem')+'</h2><p>Choose what to set up now. You can return from Settings at any time.</p></header><div class="wlBody">'+
       '<label class="wlField">What should we call you?<input class="wlName" maxlength="48" placeholder="Your name" autocomplete="nickname"></label>'+
-      '<h3>Your AIs <small>Pick any, or none</small></h3><ul>'+ROWS.filter(r=>r.ai).map(row).join('')+'</ul><h3>Let them work <small>Optional</small></h3><ul>'+ROWS.filter(r=>r.hands).map(row).join('')+'</ul><h3>Keep your work safe <small>Optional</small></h3><ul>'+ROWS.filter(r=>!r.ai&&!r.hands).map(row).join('')+'</ul>'+
-      '<h3>Project folder (optional)</h3><div class="wlDir"><span class="wlText"><b class="wlFolder"></b><small>For reading and changing files</small></span><button type="button">Choose</button></div><p class="wlErr" role="alert" hidden></p></div>'+
+      '<h3>Models and accounts</h3><ul>'+ROWS.filter(r=>r.ai).map(row).join('')+'</ul><h3>File and command access</h3><ul>'+ROWS.filter(r=>r.hands).map(row).join('')+'</ul><h3>Version history and sharing</h3><ul>'+ROWS.filter(r=>!r.ai&&!r.hands).map(row).join('')+'</ul>'+
+      '<h3>Project folder</h3><div class="wlDir"><span class="wlText"><b class="wlFolder"></b><small>Choose which files models can work with</small></span><button type="button">Choose</button></div><p class="wlErr" role="alert" hidden></p></div>'+
       '<footer><span class="wlCount" role="status"></span><button type="button" class="wlGo"></button></footer>';
     $('.wlName',dlg).value=preferredName;
     for(const r of ROWS)$('[data-row='+r.id+'] button',dlg).onclick=guard(()=>act(r.id));

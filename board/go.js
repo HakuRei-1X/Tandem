@@ -11,7 +11,7 @@
     [/^(permissions?|this chat|files?)$/,'Permissions, This chat',perm('chat')],[/^(all models|subagents?|commands?)$/,'Permissions, All models',perm('all')],[/^(tokens?|(token )?limits?|fresh start|trim long results)$/,'Permissions, Tokens',perm('tokens')],[/^(always )?allowed$/,'Permissions, Allowed',perm('kept')],
     [/^library$/,'Library',()=>window.openLibrary()],[/^plugins?$/,'Plugins',()=>window.openPlugins()],[/^(set ?up|set ?up (tandem|orbitry))$/,'Set up Tandem',()=>window.showWelcome()],[/^updates?$/,'Updates',()=>window.tandemUpdate(true)]];
   function place(s){
-    s=s.replace(/^(permissions?|tools?|settings?)\s*(,|>|\/|:)\s*/i,(m,a)=>/^perm/i.test(a)?'':'').trim().toLowerCase();const x=PLACES.find(p=>p[0].test(s));if(x)return {say:x[1],go:x[2]};
+    s=s.replace(/^(permissions?|tools?|settings?)\s*(,|>|\/|:)\s*/i,(m,a)=>/^perm/i.test(a)?'':'').trim().toLowerCase();if(/^diff( tab)?$/.test(s))s='changes tab';const x=PLACES.find(p=>p[0].test(s));if(x)return {say:x[1],go:x[2]};
     const l=window.tandemDaily?.places?.()||[],y=l.find(a=>a.n.toLowerCase()===s)||l.find(a=>a.n.toLowerCase().replace(/ tab$/,'')===s)||l.find(a=>s.length>3&&a.n.toLowerCase().includes(s));
     return y?{say:y.n,go:y.f}:{say:'Search for “'+s.slice(0,40)+'”',go:()=>window.tandemDaily.palette(s)};
   }

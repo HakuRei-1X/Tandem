@@ -10,6 +10,19 @@ try{await p.waitFor("window.tandemTabs&&tandemTabs.active&&TOKEN&&window.tandemW
  await p.eval("(()=>{const t=tandemTabs.find(tandemTabs.active);tandemTabs.setMembers(t,[{id:'claude|claude-opus-5-6',kind:'model',provider:'claude',model:'claude-opus-5-6',label:'Opus 5.6'}]);t.msgs.push({id:'q',time:Date.now(),who:'you',label:'You',text:'hi'},{id:'a',time:Date.now(),who:'claude|claude-opus-5-6',label:'Opus 5.6',provider:'claude',model:'claude-opus-5-6',text:'Hello'});tandemTabs.persist(t);tandemTabs.paint();tandemTabs.showPanel()})()");await look('start');
  for(const k of await p.eval("[...document.querySelectorAll('#logDock .tab[data-tab]')].map(b=>b.dataset.tab)")){await p.eval("document.querySelector('#logDock .tab[data-tab="+k+"]').click()");await look('tab '+k)}
  for(const v of ['chat','all','tokens','kept']){await p.eval("document.querySelector('#logDock .tab[data-tab=perms]').click();tandemPermits.show('"+v+"')");await look('permissions '+v)}
+ await p.click('[data-tab=display]');await p.key('ArrowRight');await sl(300);
+ ok(await p.eval("document.querySelector('[data-tab=diff]').getAttribute('aria-pressed')==='true'&&document.querySelectorAll('#logDock .tab[aria-pressed=true]').length===1"),'arrow keys switch to Changes and mark one current tab');
+ ok(await p.eval("document.querySelector('#pane-diff').scrollWidth<=document.querySelector('#pane-diff').clientWidth+1"),'the Changes empty state fits the panel');
+ for(const selector of ['#usageBtn','#themeBtn','#viewTabs [data-view=plugins]','.vaultTab','.cxMode','.cxAdd','.cxKit']){
+   await p.click(selector);await look(selector);await p.key('Escape');await sl(140);
+ }
+ await p.click('[data-more=connect]');await p.waitFor("document.querySelector('#connectDlg[open]')");
+ ok(await p.eval("document.querySelector('#claudeSetting').offsetWidth<40&&document.querySelector('#connectDlg').scrollWidth<=document.querySelector('#connectDlg').clientWidth+1"),'provider settings fit the dialog');
+ await p.eval("document.querySelector('#claudeSetting').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))");
+ ok(await p.eval("!document.querySelector('.appmenu')"),'no text actions for a checkbox');await shut();await sl(200);
+ await p.click('[data-more=find]');await p.eval("document.querySelector('.dyPal input').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:400,clientY:280}))");
+ ok(await p.eval("!!document.querySelector('dialog[open] .appmenu button')"),'text menu is available inside a modal');
+ await p.key('Escape');await sl(150);ok(await p.eval("!!document.querySelector('.dyPal[open]')&&!document.querySelector('.appmenu')"),'Escape closes just the text menu');await shut();
  const places=await p.eval("tandemDaily.places().map(x=>x.n)");ok(places.length>20,'the list of places',places.length);console.log(places.length+' places: '+places.join(', '));
  const SKIP=/sign|quit|restart|publish|delete|remove|reload|close tandem|discord|new chat|check for/i;
  for(let i=0;i<places.length;i++){if(SKIP.test(places[i]))continue;await p.eval("(()=>{try{tandemDaily.places()["+i+"].f()}catch(e){window.auditErr=String(e.stack||e)}})()");await look(places[i]);const e=await p.eval("(()=>{const e=window.auditErr;window.auditErr='';return e||''})()");if(e)found.push(places[i]+': THROWS '+e.slice(0,260));await shut()}

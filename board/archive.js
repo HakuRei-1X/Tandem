@@ -180,15 +180,16 @@ const Archive=(()=>{
   }
   function menu(){
     const dlg=$('#archive');
-    dlg.innerHTML=`<div class="archHead"><h3>Web & phone chats</h3><button class="btn" data-close>Close</button></div>
-      <p>Open your account to view synced chats. Sign in on the provider page if needed.</p>
+    dlg.innerHTML=`<div class="archHead"><h3>Import chats</h3><button class="btn" data-close>Close</button></div>
+      <p>To view chats online, open your provider. To import a local copy, choose an export below.</p>
       <div class="archActions"><button id="openGPT" class="btn">ChatGPT ↗</button><button class="btn" id="openClaude">Claude ↗</button></div>
       <h4>Import into Tandem history</h4>
       <p>Choose an official export ZIP or conversations JSON files. Text stays in this local profile. Import a newer export to update your history.</p>
-      <div class="archActions"><button class="btn" id="pickExport">Choose export…</button><span id="stats" role="status">${items.length} saved here</span></div>
+      <div class="archActions"><button class="btn" id="pickExport">Choose export…</button><button class="btn" data-older>Older chats</button><span id="stats" role="status">${items.length} saved here</span></div>
       <input id="exportFile" type="file" accept=".json,.zip" multiple hidden>
       <div class="archActions"><button class="btn" id="gptHelp">ChatGPT export guide</button><button class="btn" id="claudeHelp">Claude export guide</button></div>`;
     $('[data-close]',dlg).onclick=()=>dlg.close();
+    $('[data-older]',dlg).onclick=()=>{dlg.close();window.tandemTabs.older()};
     $('#openGPT').onclick=()=>cloud('https://chatgpt.com/');
     $('#openClaude').onclick=()=>cloud('https://claude.ai/');
     $('#gptHelp').onclick=()=>cloud('https://help.openai.com/en/articles/7260999-exporting-your-chatgpt-history-and-data');

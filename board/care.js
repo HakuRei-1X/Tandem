@@ -49,7 +49,7 @@
     if(!always){if(d.for!==d.version||seen===d.version)return;localStorage.tandemNews=d.version;if(window.tandemTabs.tabs().some(t=>t.msgs.length))toast('Tandem '+d.version+' is here. Tools, Tandem, What is new shows the changes.');return}
     const s=dialog('What is new in '+d.for),u=el('ul','plNews');for(const i of d.items)u.append(el('li','',i));s.append(u);
   }
-  P.groups[1].items.push(['safety','Safety net','undo risky commands',safety],['backup','Backup','chats, memory and settings',backup],['checkup','Check-up','find and fix problems',checkup],['report','Report a problem','nothing is sent by itself',report],['versions','Tandem versions','test versions, or go back',versions],['news','What is new','in this version',()=>news(true)]);
+  P.groups[1].items.push(['safety','Safety net','Review recovery options',safety],['backup','Backup','Chats, memory and settings',backup],['checkup','Check-up','Troubleshoot and clear space',checkup],['report','Report a problem','Review before sending',report],['versions','Tandem versions','Try or restore a version',versions],['news','What is new','Read release notes',()=>news(true)]);
   Object.assign(P,{care:{safety,backup,checkup,report,versions,news}});
   const t=setInterval(()=>{if(TOKEN&&window.tandemTabs){clearInterval(t);setTimeout(()=>news(),4000)}},500);
 })();

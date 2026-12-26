@@ -103,17 +103,30 @@
   mf.onclick=e=>{const v=e.target.closest('[data-v]')?.dataset.v;if(!v)return;view=v;paintMenu();mq.focus()};
   function openMenu(anchor,opts){
     if(M&&M.anchor===anchor&&!menu.hidden)return closeMenu();
-    M={anchor,...opts,more:new Set()};mq.value='';view='all';mq.hidden=!opts.models;menu.hidden=false;
+    M={anchor,...opts,more:new Set()};mq.value='';view='all';mq.hidden=!opts.models&&!opts.directory;menu.hidden=false;
+    menu.classList.toggle('cxDirectory',!!opts.directory);
+    const title=opts.directory?.title||'Models';
+    mq.placeholder=opts.directory?'Search all tools':'Search models';mq.setAttribute('aria-label',mq.placeholder);
+    ml.setAttribute('aria-label',title);ml.setAttribute('role',opts.directory?'group':'listbox');
+    ml.scrollTop=0;anchor.setAttribute('aria-expanded','true');
     if(opts.models){const m=M;m.finding=findLocal(()=>{m.finding=false;if(M===m)paintMenu()})}
     paintMenu();
-    const r=anchor.getBoundingClientRect(),w=opts.cols?Math.min(960,innerWidth-16):opts.models||opts.wide?330:220;menu.classList.toggle('cols',!!opts.cols);menu.style.width=w+'px';
+    const r=anchor.getBoundingClientRect();
+    const preferred=opts.directory?(opts.directory.back?560:948):(opts.models||opts.wide?330:220);
+    const w=Math.min(innerWidth-16,preferred);
+    menu.style.width=w+'px';
     menu.style.left=Math.max(8,Math.min(innerWidth-w-8,r.left))+'px';
     const below=innerHeight-r.bottom>360||r.top<innerHeight/2;
     menu.style.top=below?r.bottom+6+'px':'';menu.style.bottom=below?'':innerHeight-r.top+6+'px';
-    menu.style.maxHeight=Math.max(200,(below?innerHeight-r.bottom:r.top)-24)+'px';
-    (opts.models?mq:$('button',ml))?.focus();
+    menu.style.maxHeight=Math.max(160,(below?innerHeight-r.bottom:r.top)-24)+'px';
+    // A shorter result list should not move the search field as someone types.
+    if(opts.directory&&!below){
+      const y=menu.offsetTop;
+      menu.style.maxHeight=menu.offsetHeight+'px';menu.style.top=y+'px';menu.style.bottom='';
+    }
+    (opts.models||opts.directory?mq:$('button',ml))?.focus();
   }
-  function closeMenu(){menu.hidden=true;M=null}
+  function closeMenu(){M?.anchor.setAttribute('aria-expanded','false');menu.hidden=true;M=null}
   // Local models are listed once Local has looked them up; ask it to now if that never happened, then refresh.
   let finding=0;
   function findLocal(then){
@@ -124,7 +137,31 @@
   }
   function paintMenu(){
     const q=mq.value.trim().toLowerCase(),list=[];
-    for(const x of M.items||[])list.push({...x,group:x.group||''});
+    const dir=M.directory;
+    if(dir){
+      mf.replaceChildren();mf.hidden=!dir.back&&!q;mf.setAttribute('role','group');mf.setAttribute('aria-label','Tool navigation');
+      if(dir.back||q){
+        const back=document.createElement('button');back.type='button';back.textContent=q?'Clear search':'‹ All tools';
+        back.onclick=()=>{if(q){mq.value='';paintMenu();ml.scrollTop=0;mq.focus()}else{closeMenu();dir.back()}};
+        mf.append(back);
+      }
+      const words=q.split(/\s+/);
+      for(const x of (q?dir.all:M.items)){
+        const text=[x.label,x.hint,x.group,x.parent,x.keywords].join(' ').toLowerCase();
+        if(words.every(w=>text.includes(w)))list.push(x);
+      }
+      if(q){
+        const rank=x=>{const name=x.label.toLowerCase();return name===q?0:name.startsWith(q)?1:name.includes(q)?2:3};
+        list.sort((a,b)=>rank(a)-rank(b));
+      }
+      const label=document.createElement('strong');label.textContent=q?list.length+(list.length===1?' result':' results'):dir.title;
+      label.setAttribute('role','status');mf.append(label);
+      menu.classList.toggle('cxResults',!!q||!!dir.back);
+      menu.classList.toggle('cxMatches',!!q);
+    }else{
+      mf.setAttribute('role','tablist');mf.setAttribute('aria-label','Which models');
+      for(const x of M.items||[])list.push({...x,group:x.group||''});
+    }
     if(M.models){
       const all=choices().filter(c=>!M.exclude?.has(c.id)&&(M.agents!==false||c.kind!=='agent'));
       paintViews(all);const pass=VIEWS.find(v=>v[0]===view)[2];
@@ -136,55 +173,59 @@
         const rec=recent().map(id=>all.find(c=>c.id===id)).filter(c=>c&&!liked.includes(c));
         list.push(...rec.map(c=>({...c,group:'Recent'})));
         for(const g of GROUPS.slice(1)){
-          const items=all.filter(c=>c.group===g),n=SHOW[g]&&!M.more.has(g)?SHOW[g]:items.length;
+          const items=all.filter(c=>c.group===g&&!liked.includes(c)&&!rec.includes(c)),n=SHOW[g]&&!M.more.has(g)?SHOW[g]:items.length;
           list.push(...items.slice(0,n));
           if(items.length>n)list.push({more:g,group:g,label:'More '+g+' models ('+(items.length-n)+')'});
-          if(g==='Local chat'&&!items.length)list.push({wait:true,group:g,label:M.finding?'Finding local models…':'No local models found. Install or connect one in Local models, at the bottom left.'});
+          if(g==='Local chat'&&!all.some(c=>c.group===g))list.push({wait:true,group:g,label:M.finding?'Finding local models…':'No local models found. Install or connect one in Local models, at the bottom left.'});
         }
       }
     }
-    ml.replaceChildren();let last=null;
+    ml.replaceChildren();let last=null,container=ml;
     for(const x of list){
-      if(x.group&&x.group!==last){const h=document.createElement('h6');h.textContent=x.group==='GPT'?'GPT (Codex)':x.group;h.dataset.g=x.group;ml.append(h)}
+      if(x.group&&x.group!==last&&!(dir&&q)){
+        if(dir){container=document.createElement('section');ml.append(container)}
+        const h=document.createElement('h6');h.textContent=x.group==='GPT'?'GPT (Codex)':x.group;h.dataset.g=x.group;container.append(h)}
       last=x.group;
-      const b=document.createElement('button');b.type='button';b.className='cxOpt'+(x.more||x.wait?' more':'');if(x.wait)b.disabled=true;b.setAttribute('role','option');
+      const b=document.createElement('button');b.type='button';b.className='cxOpt'+(x.more||x.wait?' more':'');if(x.wait)b.disabled=true;if(!dir)b.setAttribute('role','option');
       b.innerHTML=(x.more?'':x.icon||(x.provider?badge(x):''))+'<span class="cxOptL"></span><small></small>';
       $('.cxOptL',b).textContent=x.label;$('small',b).textContent=x.more?'':M.here?.has(x.id)?'in this chat · adds one more':x.hint||'';
       b.onclick=()=>{if(x.more){M.more.add(x.more);paintMenu();return mq.focus()}const done=M.done;closeMenu();if(x.provider)used(x.id);done(x)};
-      if(!M.models||!x.provider||x.more){ml.append(b);continue}
+      if(!M.models||!x.provider||x.more){container.append(b);continue}
       const line=document.createElement('div'),s=document.createElement('button');line.className='cxOptRow';s.type='button';s.className='cxStar';s.innerHTML=star.icon;const mark=()=>{const on=star.has('models',x.id);s.setAttribute('aria-pressed',on);s.title=on?'Remove star':'Star';s.setAttribute('aria-label',s.title+': '+x.label)};mark();
       s.onclick=e=>{e.stopPropagation();star.toggle('models',x.id);const at=ml.scrollTop;paintMenu();ml.scrollTop=at};line.append(b,s);ml.append(line);
     }
-    if(!M.models)mf.hidden=true;
-    if(!list.length)ml.innerHTML='<p class="cxNone">'+(view==='star'&&!q?'Select the star beside a model to keep it here.':'No models match.')+'</p>';
+    if(!M.models&&!dir)mf.hidden=true;
+    if(!list.length)ml.innerHTML='<p class="cxNone">'+(dir?'No matching tools. Try a shorter name.':view==='star'&&!q?'Select the star beside a model to keep it here.':'No models match.')+'</p>';
     if(M.models){const b=document.createElement('button');b.type='button';b.className='cxOpt more cxConnect';b.textContent='Connect an AI…';b.onclick=()=>{closeMenu();window.tandemConnect.show()};ml.append(b)}
     if(M.models){const c=document.createElement('button');c.type='button';c.className='cxOpt more cxConnect';c.textContent='Custom endpoint…';c.title='Add an OpenAI-compatible server by its address';c.onclick=()=>{closeMenu();window.tandemConnect.show('custom')};ml.append(c)}
   }
-  mq.oninput=()=>M&&paintMenu();
+  mq.oninput=()=>{if(M){paintMenu();ml.scrollTop=0}};
   menu.addEventListener('keydown',e=>{
-    const opts=$$('.cxOpt',ml),i=opts.indexOf(document.activeElement);
+    const opts=$$('.cxOpt:not(:disabled)',ml),i=opts.indexOf(document.activeElement);
+    if(!opts.length&&['ArrowDown','ArrowUp'].includes(e.key))return;
     if(e.key==='Escape'){e.preventDefault();e.stopPropagation();const a=M?.anchor;closeMenu();a?.focus()}
     else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const n=e.key==='ArrowDown'?(i+1)%opts.length:(i<=0?opts.length:i)-1;opts[n]?.focus()}
-    else if(e.key==='Enter'&&document.activeElement===mq){e.preventDefault();opts.find(b=>!b.classList.contains('more'))?.click()}
+    else if(e.key==='ArrowLeft'&&M?.directory?.back&&!mq.value){e.preventDefault();const back=M.directory.back;closeMenu();back()}
+    else if(e.key==='Enter'&&document.activeElement===mq&&!e.isComposing){e.preventDefault();opts.find(b=>!b.classList.contains('more'))?.click()}
   });
   document.addEventListener('mousedown',e=>{if(M&&!menu.contains(e.target)&&!M.anchor.contains(e.target))closeMenu()},true);
   addEventListener('resize',()=>M&&closeMenu());
 
   // ---------- page: sidebar + chat ----------
   const chatsBtn=document.createElement('button');chatsBtn.type='button';chatsBtn.dataset.space='chats';chatsBtn.setAttribute('aria-pressed','false');
-  chatsBtn.title='Chats with any model, and group chats (Ctrl+5)';
-  chatsBtn.innerHTML='<svg viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V16h0A1.5 1.5 0 0 1 4 14.5z"/><path d="M8 9h8M8 12h5"/></svg>Sandbox';
+  chatsBtn.title='Chat with one or more models (Ctrl+5)';
+  chatsBtn.innerHTML='<svg viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V16h0A1.5 1.5 0 0 1 4 14.5z"/><path d="M8 9h8M8 12h5"/></svg>Chats';
   spaces.append(chatsBtn);
   const page=document.createElement('section');page.id='tabPage';page.className='panel';
   const chev='<svg viewBox="0 0 12 12" class="chev"><path d="M3 4.5 6 7.5 9 4.5"/></svg>';
   const sendIcon='<svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   page.innerHTML='<aside class="cxSide"><button type="button" class="cxNew"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg>New chat</button>'+
-    '<input class="cxSearch" type="search" placeholder="Search chats" spellcheck="false" aria-label="Search chats"><div class="cxList" role="list"></div>'+
-    '<nav class="cxMore" aria-label="More"><button type="button" data-more="connect">Connect an AI</button><button type="button" data-more="local">Local models</button><button type="button" data-more="jobs">Schedules</button><button type="button" data-more="older">Older chats</button></nav><div class="cxSaved">Saved on this PC</div></aside>'+
+    '<input class="cxSearch" type="search" placeholder="Search chats" spellcheck="false" aria-label="Search chats" title="Search chat names, messages, projects and models"><div class="cxList" role="list"></div>'+
+    '<nav class="cxMore" aria-label="Search, models and chats"><button type="button" data-more="find" aria-haspopup="dialog">Tools &amp; settings<kbd></kbd></button><button type="button" data-more="connect">Connect an AI</button><button type="button" data-more="local">Local models</button><button type="button" data-more="jobs">Schedules</button><button type="button" data-more="older">Older chats</button></nav><div class="cxSaved">Saved on this PC</div></aside>'+
     '<main class="cxMain"><header class="cxHead"><input class="cxName" maxlength="60" aria-label="Chat name" spellcheck="false">'+
     '<button type="button" class="cxPill cxFolder" title="Project folder for this chat"></button><button type="button" class="cxPill cxVer" aria-haspopup="dialog"></button>'+
     '<span class="cxTabs"><button type="button" class="cxGo" data-go="-1" aria-label="Previous model">‹</button><span class="cxTabList" role="tablist" aria-label="Models"></span><button type="button" class="cxGo" data-go="1" aria-label="Next model">›</button></span>'+
-    '<span class="sp"></span><button type="button" class="cxUseMore" title="Show or hide limits and token details">Usage</button><button type="button" class="cxShare">Share</button></header>'+
+    '<span class="sp"></span><button type="button" class="cxUseMore" title="Show or hide model usage and token limits">Usage</button><button type="button" class="cxShare">Share</button></header>'+
     '<div class="cxUseBar"></div><div class="cxPipe" hidden></div><div class="cxPanes"></div>'+
     '<div class="cxFeed" tabindex="0" aria-label="Chat"><div class="cxCol"></div></div>'+
     '<div class="cxStatus"><span class="cxNow" aria-hidden="true"></span><span class="cxSay" role="status"></span></div>'+
@@ -325,13 +366,15 @@
     el.innerHTML='<span class="cxIcons">'+members(t).slice(0,3).map(badge).join('')+'</span><span class="cxTxt"><b></b></span>'+
       (runs.has(t.id)?'<i class="cxBusy'+(ask?' ask':'')+'" title="'+(ask?'Needs your OK':'Answering')+'"></i>':unread.has(t.id)?'<i class="cxBusy new" title="New reply"></i>':'<time></time>')+'<button type="button" class="cxDots" aria-label="More for this chat" title="More"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="13" cy="8" r="1.4"/></svg></button><button type="button" class="cxDel" aria-label="'+(t.closed?'Delete':'Close')+' chat" title="'+(t.closed?'Delete':'Close')+'">×</button>';
     $('b',el).textContent=t.name;const time=$('time',el);if(time)time.textContent=age(t.updated);
+    $('.cxDots',el).setAttribute('aria-label','More options for '+t.name);
+    $('.cxDel',el).setAttribute('aria-label',(t.closed?'Delete permanently: ':'Close chat: ')+t.name);
     el.title=t.name+(t.temp?' (not saved)':'')+'\n'+members(t).map(m=>m.label).join(', ')+(lastMsg?'\n'+(lastMsg.who==='you'?(window.meName?.()||'You'):lastMsg.label)+': '+strip(lastMsg.text).slice(0,90):'');
     return el;
   }
   const FOLDER='<svg class="cxDir" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M1.8 12.7V3.3h4.3l1.5 1.8h6.6v7.6Z"/></svg>';
   function paintProjects(list,q){
     const h=document.createElement('div');h.className='cxGroupHead cxTop';
-    h.innerHTML='<b>Projects</b><button type="button" class="cxPlus cxLook" aria-label="Filter and order" title="Filter and order"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 4h12M4.5 8h7M7 12h2"/></svg></button><button type="button" class="cxPlus" data-addproject aria-label="Add a project" title="Add a project: choose its folder">+</button>';
+    h.innerHTML='<b>Projects</b><button type="button" class="cxPlus cxLook" aria-label="Filter and sort chats" title="Filter and sort chats"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 4h12M4.5 8h7M7 12h2"/></svg></button><button type="button" class="cxPlus" data-addproject aria-label="Add a project" title="Add a project: choose its folder">+</button>';
     $('.cxLook',h).setAttribute('aria-pressed',String(look.show!=='all'));side.append(h);
     const places=new Map();for(const p of projects)places.set(placeOf(p.cwd),{cwd:p.cwd,chats:[]});
     const passes=q?()=>true:(LOOKS[look.show]||LOOKS.all)[1];
@@ -345,7 +388,7 @@
       const f=$('.cxFold',head);f.dataset.fold='w:'+k;f.title=x.cwd||'These chats have no folder';$('span',f).textContent=projectName(x.cwd);
       if(shut&&x.chats.some(t=>runs.has(t.id)||unread.has(t.id)))$('small',f).className='on';
       side.append(head);if(shut)continue;
-      if(!x.chats.length){const n=document.createElement('p');n.className='cxNone';n.textContent='No chats yet.';side.append(n)}
+      if(!x.chats.length){const n=document.createElement('p');n.className='cxNone';n.textContent='Start a new chat in this project.';side.append(n)}
       const some=q||wide.has(k)||x.chats.length<=FEW+1?x.chats:x.chats.filter((t,i)=>i<FEW||t.id===T.active||runs.has(t.id)||unread.has(t.id));
       for(const t of some)side.append(chatRow(t));
       if(!q&&x.chats.length>FEW+1){const b=document.createElement('button');b.type='button';b.className='cxAll';b.dataset.all=k;b.textContent=wide.has(k)?'Show fewer':'Show all '+x.chats.length+' chats';if(some.length<x.chats.length||wide.has(k))side.append(b)}
@@ -359,8 +402,8 @@
     const ranked=[...list.filter(t=>t.pinned),...list.filter(t=>!t.pinned)];paintProjects(ranked,q);
     if(!q){
       const shut=folded.has('profiles'),h=document.createElement('div');h.className='cxGroupHead';
-      h.innerHTML='<button type="button" class="cxFold" data-fold="profiles" aria-expanded="'+!shut+'">'+chev+'<span>Profiles</span><small>'+P.list.length+'</small></button><button type="button" class="cxPlus" data-newprofile aria-label="New profile" title="New profile">+</button>';side.append(h);
-      if(!shut&&!P.list.length){const n=document.createElement('p');n.className='cxNone';n.textContent='Set up your own agents: a name, a model and instructions.';side.append(n)}
+      h.innerHTML='<button type="button" class="cxFold" data-fold="profiles" aria-expanded="'+!shut+'">'+chev+'<span>Model profiles</span><small>'+P.list.length+'</small></button><button type="button" class="cxPlus" data-newprofile aria-label="New model profile" title="New model profile">+</button>';side.append(h);
+      if(!shut&&!P.list.length){const n=document.createElement('p');n.className='cxNone';n.textContent='Save a model with its own name and instructions.';side.append(n)}
       if(!shut)for(const p of P.list){
         const el=document.createElement('div'),m=profileMember(p);el.className='cxProfile';el.dataset.profile=p.id;
         el.innerHTML='<button type="button" class="cxPUse"><span class="cxIcons">'+badge(m)+'</span><span class="cxTxt"><b></b><small></small></span></button><button type="button" class="cxPEdit">Edit</button>';
@@ -371,7 +414,7 @@
     const gone=ranked.filter(t=>t.closed);
     if(gone.length){
       const shut=folded.has('closed')&&!q,h=document.createElement('div');h.className='cxGroupHead';
-      h.innerHTML='<button type="button" class="cxFold" data-fold="closed" aria-expanded="'+!shut+'">'+chev+'<span>Closed</span><small>'+gone.length+'</small></button>';side.append(h);
+      h.innerHTML='<button type="button" class="cxFold" data-fold="closed" aria-expanded="'+!shut+'">'+chev+'<span>Closed chats</span><small>'+gone.length+'</small></button>';side.append(h);
       if(!shut)for(const t of gone)side.append(chatRow(t));
     }
     if(q&&!list.length)side.innerHTML='<p class="cxNone">No chats match.</p>';
@@ -404,7 +447,7 @@
     open(el.dataset.id);
   });
   side.addEventListener('keydown',e=>{
-    const el=e.target.closest('.cxItem');if(!el)return;
+    const el=e.target.closest('.cxItem');if(!el||e.target!==el)return;
     if(e.key==='Enter'){e.preventDefault();open(el.dataset.id)}
     else if(e.key==='Delete'){e.preventDefault();tab(el.dataset.id)?.closed?remove(el.dataset.id):closeChat(el.dataset.id)}
   });
@@ -696,20 +739,33 @@
     const open=workShown(),bar=$('.cxPipe',page);$('.cxTeam',page).hidden=open;if(!t)return;
     if(open)bar.hidden=true;else window.teamView?.pipe(bar,t);
   }
-  const panelOff=key=>localStorage[key]==='off';
+  // Keep the desktop layout when a narrow window temporarily uses one panel at a time.
+  const narrowLayout=matchMedia('(max-width:900px)');
+  let compactDock=false;
+  const panelOff=key=>narrowLayout.matches&&key==='cxLog'?!compactDock:localStorage[key]==='off';
+  narrowLayout.addEventListener('change',()=>{compactDock=false;syncTop();paintPage();position()});
   function syncTop(){
     syncTabs();
     for(const b of viewNav?.children||[])if(b.dataset.view==='unified'||b.dataset.view==='split')b.setAttribute('aria-pressed',String(b.dataset.view===cxView()));
     page.classList.toggle('logOff',panelOff('cxLog'));page.classList.toggle('sideOff',panelOff('cxSide'));
-    $('#dockBtn')?.setAttribute('aria-expanded',String(!panelOff('cxLog')));
+    for(const [selector,key,name] of [['#dockBtn','cxLog','side panel'],['#railBtn','cxSide','chat list']]){
+      const button=$(selector),open=!panelOff(key)&&!(key==='cxSide'&&narrowLayout.matches&&compactDock);
+      button.setAttribute('aria-expanded',String(open));
+      button.title=(open?'Hide ':'Show ')+name;
+      button.setAttribute('aria-label',button.title);
+    }
   }
-  function setPanel(key,on){localStorage[key]=on?'on':'off';syncTop();paintPage();position()}
+  function setPanel(key,on){
+    if(narrowLayout.matches&&key==='cxLog')compactDock=on;
+    else{if(key==='cxSide'&&narrowLayout.matches)compactDock=false;localStorage[key]=on?'on':'off'}
+    syncTop();paintPage();position();
+  }
   viewNav?.addEventListener('click',e=>{
     const v=e.target.closest('[data-view]')?.dataset.view;if(v!=='unified'&&v!=='split')return;
     localStorage.cxLayout=v;syncTop();paintPage();position();
   },true);
   for(const [id,key] of [['#dockBtn','cxLog'],['#railBtn','cxSide']])$(id)?.addEventListener('click',e=>{
-    setPanel(key,panelOff(key));
+    setPanel(key,e.currentTarget.getAttribute('aria-expanded')!=='true');
   });
   // Who the bottom composer sends to: every member by default, toggled per chip (like Codex / Claude / Both in Agents).
   const PENCIL='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M3 13l.6-2.8 7.2-7.2 2.2 2.2-7.2 7.2Z"/></svg>';
@@ -2208,7 +2264,7 @@
   // ---------- chat menu ----------
   function chatMenu(id,anchor){
     const t=tab(id);if(!t)return;const ses=Object.entries(t.sessions||{}).filter(([,v])=>v);
-    openMenu(anchor,{items:[{id:'pin',label:t.pinned?'Unpin':'Pin to top'},{id:'name',label:'Rename'},{id:'unread',label:unread.has(id)?'Mark as read':'Mark as unread'},{id:'copy',label:'Continue in a new chat'},...ses.map(([k,v])=>({id:'s:'+v,label:'Copy session ID',hint:NAMES[k]||P.get(k)?.name||''})),{id:'temp',label:t.temp?'Save this chat':'Do not save this chat'},{id:'close',label:t.closed?'Delete for good':'Close'}],done:x=>{
+    openMenu(anchor,{items:[{id:'pin',label:t.pinned?'Unpin':'Pin to top'},{id:'name',label:'Rename'},{id:'unread',label:unread.has(id)?'Mark as read':'Mark as unread'},{id:'copy',label:'Continue in a new chat'},...ses.map(([k,v])=>({id:'s:'+v,label:'Copy session ID',hint:NAMES[k]||P.get(k)?.name||''})),{id:'temp',label:t.temp?'Save this chat':'Do not save this chat'},{id:'close',label:t.closed?'Delete permanently':'Close chat'}],done:x=>{
       if(x.id==='pin'){t.pinned=!t.pinned;persist(t);paintSide()}
       else if(x.id==='name'){open(id);nameIn.focus();nameIn.select()}
       else if(x.id==='unread'){unread.has(id)?unread.delete(id):unread.add(id);paintSide()}
@@ -2541,7 +2597,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     const plus=$('.cxAdd',page);plus.textContent=team?'Add worker':'Add model';plus.title=team?'Add a worker to this team':'Add a model to this chat';plus.hidden=!list.length||team&&t.team?.builders?.length>=4;$('.cxMode',page).hidden=!list.length;
     const folder=$('.cxFolder',page);folder.textContent=folderName(t.cwd);folder.title=t.cwd?'Project folder: '+t.cwd:'No project folder';folder.classList.toggle('none',!t.cwd);paintVer(t);
     $('.cxMode',page).innerHTML=(team?'Team':!isGroup?'Chat':t.mode==='turns'?'In turn':t.mode==='together'&&saving(t,list)?'Saver':'Together')+chev;
-    const tp=$('.cxTeam',page);tp.textContent='Work';tp.title='Who does what, the team, talking and the summary: all in the Work tab';
+    const tp=$('.cxTeam',page);tp.textContent='Work';tp.title='Open team roles, tasks and progress';
     const busy=runs.has(t.id);$('.cxStop',page).hidden=!busy;$('.cxSend',page).title=!busy?'Send (Enter)':runs.get(t.id)?.live?.setup?'Send (Enter). The team keeps working':'Send after this reply (Enter) · Ctrl+Enter adds it to the reply right now';
     syncWork(t);
     const loc=list.filter(m=>m.provider==='local'&&!isLocalAgent(m)),lp=$('.cxLocal',page);lp.hidden=!loc.length;if(loc.length)lp.textContent=loc.some(m=>thinks(m)==='think')?'Thinking':window.localMain?.duo?.tools?'Fast · tools':'Fast';
@@ -2550,7 +2606,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     const off=new Set(t.off||[]),one=directTo(t),lit=m=>team?!one||one===m:!isGroup||!off.has(m.id);
     const bare=isGroup&&namesHidden(list);$('.cxTo',page).innerHTML=(list.length?'':'<button type="button" class="cxPill cxPickOne">Choose a model'+chev+'</button>')+list.map(m=>'<span class="cxToChip" data-id="'+esc(m.id)+'" data-on="'+lit(m)+'"><button type="button"'+(isGroup?' aria-pressed="'+(team?one===m:lit(m))+'"':'')+' title="'+esc(!isGroup?kindName(m)+' · click to switch model':team?(one===m?'Messages go to '+m.label+'. Click to clear':'Message '+m.label):'Send to '+m.label)+(bare&&ROLE(t,m.id)?' · '+esc(ROLE(t,m.id)):'')+'" aria-label="'+esc(tagged(t,m))+'">'+badge(m)+'<span>'+esc(m.label)+'</span>'+(ROLE(t,m.id)?'<small>'+esc(ROLE(t,m.id))+'</small>':'')+(m.base&&!sameName(m.base,m.label)&&!m.id.includes('~')||m.base&&!m.label.startsWith(m.base)?'<small class="cxBase">'+esc(m.base)+'</small>':'')+(isGroup?'':chev)+'</button><button type="button" class="cxNick" aria-label="Name and role of '+esc(m.label)+'" title="'+esc(m.job?'Role: '+m.job.slice(0,200):'Give it a nickname and a role')+'"'+(m.job?' data-job':'')+'>'+PENCIL+'</button>'+ring(m)+(isGroup?'<button type="button" class="cxChipX" aria-label="Remove '+esc(m.label)+'" title="Remove from this chat"><svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>':'')+'</span>').join('')+
       ((team?one:isGroup&&off.size)?'<button type="button" class="cxToAll" data-id="*">'+'All'+'</button>':'')+
-      (isGroup?'<button type="button" class="cxPill cxNames" aria-pressed="'+bare+'" aria-label="Hide names" title="'+(bare?'Show names':'Hide names')+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>'+(bare?'<path d="M4 20 20 4"/>':'')+'</svg></button>':'');$('.cxTo',page).classList.toggle('bare',bare);
+      (isGroup?'<button type="button" class="cxPill cxNames" aria-pressed="'+bare+'" aria-label="'+(bare?'Show model names':'Hide model names')+'" title="'+(bare?'Show names':'Hide names')+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>'+(bare?'<path d="M4 20 20 4"/>':'')+'</svg></button>':'');$('.cxTo',page).classList.toggle('bare',bare);
     const tg=isGroup?targetsOf(t):list;
     box.placeholder=one&&!(runs.get(t.id)?.gate&&one.id===t.team.planner)?'Message '+one.label:team?(runs.get(t.id)?.gate?'What should change in the plan?':'Give the team a goal'):!list.length?'Choose a model, then type your message':!isGroup?'Message '+list[0].label:'Message '+(tg.length===list.length?'everyone'+(t.mode==='turns'?' in turn':' together'):tg.map(m=>m.label).join(' and '))+' · @Name asks one';
     const panes=$('.cxPanes',page),tabs=$('.cxTabs',page);tabs.hidden=!split||list.length<2;
@@ -2563,7 +2619,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
       panes.replaceChildren();
       const none=!t.msgs.length;if(none)feed.win=null;
       if(none&&window.tandemGuide?.needed)window.tandemGuide.mount(col);
-      else if(none)col.innerHTML='<div class="cxEmpty"><h2>'+(team?'What should the team build?':'What are we working on?')+'</h2><p>'+(team?esc([t.team.planner&&list.find(m=>m.id===t.team.planner)?.label+' plans it',t.team.builders.map(id=>list.find(m=>m.id===id)?.label).join(', ')+' builds it',t.team.auditor&&list.find(m=>m.id===t.team.auditor)?.label+' checks it'].filter(Boolean).join(', '))+'. Change it in the <b>Work</b> tab.':'Pick models in the message box. Add more to compare answers, or choose <b>Team</b> to have some plan and others build.')+'</p></div>';
+      else if(none)col.innerHTML='<div class="cxEmpty"><h2>'+(team?'What should the team build?':'What are we working on?')+'</h2><p>'+(team?esc([t.team.planner&&list.find(m=>m.id===t.team.planner)?.label+' plans it',t.team.builders.map(id=>list.find(m=>m.id===id)?.label).join(', ')+' builds it',t.team.auditor&&list.find(m=>m.id===t.team.auditor)?.label+' checks it'].filter(Boolean).join(', '))+'. Edit roles in <b>Work</b>.':(!list.length?'Choose a model below to start a chat.':isGroup?'Send one message to everyone, or type <b>@</b> to ask one model.':'Type a message below. Choose <b>Add model</b> to compare answers.')+' Open <b>Work</b> to set up a team.')+'</p></div>';
       else{if(col.firstElementChild?.classList.contains('cxEmpty'))col.replaceChildren();show(feed,col,workShown()?t.msgs.filter(m=>m.event!=='recap'):t.msgs,msgs=>syncKids(col,msgs.map(m=>row(t,m))))}
     }
     paintUses();paintDock(t);paintRing();paintAsks(t);paintQueue();paintClips();scrollAll();setStatus();Ghost.paint();
@@ -2580,7 +2636,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     if(t)box.focus();dispatchEvent(new Event('tandem-open'));
   }
   const showing=()=>root.classList.contains('inTab');
-  $('.cxMore',page).onclick=e=>{const k=e.target.closest('[data-more]')?.dataset.more;if(k==='connect')window.tandemConnect.show();if(k==='older')older();if(k==='local')window.openLocalLLM('setup');if(k==='jobs')window.localMain.agent('tasks')};
+  $('.cxMore',page).onclick=e=>{const k=e.target.closest('[data-more]')?.dataset.more;if(k==='find')window.tandemDaily.palette();if(k==='connect')window.tandemConnect.show();if(k==='older')older();if(k==='local')window.openLocalLLM('setup');if(k==='jobs')window.localMain.agent('tasks')};
   // ---------- older chats: Codex and Claude sessions, saved Local chats and imported ones, opened here ----------
   async function openOlder(o){
     const have=T.tabs.find(t=>t.from===o.key||o.agent&&t.sessions?.[o.agent]===o.id);if(have)return open(have.id);
@@ -2596,7 +2652,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
   }
   function older(){
     let dlg=$('#olderDlg');if(!dlg){dlg=document.createElement('dialog');dlg.id='olderDlg';dlg.setAttribute('aria-labelledby','odTitle');document.body.append(dlg)}
-    dlg.innerHTML='<header><h2 id="odTitle">Older chats</h2><button type="button" data-close>Close</button></header><p>Pick one to carry on with it in Sandbox. The original stays as it is.</p><input type="search" placeholder="Search older chats" aria-label="Search older chats"><div class="odList"></div><footer><small role="status"></small><button type="button" data-import>Import from ChatGPT or Claude</button></footer>';
+    dlg.innerHTML='<header><h2 id="odTitle">Older chats</h2><button type="button" data-close>Close</button></header><p>Choose a chat to continue in Tandem. The original stays unchanged.</p><input type="search" placeholder="Search older chats" aria-label="Search older chats"><div class="odList"></div><footer><small role="status"></small><button type="button" data-import>Import from ChatGPT or Claude</button></footer>';
     const list=$('.odList',dlg),find=$('input',dlg),info=$('[role=status]',dlg);let rows=[],busy=false;
     const mine=new Set(T.tabs.flatMap(t=>Object.values(t.sessions||{}))),day=x=>new Date(x).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
     const paint=()=>{

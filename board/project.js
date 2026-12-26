@@ -209,9 +209,9 @@
   }
 
   const had=P.buttons;P.buttons=(t,m,add)=>{had(t,m,add);if(!m.streaming&&m.before&&m.files?.some(f=>/\.(html?|css|m?js|svg|png|jpe?g|webp)$/i.test(f.path))&&t.cwd&&pageOf(t,m))add('Before and after',()=>shots(t,m))};
-  P.groups[0].items.push(['apps','My apps','everything your models made',apps,'Make'],['studio','New app','describe it, get it',studio,'Make'],['pilot','Autopilot','goes on until the goal is done',autopilot,'Make'],['testdone','Test before done','run the tests after changes',testPage,'Make'],['each','One copy per model','same task, then pick the best',copies,'Make'],
-    ['timeline','Timeline','what happened in this project',timeline,'Keep track'],['brain','Project notes','every model gets them',brainPage,'Keep track'],['score','Team score','how each model did',score,'Keep track'],['nda','NDA project','only models on this PC',ndaPage,'Keep track'],
-    ['steam','Share a team','roles as a file',shareTeam,'Share'],['schat','Send a chat','as a file, private parts left out',sendChat,'Share'],['partner','Partner updates','new work from others',partner,'Share'],['room','Project room','talk with others in the project',room,'Share'],['roblox','Roblox Studio','connect Claude or Codex',roblox,'Connect']);
+  P.groups[0].items.push(['apps','My apps','Browse generated apps',apps,'Make'],['studio','New app','Build from a description',studio,'Make'],['pilot','Autopilot','Work toward a goal',autopilot,'Make'],['testdone','Test before done','Run tests after edits',testPage,'Make'],['each','One copy per model','Compare separate builds',copies,'Make'],
+    ['timeline','Timeline','Review project activity',timeline,'Keep track'],['brain','Project notes','Share context with models',brainPage,'Keep track'],['score','Team score','Compare performance',score,'Keep track'],['nda','NDA project','Restrict to local models',ndaPage,'Keep track'],
+    ['steam','Share a team','Export roles to a file',shareTeam,'Share'],['schat','Send a chat','Export a redacted file',sendChat,'Share'],['partner','Partner updates','See incoming changes',partner,'Share'],['room','Project room','Chat with collaborators',room,'Share'],['roblox','Roblox Studio','Connect Claude or Codex',roblox,'Connect']);
   Object.assign(P,{coach,coachKey,tips,brain,nda,ended,project:{apps,studio,autopilot,testPage,copies,timeline,brainPage,score,shareTeam,sendChat,partner,room,roblox,ndaPage,packed,unpack}});
   setInterval(()=>{if(window.tandemTabs)paintNda()},1000);const t0=setInterval(()=>{if(TOKEN&&window.tandemTabs){clearInterval(t0);loadNda()}},300);
 })();

@@ -16,8 +16,11 @@ try{await p.waitFor("window.tandemTabs&&tandemTabs.active&&TOKEN&&window.tandemW
  await p.click('.pmNeed .btn');await sl(400);ok(await p.eval("!!document.querySelector('.pickMenu,[role=dialog]:not([hidden])')||document.body.innerText.includes('Choose')"),'the button opens the folder picker');await shot('pc-pickfolder');await p.key?.('Escape');
  await set([M.opus],[msg('r','Run this:\n\n'+F+'powershell\n$a = 40\n$b = 2\nWrite-Output "sum $($a+$b)"\n'+F+'\n\n'+F+'python\nprint(1)\n'+F+'\n\n'+F+'bash\nexport A=1 && rm -rf x\n'+F+'\n\n'+F+'powershell\nRemove-Item nothing-here.txt\n'+F)]);
  ok(await p.eval("document.querySelectorAll('.runShell').length")===2,'only PowerShell blocks get the button');await shot('pc-run');
- await p.click('.runShell');await p.waitFor("/sum 42/.test(document.querySelector('.wkTerm pre')?.innerText||'')",9000).catch(()=>{});x=await p.eval("document.querySelector('.wkTerm')?.innerText||''");ok(/^sum 42/m.test(x),'it runs in the terminal, all lines',x);await shot('pc-ran');await sl(400);
- await p.eval("window.lastRun=document.querySelectorAll('.runShell')[1],0");const box=await p.eval("(()=>{lastRun.scrollIntoView({block:'center'});lastRun.classList.add('second');return 1})()");await sl(200);await p.click('.second');await sl(600);
- x=await p.eval("[...document.querySelectorAll('dialog[open]')].map(d=>d.innerText).join()");ok(/Run it in PowerShell\?/.test(x),'a command that deletes asks first',x);await shot('pc-risky');
+ await p.click('.runShell');await p.waitFor("/sum 42/.test(document.querySelector('.wkTerm pre')?.innerText||'')",9000).catch(()=>{});x=await p.eval("document.querySelector('.wkTerm')?.innerText||''");ok(/^sum 42/m.test(x),'it runs in the terminal, all lines',x);await shot('pc-ran');
+ // Terminal output can precede the command completion event. Wait for the idle prompt.
+ await p.waitFor("document.querySelector('.wkTerm .wkStop')?.hidden===true",9000);
+ await p.eval("window.lastRun=document.querySelectorAll('.runShell')[1],0");const box=await p.eval("(()=>{lastRun.scrollIntoView({block:'center'});lastRun.classList.add('second');return 1})()");await sl(200);await p.click('.second');
+ await p.waitFor("[...document.querySelectorAll('dialog[open]')].some(d=>d.innerText.includes('Run it in PowerShell?'))",5000);
+ x=await p.eval("[...document.querySelectorAll('dialog[open]')].map(d=>d.innerText).join()");ok(/Run it in PowerShell\?/.test(x),'a command that deletes asks first',x);ok(await p.eval("!document.querySelector('.wkTerm pre').innerText.includes('Remove-Item')"),'the command stays out of the terminal until approved');await shot('pc-risky');
  ok(!p.errors.length,'no page errors',p.errors);}catch(e){ok(false,'stopped',e.stack)}
 await p.close();await t.stop();console.log(n+' passed, '+bad+' failed');process.exit();

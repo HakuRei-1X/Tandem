@@ -662,7 +662,7 @@
     const dlg=document.createElement('dialog');
     dlg.className='tandemKeys';dlg.setAttribute('aria-label','Keyboard shortcuts');
     dlg.innerHTML='<form method="dialog"><div><h3>Keyboard shortcuts</h3><button class="winbtn" aria-label="Close">✕</button></div></form>'+
-      [['Sandbox','Ctrl + 5'],['Send / new line','Enter / Shift + Enter'],['Close menu or stop','Esc'],['Wallpaper library','Ctrl + Shift + L'],['Mute wallpaper','Ctrl + Shift + M'],['Chat list','Ctrl + B'],['Side panel','Ctrl + Shift + D'],['Full screen','F11'],['Refresh','F5 / Ctrl + R'],['Keyboard shortcuts','Ctrl + /']].map(([label,key])=>'<div>'+label+'<kbd>'+key+'</kbd></div>').join('');
+      [['Chats','Ctrl + 5'],['Send / new line','Enter / Shift + Enter'],['Close menu or stop','Esc'],['Wallpaper library','Ctrl + Shift + L'],['Mute wallpaper','Ctrl + Shift + M'],['Chat list','Ctrl + B'],['Side panel','Ctrl + Shift + D'],['Full screen','F11'],['Refresh','F5 / Ctrl + R'],['Keyboard shortcuts','Ctrl + /']].map(([label,key])=>'<div>'+label+'<kbd>'+key+'</kbd></div>').join('');
     document.body.append(dlg);dlg.onclose=()=>dlg.remove();dlg.showModal();
   }
   document.addEventListener('keydown',e=>{
@@ -672,7 +672,6 @@
   });
   function settings(){
     const b=$('#wallpaperBtn');
-    const keys=document.createElement('button');keys.className='btn';keys.id='boardKeys';keys.textContent='Keyboard shortcuts · Ctrl + /';keys.onclick=shortcuts;b.after(keys);
     const item=find(desired), isActive=scene||(!video.hidden&&!video.paused);
     const label=error?'Unavailable':!item?'Choose':isActive?'Live · '+item.title:'Paused · '+item.title;
     $('span',b).textContent=label+'  ›';b.title=item?.title||'Choose a Wallpaper Engine video or scene';b.onclick=choose;
@@ -734,7 +733,7 @@
   brand.querySelector('.mark').before(entry);
   entry.append(brand.querySelector('.mark'),brand.querySelector('.wm'));
   home.id='tHome';home.hidden=true;home.setAttribute('aria-label','Tandem main menu');
-  home.innerHTML="<div class=\"homeCore\"><div class=\"homeMain\">\n<h1><svg aria-hidden=\"true\" viewBox=\"0 0 84 78\"><path d=\"M22 6h25L25 72H0zM58 6h25L61 72H36z\"/></svg>Tandem</h1>\n<nav aria-label=\"Open a workspace\">\n<button data-go=\"chats\"><svg viewBox=\"0 0 24 24\"><path d=\"M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V16A1.5 1.5 0 0 1 4 14.5z\"/><path d=\"M8 9h8M8 12h5\"/></svg><span>Sandbox<small>Any model, one place</small></span><kbd>Ctrl 5</kbd></button>\n<button data-go=\"older\"><svg viewBox=\"0 0 24 24\"><path d=\"M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5\"/><path d=\"M12 8v4.5l3 1.8\"/></svg><span>Older chats<small>Codex, Claude and Local, opened in Sandbox</small></span></button>\n<button data-go=\"setup\"><svg viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"5\" width=\"18\" height=\"13\" rx=\"2\"/><path d=\"m7 9 3 2.5L7 14m6 0h4M9 21h6\"/></svg><span>Local models<small>Hardware, downloads and connection</small></span></button>\n<div class=\"homeExtras\"><button data-go=\"new\">New chat</button><button data-go=\"fun\">Fun AI</button><button data-go=\"wall\">Wallpaper</button></div>\n</nav></div><footer><label><input type=\"checkbox\">Show at startup</label><button data-go=\"resume\">Back to workspace <kbd>Esc</kbd></button></footer></div>\n";
+  home.innerHTML="<div class=\"homeCore\"><div class=\"homeMain\">\n<h1><svg aria-hidden=\"true\" viewBox=\"0 0 84 78\"><path d=\"M22 6h25L25 72H0zM58 6h25L61 72H36z\"/></svg>Tandem</h1>\n<nav aria-label=\"Open a workspace\">\n<button data-go=\"chats\"><svg viewBox=\"0 0 24 24\"><path d=\"M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V16A1.5 1.5 0 0 1 4 14.5z\"/><path d=\"M8 9h8M8 12h5\"/></svg><span>Chats<small>Talk to one model or a team</small></span><kbd>Ctrl 5</kbd></button>\n<button data-go=\"older\"><svg viewBox=\"0 0 24 24\"><path d=\"M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5\"/><path d=\"M12 8v4.5l3 1.8\"/></svg><span>Older chats<small>Continue or import a conversation</small></span></button>\n<button data-go=\"setup\"><svg viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"5\" width=\"18\" height=\"13\" rx=\"2\"/><path d=\"m7 9 3 2.5L7 14m6 0h4M9 21h6\"/></svg><span>Local models<small>Hardware, downloads and connection</small></span></button>\n<div class=\"homeExtras\"><button data-go=\"new\">New chat</button><button data-go=\"fun\">Fun AI</button><button data-go=\"wall\">Wallpaper</button></div>\n</nav></div><footer><label><input type=\"checkbox\">Show at startup</label><button data-go=\"resume\">Back to workspace <kbd>Esc</kbd></button></footer></div>\n";
   const main=home.querySelector('.homeMain'), extras=home.querySelector('.homeExtras');
   main.querySelector('h1').innerHTML='<button class="homeProfile" aria-label="View profile"><span aria-hidden="true"></span><strong></strong></button><time></time>';
   const identity=main.querySelector('.homeProfile');
@@ -770,7 +769,7 @@
       btn.dataset.go='chat';btn.dataset.id=t.id;btn.innerHTML='<b></b><span></span>';
       btn.firstChild.textContent=who(t);btn.lastChild.textContent=btn.title=t.name;rows.append(btn);
     }
-    if(!items.length)rows.innerHTML='<p>No chats yet.</p><button data-go="new">＋ Start a chat</button>';
+    if(!items.length)rows.innerHTML='<p>Your recent chats will appear here.</p>';
   }
 
   for(const side of ['left','right']){
@@ -814,7 +813,7 @@
     if(action==='resume')$('#tabPage .cxComposer textarea')?.focus();
     if(action==='fun')window.openFunAI();
   };
-  document.addEventListener('keydown',e=>{if(!home.hidden&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();show(false)}},true);
+  document.addEventListener('keydown',e=>{if(!home.hidden&&e.key==='Escape'&&!document.querySelector('dialog[open],.appmenu,#pop:not([hidden])')){e.preventDefault();e.stopImmediatePropagation();show(false)}},true);
   
   
   if(pref.checked&&!sessionStorage.tandemEntered)show(true);
@@ -850,7 +849,7 @@
   };
   const panel=document.createElement('dialog');
   panel.id='localChat';panel.setAttribute('aria-label','Local models');
-  panel.innerHTML='<header><strong>Local models</strong><button data-close>Close</button></header><details open><summary>Connection</summary><p>Choose Qwen or Hermes to run it on this PC. For other models, enter your local OpenAI-compatible server address.</p><div class="lcRow"><label>Server address<input type="url" data-base placeholder="localhost:port"></label><label>API key (optional)<input data-key type="password" autocomplete="off"></label><button data-find>Connect</button></div><div class="lcOptions"><label>Context budget (match server)<select data-context><option value="4096">4K</option><option value="8192" selected>8K</option><option value="16384">16K</option><option value="32768">32K</option></select></label><label>Local tools<select data-tools><option value="off">Off</option><option value="on">On - math, units, time, text, CPU, RAM</option></select></label></div></details><div class="lcRow"><label>Model ID · Filled in when you press Connect. Type it yourself only if nothing is found.<input data-id placeholder="Choose or type the exact model ID"></label><select aria-label="Detected models" data-list><option>Detected models</option></select></div><div data-state role="status"></div>';
+  panel.innerHTML='<header><strong>Local models</strong><button data-close>Close</button></header><details open><summary>Server connection</summary><p>Choose Qwen or Hermes to run it on this PC. For other models, enter your local OpenAI-compatible server address.</p><div class="lcRow"><label>Server address<input type="url" data-base placeholder="localhost:port"></label><label>API key (optional)<input data-key type="password" autocomplete="off"></label><button data-find>Connect</button></div><div class="lcOptions"><label>Context budget (match server)<select data-context><option value="4096">4K</option><option value="8192" selected>8K</option><option value="16384">16K</option><option value="32768">32K</option></select></label><label>Local tools<select data-tools><option value="off">Off</option><option value="on">On - math, units, time, text, CPU, RAM</option></select></label></div></details><div class="lcRow"><label>Model ID · Filled in when you press Connect. Type it yourself only if nothing is found.<input data-id placeholder="Choose or type the exact model ID"></label><select aria-label="Detected models" data-list><option>Detected models</option></select></div><div data-state role="status"></div>';
   document.body.append(panel);
   const get=s=>panel.querySelector(s),base=get('[data-base]'),model=get('[data-id]'),list=get('[data-list]'),status=get('[data-state]'),find=get('[data-find]');
   base.value=localStorage.lcBase??'http://127.0.0.1:1234/v1';model.value=localStorage.lcModel||'';
@@ -943,7 +942,7 @@
   status.after(setup);
   const modes=document.createElement('section');
   modes.className='inferenceModes';
-  modes.innerHTML='<strong>Inference mode</strong><div role="group" aria-label="Inference mode"><button data-mode="auto">Automatic</button><button data-mode="cpu">CPU only</button><button data-mode="manual">Choose GPUs</button><button data-mode="connection">Connection</button></div><p role="status"></p>';
+  modes.innerHTML='<strong>How models run</strong><div role="group" aria-label="How models run"><button data-mode="auto">Automatic</button><button data-mode="cpu">CPU only</button><button data-mode="manual">Choose GPUs</button><button data-mode="connection">Existing server</button></div><p role="status"></p>';
   get('details').before(modes);
   const profiles=document.createElement('div');
   profiles.className='lcRow';
@@ -1177,11 +1176,11 @@
   $('header strong',panel).textContent='Local models';
   budget.addEventListener('change',changed);
   const agent=document.createElement('dialog');
-  agent.id='localAgent';agent.setAttribute('aria-label','Local agent');
-  agent.innerHTML=`<header><strong>Local agent</strong><button class="btn" data-close>Close</button></header>
+  agent.id='localAgent';agent.setAttribute('aria-label','Local model settings');
+  agent.innerHTML=`<header><strong>Local model settings</strong><button class="btn" data-close>Close</button></header>
     <div class="laModel"></div>
     <details class="laRuntime"><summary>Check where this model runs</summary><div></div></details>
-    <nav><button data-pane="memory">Memory &amp; tools</button><button data-pane="tasks">Automations</button></nav>
+    <nav><button data-pane="memory">Memory &amp; tools</button><button data-pane="tasks">Schedules</button></nav>
     <section data-area="memory">
       <label class="laTools"><input type="checkbox" data-tools> Use local tools</label>
       <p>Math, units, time, text, CPU and RAM. Up to three rounds per answer. No shell or file access.</p>

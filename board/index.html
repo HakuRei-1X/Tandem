@@ -256,6 +256,7 @@ html:not([data-theme=dark]) .pop { background: color-mix(in srgb, rgb(var(--acc)
 .si.ok { color: var(--green); } .si.error { color: var(--red); } .si.stopped, .si.ended { color: var(--faint); }
 .ring { width: 12px; height: 12px; border-radius: 50%; border: 3px solid var(--amber); animation:breathe 2s ease-in-out infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.diff .empty { white-space:normal; font:13px/1.55 var(--sans); padding-inline:12px; }
 .diff { font: 12px/1.55 var(--mono); white-space: pre; color: #c9c9d1; } .diff .a { background: rgba(70,180,120,.16); display: block; } .diff .r { background: rgba(230,80,100,.16); display: block; } .diff .c { display: block; } .diff i { font-style: normal; user-select: none; } .diff .a > i { color: var(--mint); } .diff .r > i { color: var(--pink); } .diff .h { color: rgb(var(--acc)); display: block; }
 a.ref, code.ref { cursor: pointer; color: #f0b9a3; text-decoration: none; border-bottom: 1px dashed rgba(240,185,163,.45); } a.ref:hover, code.ref:hover { color: #fff; border-bottom-color: #fff; }
 .refimg { display: block; max-width: min(100%, 360px); max-height: 240px; margin: 8px 0; border-radius: var(--r,4px); border: 1px solid var(--line2); cursor: zoom-in; background: #000; transition: transform .15s; } .refimg:hover { transform: scale(1.01); }
@@ -557,32 +558,32 @@ dialog #accept{background:var(--accent);color:var(--page)}dialog #accept.danger{
     <button class="winbtn x" id="quit" title="Close Tandem (stops any running agent)"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M1 1l10 10M11 1L1 11" stroke="currentColor" stroke-width="1.4"/></svg></button>
   </header>
     <aside class="panel side" id="logDock">
-      <div class="tabs">
+      <div class="tabs" role="group" aria-label="Side panel views">
         <button class="foldPanel" id="foldLog" title="Hide the side panel" aria-label="Hide the side panel"><svg width="15" height="15" viewBox="0 0 16 16"><path d="M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
-        <button class="tab on" data-tab="shared">Group chat</button>
-        <button class="tab" data-tab="work">Work <span class="badge" id="workbadge" hidden></span></button>
-        <button class="tab" data-tab="cmds">Commands <span class="badge" id="runbadge" hidden></span></button>
-        <button class="tab" data-tab="display">Display <span class="badge" id="dispbadge" hidden>new</span></button>
-        <button class="tab" data-tab="diff">Diff</button>
-        <button class="tab" data-tab="checks">Checks</button>
-        <button class="tab" data-tab="memory">Memory <span class="badge" id="membadge" hidden>new</span></button>
-        <button class="tab" data-tab="skills">Skills <span class="badge" id="skbadge" hidden>new</span></button>
-        <button class="tab" data-tab="perms">Permissions</button>
+        <button class="tab on" data-tab="shared" title="Read all replies together in Split view" aria-controls="pane-shared" aria-pressed="true">Group chat</button>
+        <button class="tab" data-tab="work" title="Set up models, team roles and tasks" aria-controls="pane-work" aria-pressed="false">Work <span class="badge" id="workbadge" hidden></span></button>
+        <button class="tab" data-tab="cmds" title="See commands, file access and tool activity" aria-controls="pane-cmds" aria-pressed="false">Commands <span class="badge" id="runbadge" hidden></span></button>
+        <button class="tab" data-tab="display" title="Preview files, websites and apps" aria-controls="pane-display" aria-pressed="false">Display <span class="badge" id="dispbadge" hidden>new</span></button>
+        <button class="tab" data-tab="diff" title="Compare file changes in this chat (diff)" aria-controls="pane-diff" aria-pressed="false">Changes</button>
+        <button class="tab" data-tab="checks" title="Review test results and page checks" aria-controls="pane-checks" aria-pressed="false">Checks</button>
+        <button class="tab" data-tab="memory" title="Manage remembered details and shared notes" aria-controls="pane-memory" aria-pressed="false">Memory <span class="badge" id="membadge" hidden>new</span></button>
+        <button class="tab" data-tab="skills" title="Edit Tandem skills saved on this PC" aria-controls="pane-skills" aria-pressed="false">Skills <span class="badge" id="skbadge" hidden>new</span></button>
+        <button class="tab" data-tab="perms" title="Manage access, command approvals and token limits" aria-controls="pane-perms" aria-pressed="false">Permissions</button>
       </div>
       <div class="pane on" id="pane-shared" aria-label="Chat log"><div class="cxDockCol"></div></div>
       <div class="pane" id="pane-work" aria-label="What each model is doing"></div>
-      <div class="pane" id="pane-cmds"><div class="filters"><button class="chipf on" data-f="all">All</button><button class="chipf" data-f="codex">Codex</button><button class="chipf" data-f="claude">Claude</button></div><div id="cmdlist"></div></div>
+      <div class="pane" id="pane-cmds"><div class="filters" role="group" aria-label="Filter commands by model"><button class="chipf on" data-f="all" aria-pressed="true">All</button><button class="chipf" data-f="codex" aria-pressed="false">Codex</button><button class="chipf" data-f="claude" aria-pressed="false">Claude</button></div><div id="cmdlist"></div></div>
       <div class="pane disp" id="pane-display"></div>
       <div class="pane" id="pane-diff"><div class="diff" id="diff"></div></div>
       <div class="pane" id="pane-checks"><div class="checks" id="checks"></div></div>
       <div class="pane" id="pane-perms" aria-label="What each model may do"></div>
       <div class="pane mem" id="pane-memory"><section id="learned" aria-label="What your AIs remember"></section><div class="memhead"><div><b>Shared memory</b><div class="mempath" id="memPath"></div></div><span class="sp"></span><span class="memst" id="memSt"></span><button class="btn primary" id="memSave" disabled>Save</button></div>
-        <div class="acnote">Codex and Claude get this when they run as agents with their own session, and add to it as they learn things. Every other model gets the notes above and the Project notes. Edit it yourself any time.</div><textarea writingsuggestions="false" data-gramm="false" id="memText" aria-label="Shared memory" spellcheck="true"></textarea></div>
-      <div class="pane skills" id="pane-skills" aria-label="Your skills"><div class="memhead"><div><b>Skills</b><div class="mempath">board/skills</div></div><span class="sp"></span><button class="btn" id="skOpen" title="Open the board/skills folder in Explorer">Open folder</button><span class="memst" id="skSt"></span></div><div id="skList" class="skList"></div></div>
+        <div class="acnote">Codex and Claude agents can read and update this text. For all models, use the notes above or Project notes in Tools.</div><textarea writingsuggestions="false" data-gramm="false" id="memText" aria-label="Shared memory" spellcheck="true"></textarea></div>
+      <div class="pane skills" id="pane-skills" aria-label="Your skills"><div class="memhead"><div><b>Tandem skills</b><div class="mempath">board/skills</div></div><span class="sp"></span><button class="btn" id="skOpen" title="Open the board/skills folder in Explorer">Open folder</button><span class="memst" id="skSt"></span></div><div id="skList" class="skList"></div></div>
     </aside>
 </div>
 <div class="pop" id="pop" hidden></div>
-<dialog id="archive" aria-label="Web and phone chats"></dialog>
+<dialog id="archive" aria-label="Import chats"></dialog>
 <dialog id="question" aria-labelledby="askTitle" aria-describedby="askBody"><form method="dialog">
   <h3 id="askTitle"></h3><p id="askBody"></p>
   <div class="actions"><button class="btn" value="cancel" autofocus>Cancel</button><button class="btn" value="yes" id="accept"></button></div>
@@ -949,7 +950,7 @@ function renderCmds() {
   
   if (stick) el.scrollTop = el.scrollHeight;
 }
-$$('.chipf').forEach(b => b.onclick = () => { cmdFilter = b.dataset.f; $$('.chipf').forEach(x => x.classList.toggle('on', x === b)); renderCmds(); });
+$$('.chipf').forEach(b => b.onclick = () => { cmdFilter = b.dataset.f; $$('.chipf').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed',String(x===b)); }); renderCmds(); });
 
 function renderFiles(name) {
   if (window.tandemSide) { if (!name || name==='status') $('#status').textContent = (S.files.status || '').replace(/\n+/g, '   /   '); return window.tandemSide(); }
@@ -959,7 +960,7 @@ function drawFiles(name, text = S.files.diff || '') {
   if (!name || name==='status') $('#status').textContent = (S.files.status || '').replace(/\n+/g, '   /   ');
   if (!name || name==='diff') {
     const box = $('#diff'); box.textContent = '';
-    if (!text) box.innerHTML = '<div class="empty">No diff yet.</div>';
+    if (!text) box.innerHTML = '<div class="empty">No file changes to compare yet.</div>';
     let ext = '';
     for (const l of text.split('\n')) {
       const row = document.createElement('span'); box.append(row);
@@ -974,7 +975,16 @@ function drawFiles(name, text = S.files.diff || '') {
   }
   if (!name || name==='checks') $('#checks').textContent = S.files.checks || 'No checks yet.';
 }
-$$('.tab').forEach(b => b.onclick = () => { tab = b.dataset.tab; if(tab!=='cmds')$('#cmdlist').replaceChildren(); if (tab === 'display') { $('#dispbadge').hidden = true; Display.ensure(); } if (tab === 'memory') Mem.show(); if (tab === 'skills') Skills.show(); if (tab === 'perms') window.tandemPermits.load(); $$('.tab').forEach(x => x.classList.toggle('on', x === b)); $$('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + tab)); Display.position(); if(tab==='cmds')renderCmds(); if (tab === 'shared') { const el = $('#pane-shared'); el.scrollTop = el.scrollHeight; } });
+$('#logDock .tabs').addEventListener('keydown',e=>{
+  if(!e.target.matches('.tab')||e.altKey||e.ctrlKey||e.metaKey)return;
+  const buttons=$$('.tab:not([hidden])',e.currentTarget).filter(b=>b.offsetWidth);
+  const i=buttons.indexOf(e.target);
+  const to={Home:0,End:buttons.length-1,ArrowLeft:i-1,ArrowRight:i+1}[e.key];
+  if(to===undefined||!buttons.length)return;
+  e.preventDefault();const next=buttons[(to+buttons.length)%buttons.length];
+  next.focus();next.click();
+});
+$$('.tab').forEach(b => b.onclick = () => { tab = b.dataset.tab; if(tab!=='cmds')$('#cmdlist').replaceChildren(); if (tab === 'display') { $('#dispbadge').hidden = true; Display.ensure(); } if (tab === 'memory') Mem.show(); if (tab === 'skills') Skills.show(); if (tab === 'perms') window.tandemPermits.load(); $$('.tab').forEach(x => { x.classList.toggle('on', x===b); x.setAttribute('aria-pressed',String(x===b)); }); $$('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + tab)); Display.position(); if(tab==='cmds')renderCmds(); if (tab === 'shared') { const el = $('#pane-shared'); el.scrollTop = el.scrollHeight; } });
 
 // ---------- messages ----------
 function toast(t) { const el = document.createElement('div'); el.className = 'toast'; el.textContent = t; const c = document.querySelector('.cxComposer')?.getBoundingClientRect(); if (c?.height) el.style.bottom = innerHeight - c.top + 10 + 'px'; const d = [...document.querySelectorAll('dialog:modal')].at(-1); if (d) { el.style.bottom = '24px'; d.addEventListener('close', () => { if (el.isConnected) document.body.append(el); }, { once: true }); } (d || document.body).append(el); setTimeout(() => el.remove(), d ? 4500 : 3200); }
@@ -1289,13 +1299,16 @@ const dragZone = e => e.button === 0 && e.target.closest('.top') && !e.target.cl
   addEventListener('mousemove', e => { if (!from) return; if (!(e.buttons & 1)) { from = null; return; } if (Math.abs(e.screenX - from[0]) + Math.abs(e.screenY - from[1]) > 3) { from = null; winCmd('drag'); } });
   addEventListener('mouseup', () => { from = null; });
   bar.addEventListener('dblclick', e => { if (dragZone(e)) winCmd('max'); }); }
-function appMenu(x, y, items) {
+function appMenu(x, y, items, host=document.body) {
   $$('.appmenu').forEach(m => m.remove()); const m = document.createElement('div'); m.className = 'appmenu';
-  m.innerHTML = items.map((it, i) => it === '-' ? '<div class="sep"></div>' : `<button data-i="${i}" ${it.off ? 'disabled' : ''}>${esc(it.label)}${it.key ? '<kbd>' + it.key + '</kbd>' : ''}</button>`).join('');
-  document.body.appendChild(m); const r = m.getBoundingClientRect(); m.style.left = Math.min(x, innerWidth - r.width - 8) + 'px'; m.style.top = Math.min(y, innerHeight - r.height - 8) + 'px';
-  const close = () => { m.remove(); removeEventListener('pointerdown', out, true); removeEventListener('keydown', esc1, true); };
-  const out = e => { if (!m.contains(e.target)) close(); }, esc1 = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
-  setTimeout(() => { addEventListener('pointerdown', out, true); addEventListener('keydown', esc1, true); });
+  m.innerHTML = items.map((it, i) => it === '-' ? '<div class="sep"></div>' : `<button type="button" data-i="${i}" ${it.off ? 'disabled' : ''}>${esc(it.label)}${it.key ? '<kbd>' + it.key + '</kbd>' : ''}</button>`).join('');
+  host.appendChild(m); const r=m.getBoundingClientRect();
+  m.style.left=Math.max(8,Math.min(x,innerWidth-r.width-8))+'px';
+  m.style.top=Math.max(8,Math.min(y,innerHeight-r.height-8))+'px';
+  const close = () => { host.removeEventListener('close',close);m.remove(); removeEventListener('pointerdown', out, true); removeEventListener('keydown', esc1, true); };
+  const out = e => { if (!m.contains(e.target)) close(); }, esc1 = e => { if (e.key === 'Escape') { e.preventDefault();e.stopImmediatePropagation();close(); } };
+  host.addEventListener('close',close);
+  addEventListener('pointerdown',out,true);addEventListener('keydown',esc1,true);
   m.onclick = e => { const b = e.target.closest('button'); if (!b) return; close(); items[+b.dataset.i].run(); };
 }
 // replace the browser's menu (Save image as, Inspect...) with app menus
@@ -1303,6 +1316,8 @@ document.addEventListener('contextmenu', e => {
   if (e.defaultPrevented) return; e.preventDefault();
   const ed = e.target.closest('textarea, input'), sel = String(getSelection()), img = e.target.closest('img[data-open], .refimg'), ref = e.target.closest('[data-open]');
   const copy = t => navigator.clipboard.writeText(t).catch(() => {});
+  const host=e.target.closest('dialog[open]')||document.body;
+  if(ed&&(ed.disabled||ed.selectionStart===null))return;
   if (ed) {
     const has = ed.selectionStart !== ed.selectionEnd, part = () => ed.value.slice(ed.selectionStart, ed.selectionEnd);
     const put = t => { ed.focus(); ed.setRangeText(t, ed.selectionStart, ed.selectionEnd, 'end'); ed.dispatchEvent(new Event('input')); };
@@ -1315,14 +1330,14 @@ document.addEventListener('contextmenu', e => {
           for (const it of await navigator.clipboard.read()) { const kind = it.types.find(x => x.startsWith('image/')); if (!kind) continue; const d = new DataTransfer(); d.items.add(new File([await it.getType(kind)], 'picture.png', { type: kind })); ed.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); return; }
         } catch { toast('Press Ctrl+V to paste'); }
       } },
-      '-', { label: 'Select all', key: 'Ctrl+A', run: () => { ed.focus(); ed.select(); } }]);
+      '-', { label: 'Select all', key: 'Ctrl+A', run: () => { ed.focus(); ed.select(); } }],host);
   }
   const items = [];
   if (sel) items.push({ label: 'Copy', key: 'Ctrl+C', run: () => copy(sel) });
   if (ref) items.push({ label: img ? 'Open image' : 'Open', run: () => ref.click() }, ...(window.tandemRef?.(ref) || [{ label: 'Copy path', run: () => copy(ref.dataset.open) }]));
   if (items.length) items.push('-');
   items.push({ label: 'Refresh Tandem', key: 'F5', run: reloadBoard }, { label: 'Minimize', run: () => winCmd('min') }, { label: 'Maximize or restore', run: () => winCmd('max') }, { label: 'Reset “Always allow” commands', run: async () => { const r = await (await post('/allowrules', {})).json(); const n = Object.values(r.rules || {}).flat().length; if (!n) return toast('No commands are always allowed.'); if (await askUser('Forget all ' + n + ' always-allowed commands? Codex and Claude will ask again.', 'Reset always allow', 'Reset')) { await post('/allowrules', { clear: true }); toast('Always-allow rules cleared.'); } } });
-  appMenu(e.clientX, e.clientY, items);
+  appMenu(e.clientX, e.clientY, items,host);
 });
 
 // ---------- tooltips ----------
@@ -1416,6 +1431,7 @@ const Skills = (() => {
       const skills = r.skills || [];
       st.textContent = skills.length === 1 ? '1 skill' : skills.length + ' skills';
       listEl.replaceChildren(...ideas().map(x => idea(x, skills.some(s => s.name === x.name))), ...skills.map(row));
+      if(!listEl.childElementCount)listEl.textContent='No saved skills yet. Suggested skills will appear here for you to review.';
     } catch { st.textContent = 'Could not load'; }
   }
   return { suggest, show() { $('#skbadge').hidden = true; load(); } };
@@ -1522,7 +1538,7 @@ function openCtx(k, anchor) {
   anchorPop(anchor);
   renderCtx(k); post('/context', { target: k });
 }
-function closeCtx() { window.pcPermissions?.close(); popAnchor=null; popFor = null; $('#pop').hidden = true; $('#pop').classList.remove('gh', 'ph'); }
+function closeCtx() { if(popFor==='me')$('#usageBtn').setAttribute('aria-expanded','false'); window.pcPermissions?.close(); popAnchor=null; popFor = null; $('#pop').hidden = true; $('#pop').classList.remove('gh', 'ph'); }
 // The path is fixed when the click starts, so it still holds after a menu redraws itself. Clicks made by code never close a menu.
 document.addEventListener('click', e => { if (popFor && e.isTrusted && !e.composedPath().some(x => x.id === 'pop' || x.classList?.contains('pickMenu'))) closeCtx(); });
 function renderCtx(k) {
@@ -1746,16 +1762,7 @@ addEventListener('blur', () => document.documentElement.classList.add('unfocused
     closeCtx();popFor='themes';
     const pop=$('#pop');anchorPop(e.currentTarget);
     pop.innerHTML='<h4>Theme</h4><div class="themes">'+themes.map(preview).join('')+'</div><button type="button" id="wallpaperBtn" class="btn">Live wallpaper<span>Choose ›</span></button><label class="motionSetting">Glass effect<input type="checkbox" id="glassSetting"></label><label class="motionSetting">Seasonal touches<input type="checkbox" id="detailsSetting"></label><label class="motionSetting">Follow the calendar<input type="checkbox" id="seasonAutoSetting"></label><label class="motionSetting">ASCII wave<input id="waveSetting" type="checkbox"></label><label class="motionSetting">Motion<input id="motionSetting" type="checkbox"></label>';
-    pop.insertAdjacentHTML('beforeend','<label class="motionSetting">Enable Claude<input type="checkbox" id="claudeSetting"></label>');
-    const enable=$('#claudeSetting');enable.checked=!claudeOff();
-    enable.onchange=()=>{
-      if(!enable.checked&&(S.agents.claude?.busy||S.agents.claude?.queued)){
-        enable.checked=true;toast('Finish or stop Claude before disabling it.');return;
-      }
-      localStorage.claudeEnabled=enable.checked?'on':'off';
-      document.documentElement.classList.toggle('codexOnly',claudeOff());
-      if(claudeOff())window.pcPermissions?.reset();window.dispatchEvent(new Event('tandem-providers'));
-    };
+
     window.TandemSurface?.settings();
     for(const [key,id] of [['glass','glassSetting'],['details','detailsSetting'],['wave','waveSetting'],['motion','motionSetting']]){
       const b=$('#'+id);b.checked=localStorage[key]!=='off';
@@ -1820,12 +1827,12 @@ html:not(.live) #app :is(#logDock){background:#101011;border:1px solid #252528;b
  dlg.id='personal';document.body.append(dlg);
 dlg.setAttribute('aria-label','Profile and settings');
  dlg.innerHTML='<aside><button type="button" class="pfMe" data-view="stats"><span class="pfFace" aria-hidden="true"></span><span><b></b><small></small></span></button><nav aria-label="Profile">'+
-   [['You',[['stats','Overview','<path d="M3 13V8M8 13V3M13 13V6"/>'],['photo','Picture and banner','<circle cx="8" cy="6" r="2.6"/><path d="M3 13.500c.7-2.700 2.600-4 5-4s4.300 1.300 5 4"/>'],['projects','Projects','<path d="M1.800 3.500h4.400l1.500 1.800h6.500v7.700H1.800z"/>']]],
-    ['Look',[['colors','Accent and colors','<path d="M8 2.200S3.500 7 3.500 9.800a4.500 4.500 0 0 0 9 0C12.500 7 8 2.200 8 2.200z"/>'],['fonts','Fonts','<path d="M3 13 7.200 3h1.600L13 13M4.700 9.300h6.600"/>'],['style','Wallpaper and cursor','<path d="M2 3h12v10H2zM2 11l3.500-3.500L8 10l2-2 4 4"/>']]],
-    ['App',[['mini','Corner window','<path d="M2 3h12v10H2zM8.500 8.500h4v3h-4z"/>'],['browser','Browser','<circle cx="8" cy="8" r="5.600"/><path d="M2.400 8h11.200M8 2.400c3 3.400 3 7.800 0 11.200M8 2.400c-3 3.400-3 7.800 0 11.200"/>']]]]
+   [['You',[['stats','Activity','<path d="M3 13V8M8 13V3M13 13V6"/>'],['photo','Picture and banner','<circle cx="8" cy="6" r="2.6"/><path d="M3 13.500c.7-2.700 2.600-4 5-4s4.300 1.300 5 4"/>'],['projects','Projects','<path d="M1.800 3.500h4.400l1.500 1.800h6.500v7.700H1.800z"/>']]],
+    ['Appearance',[['colors','Accent and colors','<path d="M8 2.200S3.500 7 3.500 9.800a4.500 4.500 0 0 0 9 0C12.500 7 8 2.200 8 2.200z"/>'],['fonts','Fonts','<path d="M3 13 7.200 3h1.600L13 13M4.700 9.300h6.600"/>'],['style','Wallpaper and cursor','<path d="M2 3h12v10H2zM2 11l3.500-3.500L8 10l2-2 4 4"/>']]],
+    ['App settings',[['mini','Corner window','<path d="M2 3h12v10H2zM8.500 8.500h4v3h-4z"/>'],['browser','Browser','<circle cx="8" cy="8" r="5.600"/><path d="M2.400 8h11.200M8 2.400c3 3.400 3 7.800 0 11.200M8 2.400c-3 3.400-3 7.800 0 11.200"/>']]]]
    .map(([t,l])=>'<h4>'+t+'</h4>'+l.map(([k,n,d])=>'<button type="button" data-view="'+k+'"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>'+n+'</button>').join('')).join('')+
    '</nav></aside><section class="pfBody"><header><div><h2></h2><p></p></div><button type="button" data-close aria-label="Close profile" title="Close"><svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></header><main tabindex="-1"></main></section>';
- const TITLES={stats:['Overview','What you and your AIs have been doing.'],photo:['Picture and banner','Shown in Tandem only. Saved on this PC.'],projects:['Projects','Group your chats under a project name. Working folders stay as they are.'],colors:['Accent and colors','Changes show right away.'],fonts:['Fonts','Select a font to use it everywhere. Changes show right away.'],style:['Wallpaper and cursor',''],mini:['Corner window','Shown in the corner while Tandem is minimized.'],browser:['Browser','How sites open from Tandem.']};
+ const TITLES={stats:['Activity','Your chats and model usage.'],photo:['Picture and banner','Shown in Tandem only. Saved on this PC.'],projects:['Projects','Organize chats by project name without moving any files.'],colors:['Accent and colors','Color changes apply immediately.'],fonts:['Fonts','Preview and choose fonts for messages and code. Changes apply immediately.'],style:['Wallpaper and cursor','Customize the background and pointer on this PC.'],mini:['Corner window','Choose what appears when you minimize Tandem.'],browser:['Browser','Choose where links from Tandem open.']};
  const main=dlg.querySelector('main'),el=(p,t,s='')=>{const n=document.createElement(t);n.textContent=s;p.append(n);return n};
  const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}};
  const projects=read('chatProjects',{}),prefs=read('personalStyle',{});

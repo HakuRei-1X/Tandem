@@ -39,10 +39,12 @@
   const step=d=>{const l=[...page.querySelectorAll('.cxItem')].map(e=>e.dataset.id),i=l.indexOf(T().active);if(l.length)T().open(l[(i+d+l.length)%l.length])};
   const press=s=>()=>{const b=[...document.querySelectorAll(s)].find(x=>x.getClientRects().length);b?b.click():toast('Not available in this chat.')};
   const LIST=[
-    ['menu','Command menu','Ctrl+K',()=>palette()],['new','New chat','Ctrl+N',()=>T().newChat()],['find','Find in this chat','Ctrl+F',()=>openFind()],['next','Next chat','Ctrl+Tab',()=>step(1)],['prev','Previous chat','Ctrl+Shift+Tab',()=>step(-1)],['needs','Next chat that needs you','Ctrl+Alt+A',()=>{const t=T().tabs().find(t=>t.id!==T().active&&(t.msgs.some(m=>m.asks?.length)||K().unread.has(t.id)));t?T().open(t.id):toast('No other chat needs you.')}],
+    ['menu','Search tools and settings','Ctrl+K',()=>palette()],['new','New chat','Ctrl+N',()=>T().newChat()],['find','Find in this chat','Ctrl+F',()=>openFind()],['next','Next chat','Ctrl+Tab',()=>step(1)],['prev','Previous chat','Ctrl+Shift+Tab',()=>step(-1)],['needs','Next chat that needs you','Ctrl+Alt+A',()=>{const t=T().tabs().find(t=>t.id!==T().active&&(t.msgs.some(m=>m.asks?.length)||K().unread.has(t.id)));t?T().open(t.id):toast('No other chat needs you.')}],
     ['close','Close this chat','Ctrl+W',()=>K().closeChat(T().active)],['name','Rename this chat','Ctrl+Alt+R',()=>{const n=Q('.cxName',page);n.focus();n.select()}],['pin','Pin or unpin this chat','Ctrl+Alt+P',()=>{const t=cur();if(t){t.pinned=!t.pinned;T().persist(t);K().side()}}],['unread','Mark this chat as unread','Ctrl+Shift+U',()=>K().mark(T().active)],
-    ['model','Choose a model','Ctrl+Shift+I',press('.cxAdd')],['effort','Effort of the model','Ctrl+Shift+E',press('.cxEffort,.cxUse .cxEff,[data-effort]')],['side','Side question','Ctrl+;',()=>P.command(cur(),'/btw','')],['view','Change how much a chat shows','Ctrl+O',nextView],['latest','Jump to the latest message','Ctrl+End',latest],['focus','Go to the message box','Ctrl+L',()=>box.focus()]];
+    ['model','Choose a model','Ctrl+Shift+I',press('.cxAdd,.cxPickOne')],['effort','Model effort','Ctrl+Shift+E',press('.cxEffort,.cxUse .cxEff,[data-effort]')],['side','Side question','Ctrl+;',()=>P.command(cur(),'/btw','')],['view','Change how much a chat shows','Ctrl+O',nextView],['latest','Jump to the latest message','Ctrl+End',latest],['focus','Go to the message box','Ctrl+L',()=>box.focus()]];
   const extra=[],mine=()=>read('tandemKeys',{}),keyOf=x=>mine()[x[0]]??x[2],all=()=>[...LIST,...extra];
+  const shortcutLabel=()=>{const k=Q('[data-more=find] kbd',page);if(k)k.textContent=keyOf(LIST[0])};
+  shortcutLabel();
   const named=e=>{const k=e.key.length===1?e.key.toUpperCase():e.key;if(/^(Control|Shift|Alt|Meta|Dead|AltGraph)$/.test(k))return '';return (e.ctrlKey?'Ctrl+':'')+(e.altKey?'Alt+':'')+(e.shiftKey?'Shift+':'')+(/^(Digit|Numpad)\d$/.test(e.code)?e.code.slice(-1):e.altKey&&/^Key[A-Z]$/.test(e.code)?e.code.slice(3):k)};
   const FIXED=['Ctrl+1','Ctrl+2','Ctrl+3','Ctrl+4','Ctrl+5','Ctrl+C','Ctrl+V','Ctrl+X','Ctrl+A','Ctrl+Z','Ctrl+Y','Ctrl+B','Ctrl+/','Ctrl+R','Ctrl+Enter','Ctrl+Shift+D','Ctrl+Shift+L','Ctrl+Shift+M','Ctrl+Shift+S'];
   addEventListener('keydown',e=>{
@@ -54,33 +56,99 @@
   },true);
   function keys(){
     const s=dialog('Keyboard shortcuts'),f=el('input','plFind'),out=el('div','dyKeys');f.type='search';f.placeholder='Search shortcuts';s.append(f,out);s.append(el('p','plNote','Select a shortcut, then press the new keys. Esc cancels, Backspace turns it off.'));
-    const draw=()=>{out.replaceChildren();const w=f.value.trim().toLowerCase();
+    const draw=()=>{shortcutLabel();out.replaceChildren();const w=f.value.trim().toLowerCase();
       for(const x of all()){if(!(x[1]+' '+keyOf(x)).toLowerCase().includes(w))continue;const r=el('div','plRow'),b=btn(keyOf(x)||'Off',()=>{b.textContent='Press keys…';b.classList.add('on');
-          const on=e=>{e.preventDefault();e.stopImmediatePropagation();if(e.key==='Escape')return end();const m=mine();if(e.key==='Backspace'){m[x[0]]='';save(m);return end()}const k=named(e);if(!k)return;if(!e.ctrlKey&&!e.altKey)return toast('Use Ctrl or Alt with it.');const used=FIXED.includes(k)?'Tandem':all().find(y=>y!==x&&keyOf(y)===k)?.[1];if(used)return toast(k+' is already used: '+used+'.');if(k===x[2])delete m[x[0]];else m[x[0]]=k;save(m);end()},end=()=>{removeEventListener('keydown',on,true);draw()},save=m=>{localStorage.tandemKeys=JSON.stringify(m)};
+          const on=e=>{e.preventDefault();e.stopImmediatePropagation();if(e.key==='Escape')return end();const m=mine();if(e.key==='Backspace'){m[x[0]]='';save(m);return end()}const k=named(e);if(!k)return;if(!e.ctrlKey&&!e.altKey)return toast('Use Ctrl or Alt with it.');const used=FIXED.includes(k)?'Tandem':all().find(y=>y!==x&&keyOf(y)===k)?.[1];if(used)return toast(k+' is already used: '+used+'.');if(k===x[2])delete m[x[0]];else m[x[0]]=k;save(m);end()},end=()=>{removeEventListener('keydown',on,true);refresh()},save=m=>{localStorage.tandemKeys=JSON.stringify(m)};
           addEventListener('keydown',on,true);b.onblur=()=>{removeEventListener('keydown',on,true);if(b.isConnected){b.textContent=keyOf(x)||'Off';b.classList.remove('on')}}},'btn dyKey');b.setAttribute('aria-label','Change the shortcut for '+x[1]);r.append(el('span','plText',x[1]),b);out.append(r)}
-      for(const [a,b] of [['Send','Enter'],['New line','Shift+Enter'],['Stop and send now','Ctrl+Enter'],['Your last messages','Up arrow in an empty box'],['Close menu or stop','Esc'],['Chat list','Ctrl+B'],['Side panel','Ctrl+Shift+D'],['Wallpaper library','Ctrl+Shift+L'],['Mute wallpaper','Ctrl+Shift+M'],['Full screen','F11'],['Refresh','F5'],['This list','Ctrl+/']])if((a+' '+b).toLowerCase().includes(w)){const r=el('div','plRow');r.append(el('span','plText',a),el('kbd','',b));out.append(r)}};
-    f.oninput=draw;draw();if(Object.keys(mine()).length)s.append(btn('Reset all',()=>{delete localStorage.tandemKeys;draw()}));f.focus();
+      for(const [a,b] of [['Send','Enter'],['New line','Shift+Enter'],['Add to a running reply','Ctrl+Enter'],['Your last messages','Up arrow in an empty box'],['Close menu or stop','Esc'],['Chat list','Ctrl+B'],['Side panel','Ctrl+Shift+D'],['Wallpaper library','Ctrl+Shift+L'],['Mute wallpaper','Ctrl+Shift+M'],['Full screen','F11'],['Refresh','F5'],['This list','Ctrl+/']])if((a+' '+b).toLowerCase().includes(w)){const r=el('div','plRow');r.append(el('span','plText',a),el('kbd','',b));out.append(r)}};
+    const reset=btn('Reset shortcuts',async()=>{
+      if(await askUser('Restore the default keyboard shortcuts? Your custom shortcuts will be cleared.','Keyboard shortcuts','Reset shortcuts')){delete localStorage.tandemKeys;refresh()}
+    });
+    const refresh=()=>{draw();reset.hidden=!Object.keys(mine()).length;if(!out.children.length)out.append(el('p','plNote','No shortcuts match. Try a key or action name.'))};
+    s.append(reset);f.oninput=refresh;refresh();f.focus();
   }
   window.tandemKeys={show:keys,add:(...x)=>extra.push(...x)};
 
   // ---------- command menu ----------
   // Everything the menu can open: {n:name,h:hint,g:group,f:open}.
+  // Navigation shortcuts are for people using search. Model-suggested buttons keep their existing scope.
+  function destinations(){
+    const pages=[...document.querySelectorAll('#personal nav [data-view]')].map(b=>({
+      n:b.textContent,k:'profile settings '+b.dataset.view+' '+({style:'background pointer mouse',photo:'avatar profile image',colors:'appearance accent colour',mini:'minimize minimized floating',fonts:'typeface text size',stats:'usage statistics'}[b.dataset.view]||''),g:'Settings',f:()=>window.showProfile(b.dataset.view)
+    }));
+    const open=(n,k,f,g='Open')=>({n,k,g,f});
+    const permissions=v=>()=>{T().showPanel();Q('[data-tab=perms]').click();window.tandemPermits.show(v,true)};
+    return [...pages,
+      open('Profile and settings','name account preferences',press('#usageBtn'),'Settings'),
+      open('Check for updates','Tandem version new release',()=>window.tandemUpdate(true),'Settings'),
+      open('Import chats','archive chatgpt claude export zip',()=>window.TandemArchive.menu()),
+      open('Theme','appearance dark light background seasonal motion glass effects',press('#themeBtn'),'Settings'),
+      open('Set up Tandem','install models welcome onboarding',()=>window.showWelcome(),'Settings'),
+      open('Command permissions','ask first approval all models',permissions('all'),'Permissions'),
+      open('Token limits','thinking budget costs tokens trim',permissions('tokens'),'Permissions'),
+      open('Always allowed','permissions saved rules revoke commands',permissions('kept'),'Permissions'),
+      open('Plugins and skills','extensions tools',()=>window.openPlugins()),
+      open('Library','chat files pictures downloads media',()=>window.openLibrary()),
+      open('Project folder','choose change directory workspace',()=>Q('.cxFolder').click()),
+      ...(T().cwd?[open('Project versions','git history commits restore',()=>Q('.cxVer').click())]:[]),
+      open('Unified view','one conversation layout',press('#viewTabs [data-view=unified]')),
+      open('Split view','side by side layout panes',press('#viewTabs [data-view=split]')),
+      open('GitHub','account repositories',press('#ghBtn')),
+      open('Discord','bot channel',press('#dcBtn'))];
+  }
   function places(t){
     const tools=P.items(t),same=new Map(all().filter(x=>tools.some(y=>y.id===x[0])&&x[0]!=='view').map(x=>[x[0],x]));
     // A tool that also has a shortcut is one line, with its keys. Both names find it.
-    const tabName=b=>b.firstChild?.textContent.trim();return [...all().filter(x=>x[0]!=='menu'&&!same.has(x[0])).map(x=>({n:x[1],h:keyOf(x),g:'Do',f:x[3]})),...tools.map(x=>{const y=same.get(x.id);return y?{...x,h:keyOf(y)||x.h,k:y[1]+' '+x.h}:x.id==='keys'?{...x,h:'Ctrl+/'}:x}),...[...document.querySelectorAll('#logDock [data-tab]')].filter(b=>!b.hidden&&b.style.display!=='none'&&b.dataset.tab!=='shared').map(b=>({n:tabName(b)+' tab',g:'Open',f:()=>{T().showPanel();b.click()}})),
-      {n:'Connect an AI',g:'Open',f:press('[data-more=connect]')},{n:'Local models',g:'Open',f:press('[data-more=local]')},{n:'Schedules',g:'Open',f:press('[data-more=jobs]')},{n:'Older chats',g:'Open',f:press('[data-more=older]')}];
+    const tabName=b=>b.firstChild?.textContent.trim();return [...all().filter(x=>x[0]!=='menu'&&!same.has(x[0])).map(x=>({n:x[1],h:keyOf(x),g:'Do',f:x[3]})),...tools.map(x=>{const y=same.get(x.id);return y?{...x,h:keyOf(y)||x.h,k:y[1]+' '+x.h+' '+x.k}:x.id==='keys'?{...x,h:'Ctrl+/'}:x}),...[...document.querySelectorAll('#logDock [data-tab]')].filter(b=>!b.hidden&&b.style.display!=='none').map(b=>({n:tabName(b)+' tab',k:[b.dataset.tab,b.title||b.dataset.tip,b.dataset.tab==='diff'?'diff tab':''].join(' '),g:'Open',f:()=>{T().showPanel();b.click()}})),
+      {n:'Connect an AI',g:'Open',k:'api key providers custom endpoint enable claude',f:()=>window.tandemConnect.show()},{n:'Local models',g:'Open',k:'offline on this pc',f:()=>window.openLocalLLM('setup')},{n:'Schedules',g:'Open',k:'automate recurring jobs',f:()=>window.localMain.agent('tasks')},{n:'Older chats',g:'Open',k:'archive history import',f:()=>T().older()}];
   }
   function palette(q=''){
-    const t=cur();if(!t)return;const d=el('dialog','dyPal'),i=el('input'),out=el('div','dyList');i.placeholder='Search chats, tools and settings';i.setAttribute('aria-label','Command menu');out.setAttribute('role','listbox');d.append(i,out);
-    const acts=places(t);
-    let hits=[],at=0;const score=(n,w)=>{n=n.toLowerCase();if(!w)return 1;if(n.startsWith(w))return 4;if(n.includes(' '+w))return 3;if(n.includes(w))return 2;return w.split(/\s+/).every(x=>n.includes(x))?1:0};
+    const t=cur();if(!t)return;const d=el('dialog','dyPal'),i=el('input'),out=el('div','dyList');i.placeholder='Search chats, tools and settings';i.setAttribute('aria-label','Search chats, tools and settings');out.setAttribute('role','listbox');d.append(i,out);
+    const groups=new Map();
+    for(const x of [...places(t),...destinations()]){
+      if(!groups.has(x.g))groups.set(x.g,[]);
+      groups.get(x.g).push(x);
+    }
+    const acts=[...groups.values()].flat();
+    const filters=el('div','dyFilters');
+    filters.setAttribute('role','group');filters.setAttribute('aria-label','Search in');
+    d.insertBefore(filters,out);
+    let scope='All';
+    const inScope=x=>{
+      if(scope==='All')return true;
+      if(scope==='Chats')return x.g==='Chats';
+      if(scope==='Tools')return !!x.id;
+      if(scope==='Actions')return ['Do','Open'].includes(x.g);
+      return ['Settings','Permissions','Tandem'].includes(x.g)||['Connect an AI','Local models','Permissions tab','Memory tab','Skills tab','Schedules'].includes(x.n);
+    };
+    for(const name of ['All','Tools','Settings','Chats','Actions']){
+      const b=btn(name,()=>{
+        scope=name;i.placeholder=scope==='All'?'Search chats, tools and settings':'Search '+scope.toLowerCase();
+        for(const sibling of filters.children)sibling.setAttribute('aria-pressed',String(sibling===b));
+        draw();i.focus();
+      },'dyScope');
+      b.setAttribute('aria-pressed',String(name===scope));filters.append(b);
+    }
+    d.setAttribute('aria-label','Search chats, tools and settings');
+    i.setAttribute('role','combobox');i.setAttribute('aria-expanded','true');i.setAttribute('aria-controls','dyOptions');
+    out.id='dyOptions';out.setAttribute('aria-label','Search results');
+    const done=btn('Close',()=>d.close(),'dyClose');done.title='Close search (Esc)';d.append(done);
+    let hits=[],at=0;const score=(n,w)=>{n=n.toLowerCase();if(!w)return 1;if(n===w)return 5;if(n.startsWith(w))return 4;if(n.includes(' '+w))return 3;if(n.includes(w))return 2;return w.split(/\s+/).every(x=>n.includes(x))?1:0};
     const draw=()=>{const w=i.value.trim().toLowerCase(),chats=[...T().tabs()].filter(c=>c.msgs.length&&!c.closed).sort((a,b)=>b.updated-a.updated).map(c=>({n:c.name,h:(c.cwd||'').split(/[\\/]/).filter(Boolean).pop()||'',g:'Chats',f:()=>T().open(c.id)}));
-      hits=w?[...acts,...chats].map(x=>[score(x.n+' '+(x.k||''),w)||(score(x.h||'',w)?.5:0),x]).filter(x=>x[0]).sort((a,b)=>b[0]-a[0]).slice(0,40).map(x=>x[1]):[...chats.slice(0,6),...acts];at=0;out.replaceChildren();let g='';
-      if(w)hits.push({n:'Search every chat for “'+i.value.trim()+'”',g:'Search',f:()=>P.command(t,'/find',i.value.trim())});
-      hits.forEach((x,n)=>{if(x.g!==g&&!w){g=x.g;out.append(el('h6','',g))}const b=el('button','dyHit');b.setAttribute('role','option');b.tabIndex=-1;b.append(el('span','',x.n),el('small','',x.h||(w?x.g:'')));b.onclick=()=>run(n);b.onmousemove=()=>{if(at!==n)mark(n)};x.el=b;out.append(b)});mark(0)};
-    const mark=n=>{hits[at]?.el.setAttribute('aria-selected','false');at=(n+hits.length)%hits.length;const e=hits[at]?.el;e?.setAttribute('aria-selected','true');e?.scrollIntoView({block:'nearest'})},run=n=>{const x=hits[n];d.close();if(x)setTimeout(x.f,0)};
-    i.oninput=draw;d.onkeydown=e=>{if(e.key==='ArrowDown')mark(at+1);else if(e.key==='ArrowUp')mark(at-1);else if(e.key==='Enter')run(at);else return;e.preventDefault()};d.onclick=e=>{if(e.target===d)d.close()};d.onclose=()=>d.remove();document.body.append(d);d.showModal();if(typeof q==='string')i.value=q;draw();i.focus();
+      const candidates=[...acts,...chats].filter(inScope);
+      const relevance=x=>score(x.n,w)||score([x.n,x.k,x.g,x.h].join(' '),w)*.4;
+      hits=w?candidates.map(x=>[relevance(x),x]).filter(([rank])=>rank).sort((a,b)=>b[0]-a[0]).slice(0,40).map(x=>x[1]):
+        scope==='All'?[...chats.slice(0,6),...acts]:candidates;
+      at=0;out.replaceChildren();out.scrollTop=0;let g='';
+      if(w&&(scope==='All'||scope==='Chats'))hits.push({n:'Search every chat for “'+i.value.trim()+'”',g:'Search',f:()=>P.command(t,'/find',i.value.trim())});
+      if(!hits.length){
+        i.removeAttribute('aria-activedescendant');
+        out.append(el('p','plNote',scope==='Chats'?'Your chats will appear here after your first message.':'No results in '+scope+'. Try All or a shorter search.'));
+        return;
+      }
+      hits.forEach((x,n)=>{if(x.g!==g&&!w){g=x.g;out.append(el('h6','',g==='Do'?'Actions':g))}const b=el('button','dyHit');b.setAttribute('role','option');b.id='dyOption'+n;b.tabIndex=-1;b.append(el('span','',x.n),el('small','',x.h||(w?x.g:'')));b.onclick=()=>run(n);b.onmousemove=()=>{if(at!==n)mark(n)};x.el=b;out.append(b)});mark(0)};
+    const mark=n=>{hits[at]?.el.setAttribute('aria-selected','false');at=(n+hits.length)%hits.length;const e=hits[at]?.el;if(e){e.setAttribute('aria-selected','true');i.setAttribute('aria-activedescendant',e.id);e.scrollIntoView({block:'nearest'})}},run=n=>{const x=hits[n];d.close();if(x)setTimeout(x.f,0)};
+    i.oninput=draw;d.onkeydown=e=>{if(e.target!==i||e.isComposing||!hits.length)return;if(e.key==='ArrowDown')mark(at+1);else if(e.key==='ArrowUp')mark(at-1);else if(e.key==='Enter')run(at);else return;e.preventDefault()};d.onclick=e=>{if(e.target===d)d.close()};d.onclose=()=>d.remove();document.body.append(d);d.showModal();if(typeof q==='string')i.value=q;draw();i.focus();
   }
 
   // ---------- your last messages with the up arrow ----------
@@ -140,7 +208,7 @@
   // ---------- keep the PC awake while something works ----------
   let held=false;const awake=()=>{const on=localStorage.tandemAwake!=='off'&&K().runs.size>0;if(on!==held&&window.tandemHost?.awake){held=on;window.chrome?.webview?.postMessage('awake:'+(on?1:0))}};setInterval(awake,5000);
   P.settings.push(['tandemAwake','on','Keep the PC awake while a model works','The screen may still turn off. It can sleep again when the work is done.',awake],['tandemAiNames','off','Let a small model name new chats','Better names, for a few tokens per new chat. Off: the name comes from your first message.']);
-  P.items0.push(['view','Chat detail','simple, normal or everything',viewMenu,'This chat'],['find','Find in this chat','Ctrl+F',()=>openFind(),'This chat'],['keys','Keyboard shortcuts','see and change them',()=>keys(),'Settings']);
+  P.items0.push(['view','Chat detail','Show or hide steps',viewMenu,'This chat'],['find','Find in this chat','Ctrl+F',()=>openFind(),'This chat'],['keys','Keyboard shortcuts','Customize shortcuts',()=>keys(),'Settings']);
   window.tandemDaily={openFind,palette,places:()=>cur()?places(cur()).filter(x=>x.g!=='Do'||/^(Choose a model|Find in this chat|New chat)$/.test(x.n)):[],latest,closeFind,keys,desk};
   addEventListener('tandem-open',()=>{closeFind();back=null;away()});
 })();

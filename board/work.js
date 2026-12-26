@@ -230,8 +230,8 @@
     window.chrome?.webview?.postMessage('pop');if(pop.on)popSend();
   }
 
-  P.items0.push(['pop','Small window','this chat, on top of other apps',t=>popout(t),'This chat'],['term','Terminal','PowerShell in this project',t=>terminal(t),'This project'],['files','Files','look at and change files',()=>edit(),'This project'],['review','Review my changes','findings with a Fix button',review,'This project'],['copies','Separate copies','try something without risk',copies,'This project'],['pr','Pull request','make one, see its checks',pr,'This project'],
-    ['picture','Make a picture','with a connected AI',picture,'Write and send'],['control','Control this PC','a model uses your mouse and keyboard',control,'Write and send'],['folders','More folders','models here may use them too',folders,'This project'],['agentsmd','Instructions','CLAUDE.md and AGENTS.md',rules,'This project'],['mcp','Connectors','MCP tools for every model',connectors,'Settings']);
+  P.items0.push(['pop','Small window','Keep this chat on top',t=>popout(t),'This chat'],['term','Terminal','Open PowerShell',t=>terminal(t),'This project'],['files','Files','Browse and edit',()=>edit(),'This project'],['review','Review my changes','Check edits for issues',review,'This project'],['copies','Separate copies','Try changes in a copy',copies,'This project'],['pr','Pull request','Create or check a PR',pr,'This project'],
+    ['picture','Make a picture','Use a connected AI',picture,'Write and send'],['control','Control this PC','Share mouse and keyboard',control,'Write and send'],['folders','More folders','Grant folder access',folders,'This project'],['agentsmd','Instructions','CLAUDE.md and AGENTS.md',rules,'This project'],['mcp','Connectors','MCP and ElevenLabs',connectors,'Settings']);
   window.tandemKeys?.add(['term','Open or hide the terminal','Ctrl+`',()=>terminal()],['files','Files of this project','Ctrl+Shift+P',()=>edit()],['pop','This chat in a small window','Ctrl+Alt+O',()=>popout()]);
   window.tandemWork={popout,terminal,edit,branch,review,folders,rules,copies,pr,connectors,picture,term};
 })();

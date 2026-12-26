@@ -19,7 +19,7 @@ const Display = (() => {
   const pane = $('#pane-display');
   pane.innerHTML = '<div class="dsTabs"><div id="dtabs" role="tablist" aria-label="Open in Display"></div><button type="button" class="dsBtn" id="dnew" title="New tab" aria-label="New tab">' + I.plus + '</button></div>' +
     '<div class="dsBar"><button type="button" class="dsBtn" id="dback" title="Back" aria-label="Back">' + I.back + '</button><button type="button" class="dsBtn" id="dfwd" title="Forward" aria-label="Forward">' + I.fwd + '</button><button type="button" class="dsBtn" id="dreload" title="Reload" aria-label="Reload">' + I.reload + '</button>' +
-    '<label class="dsAddr"><span id="dkind" aria-hidden="true"></span><input id="daddr" writingsuggestions="false" data-gramm="false" spellcheck="false" autocomplete="off" aria-label="Search, web address or file path" placeholder="Search Brave or enter a URL"></label>' +
+    '<label class="dsAddr"><span id="dkind" aria-hidden="true"></span><input id="daddr" writingsuggestions="false" data-gramm="false" spellcheck="false" autocomplete="off" aria-label="Search, web address or file path" placeholder="Search, URL or file path"></label>' +
     '<button type="button" id="dadd" class="dsAdd" title="Point at something, draw or write on the page, then add it to your message (Ctrl+Shift+S)">' + I.plus + '<span>Add to chat</span></button><button type="button" class="dsBtn" id="dmore" aria-haspopup="menu" title="More" aria-label="More">' + I.more + '</button><button type="button" class="dsBtn" id="dwide" title="Fill the window" aria-label="Fill the window">' + I.wide + '</button><input type="file" id="dpick" hidden></div>' +
     '<div class="dview" id="dview"></div><div class="dsFoot" id="dfoot" hidden></div>';
   const dv = $('#dview'), foot = $('#dfoot'), addr = $('#daddr'), add = $('#dadd');
@@ -74,7 +74,7 @@ const Display = (() => {
   };
   strip.oncontextmenu = e => {
     const id = tabAt(e); if (!id) return; e.preventDefault(); const t = tabs.find(x => x.id === id), i = tabs.indexOf(t);
-    menu(e.clientX, e.clientY, [['Close', () => close([id])], tabs.length > 1 && ['Close the others', () => { pickTab(id); close(tabs.filter(x => x.id !== id).map(x => x.id)); }], i < tabs.length - 1 && ['Close tabs to the right', () => close(tabs.slice(i + 1).map(x => x.id))], ['Close all', () => close(tabs.map(x => x.id))], !isBlob(t.src) && ['Copy ' + (isUrl(t.src) ? 'address' : 'path'), () => copy(t.src)]]);
+    menu(e.clientX, e.clientY, [['Close', () => close([id])], tabs.length > 1 && ['Close other tabs', () => { pickTab(id); close(tabs.filter(x => x.id !== id).map(x => x.id)); }], i < tabs.length - 1 && ['Close tabs to the right', () => close(tabs.slice(i + 1).map(x => x.id))], ['Close all', () => close(tabs.map(x => x.id))], !isBlob(t.src) && ['Copy ' + (isUrl(t.src) ? 'address' : 'path'), () => copy(t.src)]]);
   };
   $('#dnew').onclick = () => { cur = null; save(); render(); addr.focus(); };
 
@@ -99,7 +99,7 @@ const Display = (() => {
     if (menuEl) return shutMenu(true); const b = e.currentTarget, r = b.getBoundingClientRect(), t = current(), web = t && isWeb(t.src), local = t && !isUrl(t.src);
     menu(r.right - 230, r.bottom + 6, [['Open a file from this PC…', () => $('#dpick').click()], ['Open the project folder', () => open(home())],
       web && ['Open in ' + (window.externalBrowser?.() || 'your browser'), outside], local && [t.dir ? 'Open in Explorer' : 'Open with its own app', outside], local && !t.dir && ['Show its folder', () => open(parentOf(t.src))],
-      t && !isBlob(t.src) && ['Copy ' + (web ? 'address' : 'path'), () => copy(activeUrl || t.src)], native && ['Find in page', openFind, ready], native && ['Add 3 pictures, a moment apart', () => capture(true), ready], ['Browser settings', () => window.showProfile('browser')]], b);
+      t && !isBlob(t.src) && ['Copy ' + (web ? 'address' : 'path'), () => copy(activeUrl || t.src)], native && ['Find in page', openFind, ready], native && ['Capture 3 screenshots', () => capture(true), ready], ['Browser settings', () => window.showProfile('browser')]], b);
   };
   // Play, place and sound for a video or a recording.
   function controls(el) {
@@ -407,7 +407,7 @@ const Display = (() => {
     for (const c of S.hist.commands.slice(-150).reverse()) for (const p of c.files || []) if (/^[a-z]:[\\/]/i.test(p) && ['image', 'html', 'md', 'pdf', 'model', 'video'].includes(kindOf(p))) take(p);
     const made = seen.slice(0, 8), recent = read('dispRecent', []).filter(p => !made.some(x => same(x, p))).slice(0, 8);
     const item = p => { const k = isWeb(p) ? 'web' : kindOf(p) || (extOf(p) ? 'file' : 'dir'); return `<button type="button" data-p="${esc(p)}" title="${esc(p)}">${I[k]}<span>${esc(titleOf(p))}</span><small>${esc(isWeb(p) ? '' : parts(p).at(-2) || '')}</small></button>`; };
-    v.innerHTML = '<div class="dsScroll dsStart"><h3>Open something</h3><p>Type a search, a web address or a file path above, or drop a file here.</p><div class="dsLinks"></div>' + (made.length ? '<h4>Files your agents worked on</h4><div class="dsDir">' + made.map(item).join('') + '</div>' : '') + (recent.length ? '<h4>Opened before</h4><div class="dsDir">' + recent.map(item).join('') + '</div>' : '') + '</div>';
+    v.innerHTML = '<div class="dsScroll dsStart"><h3>Preview a file or website</h3><p>Drop a file here or use the address bar to search the web or open a file.</p><div class="dsLinks"></div>' + (made.length ? '<h4>Project files from chat</h4><div class="dsDir">' + made.map(item).join('') + '</div>' : '') + (recent.length ? '<h4>Recently opened</h4><div class="dsDir">' + recent.map(item).join('') + '</div>' : '') + '</div>';
     for (const [label, fn] of [['Project folder', () => open(home())], ['Choose a file', () => $('#dpick').click()], ['Brave Search', () => open('https://search.brave.com/')], ['ChatGPT', () => open('https://chatgpt.com/')], ['Claude', () => open('https://claude.ai/')]]) { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.onclick = fn; $('.dsLinks', v).append(b); }
   }
   dv.addEventListener('click', e => { const p = e.target.closest('[data-p]')?.dataset.p; if (p) open(p, { newTab: !current() || e.ctrlKey }); });

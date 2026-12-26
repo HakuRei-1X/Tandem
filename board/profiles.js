@@ -6,7 +6,7 @@
   dlg.innerHTML='<form method="dialog"><h2 id="prTitle"></h2><label>Name<input class="prName" maxlength="40" required spellcheck="false" autocomplete="off" placeholder="e.g. Code reviewer"></label>'+
     '<fieldset><legend>Provider</legend><div class="prSeg"><button type="button" data-p="claude">Claude</button><button type="button" data-p="codex">Codex</button><button type="button" data-p="local">Local</button><button type="button" data-p="cloud">Connected</button></div></fieldset>'+
     '<label>Model<select class="prModel" aria-label="Model"></select></label><p class="prNote"></p>'+
-    '<label>Instructions<textarea class="prText" rows="6" maxlength="6000" spellcheck="true" writingsuggestions="false" data-gramm="false" placeholder="How it should work, what it is good at, what to avoid. Optional."></textarea></label>'+
+    '<label>Instructions<textarea class="prText" rows="6" maxlength="6000" spellcheck="true" writingsuggestions="false" data-gramm="false" placeholder="Optional. Describe the model’s role, how it should respond and what to avoid."></textarea></label>'+
     '<fieldset><legend>Character card</legend><div class="prCardRow"><button type="button" class="prCardPick">Import from file…</button><input type="file" class="prCardFile" accept=".json,.png" hidden></div>'+
     '<p class="prCardInfo" hidden><b></b><button type="button" class="prCardClear">Remove</button></p><pre class="prCardText" tabindex="0" aria-label="What the model gets from this card" hidden></pre></fieldset>'+
     '<p class="prErr" role="alert" hidden></p><footer><button type="button" class="prDel">Delete</button><span class="sp"></span><button type="button" class="prCancel">Cancel</button><button type="submit" class="primary">Save</button></footer></form>';
@@ -100,7 +100,7 @@
     set onchange(f){changed=f},
     load:()=>call({action:'profiles'}).then(()=>changed(''),()=>{}),
     edit(p,choices){now=p||null;getChoices=choices;provider=p?.provider||(claudeOff()?'codex':'claude');err('');
-      q('h2').textContent=p?'Edit profile':'New profile';q('.prName').value=p?.name||'';q('.prText').value=p?.instructions||'';setCard(p?.card||null);q('.prDel').hidden=!p;sel.replaceChildren();paint();dlg.showModal();q('.prName').focus()},
+      q('h2').textContent=p?'Edit model profile':'New model profile';q('.prName').value=p?.name||'';q('.prText').value=p?.instructions||'';setCard(p?.card||null);q('.prDel').hidden=!p;sel.replaceChildren();paint();dlg.showModal();q('.prName').focus()},
     refresh:()=>dlg.open&&paint()
   };
 })();

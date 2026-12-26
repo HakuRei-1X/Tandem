@@ -124,5 +124,5 @@
     if(keep)[...side.querySelectorAll('[aria-label],[data-k]')].find(e=>(e.getAttribute('aria-label')||e.dataset.k)===keep)?.focus();
   }
   window.tandemFlow={graph,wrong,from,tidy,open};
-  P.top.push(['flow','Flow','your team as connected boxes',x=>open(x)]);
+  P.top.push(['flow','Flow','Arrange team steps',x=>open(x)]);
 })();

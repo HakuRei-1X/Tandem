@@ -332,7 +332,7 @@
       paintRow(r);keep.add(m.id);want.push(r);
     }
     for(const id of rows.keys())if(!keep.has(id))rows.delete(id);
-    if(!want.length)want.push(el._dock.empty||=make('p','tvEmpty','The group chat appears here: who said what, and to whom.'));
+    if(!want.length)want.push(el._dock.empty||=make('p','tvEmpty','In Split view, replies from all models appear here in order.'));
     arrange(el,want);
   }
   // ---------- the Work tab: every model in the chat as a card, with what it is doing right now ----------
