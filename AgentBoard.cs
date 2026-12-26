@@ -17,7 +17,7 @@ using System.Web.Script.Serialization;
 [assembly:System.Reflection.AssemblyTitle("Tandem")]
 [assembly:System.Reflection.AssemblyProduct("Tandem")]
 [assembly:System.Reflection.AssemblyDescription("Codex and Claude workspace")]
-[assembly:System.Reflection.AssemblyVersion("1.7.8.0")]
+[assembly:System.Reflection.AssemblyVersion("1.7.9.0")]
 
 static class Api {
   public static readonly string Session = Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N");
@@ -307,7 +307,9 @@ class Mini : Form {
   readonly System.Windows.Forms.Timer anim=new System.Windows.Forms.Timer();
   readonly Font fName,fText,fBold,fHead;
   readonly List<Item> items=new List<Item>(); readonly List<string> meters=new List<string>();
-  int more; Rectangle closeBox;
+  int more,edge; Rectangle closeBox,foldBox,startBounds;
+  bool compact,still;
+  readonly ToolTip tips=new ToolTip { InitialDelay=500, ReshowDelay=250, ShowAlways=true };
   static readonly Color bg=Color.FromArgb(23,24,28),fg=Color.FromArgb(240,240,244),dim=Color.FromArgb(158,160,171),amber=Color.FromArgb(242,196,109),red=Color.FromArgb(255,125,110),green=Color.FromArgb(121,215,154);
   Color acc=Color.FromArgb(157,179,212);
   [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attr,ref int value,int size);
@@ -323,18 +325,51 @@ class Mini : Form {
     AutoScaleMode=AutoScaleMode.None; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual;
     BackColor = bg; DoubleBuffered = true; Size = new Size(P(340), P(96)); Text="Tandem status";
     Location = new Point(area.Right - Width - P(16), area.Bottom - Height - P(16));
-    try { var v=File.ReadAllText(placeFile).Split(','); int x=int.Parse(v[0]), b=int.Parse(v[1]); var at=new Point(x+Width/2,b-P(20)); if(Screen.AllScreens.Any(q=>q.WorkingArea.Contains(at))){ Location=new Point(x,b-Height); placed=true; } } catch { }
+    // First two fields are the original left and bottom coordinates.
+    try {
+      var v=File.ReadAllText(placeFile).Trim().Split(',');
+      int x=int.Parse(v[0]), bottom=int.Parse(v[1]), w;
+      if(v.Length>2&&int.TryParse(v[2],out w))Width=P(Math.Max(300,Math.Min(540,w)));
+      compact=v.Length>3&&v[3]=="1";
+      if(compact)Height=P(38);
+      var at=new Point(x+Width/2,bottom-P(20));
+      if(Screen.AllScreens.Any(q=>q.WorkingArea.Contains(at))){Location=new Point(x,bottom-Height);placed=true;}
+      else Location=new Point(area.Right-Width-P(16),area.Bottom-Height-P(16));
+    } catch { }
     anim.Interval = 60; anim.Tick += (s, e) => Step();
-    MouseDown += (s, e) => { if (e.Button == MouseButtons.Left) { down = true; moved = false; from = e.Location; } };
+    MouseDown += (s, e) => {
+      if(e.Button!=MouseButtons.Left)return;
+      down=true; moved=false; from=e.Location; startBounds=Bounds; edge=EdgeAt(e.X);
+    };
     MouseMove += (s, e) => {
-      if (down && (moved || Math.Abs(e.X - from.X) + Math.Abs(e.Y - from.Y) > 4)) { moved = true; Location = Snap(new Point(Location.X + e.X - from.X, Location.Y + e.Y - from.Y)); return; }
-      int h=Hit(e.Location); if(h!=hover){hover=h;Cursor=h==-2?Cursors.Default:Cursors.Hand;Invalidate();}
+      if(down&&edge!=0){
+        int dx=Left+e.X-startBounds.Left-from.X;
+        if(!moved&&Math.Abs(dx)<P(3))return;
+        moved=true;
+        int w=Math.Max(P(300),Math.Min(P(540),startBounds.Width+edge*dx));
+        SetBounds(edge<0?startBounds.Right-w:startBounds.Left,Top,w,Height);
+        Arrange(); if(!rounded)Clip2(); Invalidate(); return;
+      }
+      if (down && (moved || Math.Abs(e.X - from.X) + Math.Abs(e.Y - from.Y) > P(4))) {
+        moved=true;Location=Snap(new Point(Left+e.X-from.X,Top+e.Y-from.Y));return;
+      }
+      int h=EdgeAt(e.X)!=0?-5:Hit(e.Location);
+      if(h==hover)return;
+      hover=h; Cursor=h==-5?Cursors.SizeWE:h==-2?Cursors.Default:Cursors.Hand;
+      tips.SetToolTip(this,h==-5?"Drag to resize":h==-4?(compact?"Show chats":"Collapse to status bar"):h==-1?"Hide until next time":"");
+      Invalidate();
     };
     MouseLeave += (s, e) => { hover=-2; Invalidate(); };
     MouseUp += (s, e) => {
-      bool drag=moved; down = false; moved = false; if (e.Button != MouseButtons.Left) return;
-      if (drag) { placed=true; try { File.WriteAllText(placeFile, Left+","+Bottom); } catch { } return; }
+      if(e.Button!=MouseButtons.Left||!down)return;
+      bool drag=moved,resize=edge!=0;down=false;moved=false;edge=0;
+      if(drag){placed=true;Arrange();SaveLayout();return;}
+      if(resize)return;
       int h=Hit(e.Location);
+      if(h==-2)return;
+      if(h==-4){
+        compact=!compact;hover=-2;tips.SetToolTip(this,"");Arrange();SaveLayout();Invalidate();SyncAnimation();return;
+      }
       if(h==-1){ dismissed=true; Hide(); return; }
       string id=h>=0?items[h].Id:"";
       ThreadPool.QueueUserWorkItem(_=>Api.Post("/open", id.Length>0?"{\"chat\":\""+id+"\"}":"{}"));
@@ -347,27 +382,47 @@ class Mini : Form {
     if(rc!=0)Clip2(); // Before Windows 11 the corners are cut here instead.
     rounded=rc==0;
   }
+  int EdgeAt(int x){return x<P(6)?-1:x>=Width-P(6)?1:0;}
+  void SaveLayout(){
+    try{File.WriteAllText(placeFile,Left+","+Bottom+","+(int)Math.Round(Width/k)+","+(compact?"1":"0"));}catch{}
+  }
+  protected override void Dispose(bool disposing){
+    if(disposing){anim.Dispose();tips.Dispose();fName.Dispose();fText.Dispose();fBold.Dispose();fHead.Dispose();}
+    base.Dispose(disposing);
+  }
   bool rounded;
   void Clip2() { var old=Region; using(var p=Round(new RectangleF(0,0,Width,Height),P(8)))Region=new Region(p); if(old!=null)old.Dispose(); }
-  // -1 the close button, 0.. a chat, -3 anywhere else (opens Tandem).
-  int Hit(Point p) { if(!ClientRectangle.Contains(p))return -2; if(closeBox.Contains(p))return -1; for(int i=0;i<items.Count;i++)if(items[i].Box.Contains(p))return i; return -3; }
+  // Negative values are controls or background. Rows open a chat only when visible.
+  int Hit(Point p) {
+    if(!ClientRectangle.Contains(p))return -2;
+    if(closeBox.Contains(p))return -1;
+    if(foldBox.Contains(p))return -4;
+    if(!compact)for(int i=0;i<items.Count;i++)if(items[i].Box.Contains(p))return i;
+    return -3;
+  }
   Point Snap(Point p) {
     var a=Screen.FromPoint(new Point(p.X+Width/2,p.Y+Height/2)).WorkingArea; int m=P(16),near=P(14),x=p.X,y=p.Y;
     if(Math.Abs(x-(a.Left+m))<near)x=a.Left+m; else if(Math.Abs(x+Width-(a.Right-m))<near)x=a.Right-m-Width;
     if(Math.Abs(y-(a.Top+m))<near)y=a.Top+m; else if(Math.Abs(y+Height-(a.Bottom-m))<near)y=a.Bottom-m-Height;
-    return new Point(x,y);
+    return new Point(Math.Max(a.Left,Math.Min(x,a.Right-Width)),Math.Max(a.Top,Math.Min(y,a.Bottom-Height)));
+  }
+  bool MovingRows(){return !still&&!compact&&items.Any(x=>x.State=="work"||x.State=="ask");}
+  void SyncAnimation(){
+    if(still)Opacity=target;
+    anim.Enabled=Visible&&(MovingRows()||Math.Abs(Opacity-target)>.01);
   }
   // Moves only while something works or the window fades in. The rest of the time nothing is drawn.
   void Step() {
     if(!Visible){anim.Stop();return;}
     if(Opacity<target-0.01)Opacity=Math.Min(target,Opacity+0.2); else if(Opacity>target+0.01)Opacity=target;
-    bool live=items.Any(x=>x.State=="work"||x.State=="ask"); if(live){frame++;Invalidate();} else if(Math.Abs(Opacity-target)<0.02)anim.Stop();
+    if(MovingRows()){frame++;Invalidate();}else if(Math.Abs(Opacity-target)<.02)anim.Stop();
   }
-  public void Appear() { if(dismissed||Visible||Api.B(data,"mini","off"))return; Opacity=0; Show(); anim.Start(); }
-  public void Leave() { dismissed=false; if(Visible)Hide(); }
+  public void Appear() { if(dismissed||Visible||Api.B(data,"mini","off"))return; Opacity=still?target:0; Show(); SyncAnimation(); }
+  public void BoardRestored() { dismissed=false; if(Visible)Hide(); }
   public void SetData(object d) {
     data = d; items.Clear(); meters.Clear(); more=0;
     var mini=Api.G(d,"mini"); string hex=Api.S(mini,"accent"); if(hex.Length==7&&hex!=accentHex)try{acc=ColorTranslator.FromHtml(hex);accentHex=hex;}catch{}
+    still=Api.B(mini,"still");
     double see=Api.N(mini,"see"); target=double.IsNaN(see)?1:see/100; if(Api.B(mini,"off")&&Visible)Hide();
     var rows=Api.G(mini,"rows") as object[] ?? new object[0]; string said="";
     foreach(var r in rows){ var it=new Item{Id=Api.S(r,"id"),Name=Api.S(r,"name"),Who=Api.S(r,"who"),Doing=Api.S(r,"doing"),State=Api.S(r,"state"),Since=Api.N(r,"since")}; items.Add(it); said+=it.Who+","; }
@@ -378,16 +433,22 @@ class Mini : Form {
       if(busy&&said.IndexOf(name,StringComparison.OrdinalIgnoreCase)<0&&items.Count<5)items.Add(new Item{Name=name,Doing=Api.B(d,a,"compacting")?"Making room in its context":Api.S(d,a,"activity").Length>0?Api.S(d,a,"activity"):"Working",Since=Api.N(d,a,"started")});
       if((mini==null||Api.B(mini,"limits"))&&(five||week)&&(busy||said.Contains(name)||Api.S(d,a,"usage","limited").Length>0||Api.N(d,a,"usage","five")>=0.8||Api.N(d,a,"usage","week")>=0.8))meters.Add(a);
     }
-    Arrange(); if(items.Any(x=>x.State=="work"||x.State=="ask")||Math.Abs(Opacity-target)>0.02){if(Visible)anim.Start();} Invalidate();
+    Arrange();SyncAnimation();Invalidate();
   }
   void Arrange() {
     int y=P(38); foreach(var it in items){it.Box=new Rectangle(P(6),y,Width-P(12),P(46));y+=P(48);}
     if(items.Count==0)y+=P(30); if(more>0)y+=P(20);
     if(meters.Count>0)y+=P(9)+meters.Count*P(24); y+=P(6);
     closeBox=new Rectangle(Width-P(34),P(6),P(26),P(26));
-    if(y==Height)return; var wa=Screen.FromRectangle(Bounds).WorkingArea;
-    bool top=placed&&Top-wa.Top<wa.Bottom-Bottom; // Near the top it grows down, otherwise up.
-    SetBounds(Left,top?Top:Math.Max(wa.Top,Bottom-y),Width,y); if(!rounded)Clip2();
+    foldBox=new Rectangle(Width-P(64),P(6),P(26),P(26));
+    if(compact)y=P(38);
+    if(y==Height&&down)return;
+    var wa=Screen.FromRectangle(Bounds).WorkingArea;
+    bool top=placed&&Top-wa.Top<wa.Bottom-Bottom;
+    int left=Math.Max(wa.Left,Math.Min(Left,wa.Right-Width));
+    int newTop=Math.Max(wa.Top,Math.Min(top?Top:Bottom-y,wa.Bottom-y));
+    if(y==Height&&newTop==Top&&left==Left)return;
+    SetBounds(left,newTop,Width,y);if(!rounded)Clip2();
   }
   static GraphicsPath Round(RectangleF r, float rad) { var p = new GraphicsPath(); float d = rad * 2; p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90); p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90); p.CloseFigure(); return p; }
   const TextFormatFlags TF=TextFormatFlags.NoPadding|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix|TextFormatFlags.VerticalCenter;
@@ -402,9 +463,15 @@ class Mini : Form {
     int asks=items.Count(x=>x.State=="ask"), works=items.Count(x=>x.State=="work");
     using(var a=new Pen(Color.FromArgb(238,240,246),1.8f*k))g.DrawEllipse(a,P(12),P(13),P(11),P(11)); using(var a=new Pen(acc,1.8f*k))g.DrawEllipse(a,P(18.5),P(13),P(11),P(11));
     string head=data==null?"Starting…":asks>0?(asks==1?"A chat needs you":asks+" chats need you"):works>0?(works==1?"1 working":works+" working"):items.Any(x=>x.State=="failed")?"Something stopped":items.Count>0?"All done":"Nothing running";
-    T(g,"Tandem",fHead,fg,P(38),P(6),P(60),P(26)); int hx=P(38)+W("Tandem",fHead)+P(8); T(g,head,fText,asks>0?amber:dim,hx,P(6),closeBox.Left-hx-P(4),P(26));
+    T(g,"Tandem",fHead,fg,P(38),P(6),P(60),P(26)); int hx=P(38)+W("Tandem",fHead)+P(8); T(g,head,fText,asks>0?amber:dim,hx,P(6),foldBox.Left-hx-P(4),P(26));
+    if(hover==-4)Fill(g,Color.FromArgb(30,255,255,255),foldBox.X,foldBox.Y,foldBox.Width,foldBox.Height,P(4));
+    using(var pen=new Pen(hover==-4?fg:dim,1.5f*k)){
+      float cx=foldBox.X+foldBox.Width/2f,cy=foldBox.Y+foldBox.Height/2f,dy=(compact?2.4f:-2.4f)*k;
+      g.DrawLines(pen,new[]{new PointF(cx-5*k,cy-dy),new PointF(cx,cy+dy),new PointF(cx+5*k,cy-dy)});
+    }
     if(hover==-1)Fill(g,Color.FromArgb(30,255,255,255),closeBox.X,closeBox.Y,closeBox.Width,closeBox.Height,P(4));
     using(var x=new Pen(hover==-1?fg:dim,1.4f*k)){float cx=closeBox.X+closeBox.Width/2f,cy=closeBox.Y+closeBox.Height/2f,r=3.6f*k;g.DrawLine(x,cx-r,cy-r,cx+r,cy+r);g.DrawLine(x,cx+r,cy-r,cx-r,cy+r);}
+    if(compact)return;
     int y=P(38); double now=Api.N(data,"now");
     if(items.Count==0){T(g,"Select to open Tandem",fText,dim,P(14),y,Width-P(28),P(24));y+=P(30);}
     for(int i=0;i<items.Count;i++){
@@ -517,7 +584,7 @@ static class Program {
           bool visible = Api.B(d, "visible");
           // show after the board has been hidden for ~2 s (avoids flicker while switching windows)
           if (!visible) { if (!hiddenSince) { hiddenSince = true; hiddenAt = DateTime.Now; } if ((DateTime.Now - hiddenAt).TotalSeconds >= 2) mini.Appear(); }
-          else { hiddenSince = false; mini.Leave(); }
+          else { hiddenSince = false; mini.BoardRestored(); }
         })); } catch (InvalidOperationException) {}
       });
     };

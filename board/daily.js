@@ -53,17 +53,17 @@
   const LIST=[
     ['menu','Search tools and settings','Ctrl+K',()=>palette()],['new','New chat','Ctrl+N',()=>T().newChat()],['find','Find in this chat','Ctrl+F',()=>openFind()],['next','Next chat','Ctrl+Tab',()=>step(1)],['prev','Previous chat','Ctrl+Shift+Tab',()=>step(-1)],['needs','Next chat that needs you','Ctrl+Alt+A',()=>{const other=T().tabs().filter(t=>t.id!==T().active&&!t.closed),t=other.find(K().waiting)||other.find(t=>K().unread.has(t.id));t?T().open(t.id):toast('No other chat needs you.')}],
     ['close','Close this chat','Ctrl+W',()=>K().closeChat(T().active)],['reopen','Reopen last closed chat','Ctrl+Shift+T',reopen],['name','Rename this chat','Ctrl+Alt+R',()=>{const n=Q('.cxName',page);n.focus();n.select()}],['pin','Pin or unpin this chat','Ctrl+Alt+P',()=>{const t=cur();if(t){t.pinned=!t.pinned;T().persist(t);K().side()}}],['unread','Mark this chat as unread','Ctrl+Shift+U',()=>K().mark(T().active)],
-    ['model','Choose a model','Ctrl+Shift+I',press('.cxAdd,.cxPickOne')],['effort','Model effort','Ctrl+Shift+E',press('.cxEffort,.cxUse .cxEff,[data-effort]')],['side','Side question','Ctrl+;',()=>P.command(cur(),'/btw','')],['view','Change how much a chat shows','Ctrl+O',nextView],['latest','Jump to the latest message','Ctrl+End',latest],['focus','Go to the message box','Ctrl+L',()=>box.focus()]];
+    ['model','Choose a model','Ctrl+Shift+I',press('.cxAdd,.cxPickOne')],['effort','Model effort','Ctrl+Shift+E',press('.cxEffort,.cxUse .cxEff,[data-effort]')],['side','Side question','Ctrl+;',()=>P.command(cur(),'/btw','')],['view','Change how much a chat shows','Ctrl+O',nextView],['read','Focus mode','Ctrl+Shift+F',press('.cxFocus')],['latest','Jump to the latest message','Ctrl+End',latest],['focus','Go to the message box','Ctrl+L',()=>box.focus()]];
   const extra=[],mine=()=>read('tandemKeys',{}),keyOf=x=>mine()[x[0]]??x[2],all=()=>[...LIST,...extra];
-  const shortcutLabel=()=>{const k=Q('[data-more=find] kbd',page);if(k)k.textContent=keyOf(LIST[0])};
+  const shortcutLabel=()=>{const k=Q('[data-more=find] kbd',page);if(k)k.textContent=keyOf(LIST[0]);const f=Q('.cxFocus',page);if(f){const hot=keyOf(LIST.find(x=>x[0]==='read'));f.dataset.key=hot;f.title=f.getAttribute('aria-label')+(hot?' ('+hot+')':'')}};
   shortcutLabel();
   const named=e=>{const k=e.key.length===1?e.key.toUpperCase():e.key;if(/^(Control|Shift|Alt|Meta|Dead|AltGraph)$/.test(k))return '';return (e.ctrlKey?'Ctrl+':'')+(e.altKey?'Alt+':'')+(e.shiftKey?'Shift+':'')+(/^(Digit|Numpad)\d$/.test(e.code)?e.code.slice(-1):e.altKey&&/^Key[A-Z]$/.test(e.code)?e.code.slice(3):k)};
   const FIXED=['Ctrl+1','Ctrl+2','Ctrl+3','Ctrl+4','Ctrl+5','Ctrl+C','Ctrl+V','Ctrl+X','Ctrl+A','Ctrl+Z','Ctrl+Y','Ctrl+B','Ctrl+/','Ctrl+R','Ctrl+Enter','Ctrl+Shift+D','Ctrl+Shift+L','Ctrl+Shift+M','Ctrl+Shift+S'];
   addEventListener('keydown',e=>{
     if(e.isComposing||e.repeat||!(e.ctrlKey||e.altKey)||e.metaKey||e.getModifierState?.('AltGraph')||document.querySelector('dialog[open],.shotSel')||!T().active)return;
     const k=named(e);if(!k)return;const x=all().find(x=>keyOf(x)===k);if(!x)return;
-    // The Display tab and code editors have their own Ctrl+F.
-    if(x[0]==='find'&&e.target.closest?.('#pane-display,.dview,.dkEdit,.fullPage'))return;if(x[0]==='latest'&&typing()&&e.target!==box)return;
+    // Respect Find and project search in Display and the code editor.
+    if((x[0]==='find'||x[0]==='read')&&e.target.closest?.('#pane-display,.dview,.dkEdit,.fullPage,.monaco-editor'))return;if(x[0]==='latest'&&typing()&&e.target!==box)return;
     e.preventDefault();e.stopImmediatePropagation();x[3]();
   },true);
   function keys(){
@@ -86,7 +86,7 @@
   // Navigation shortcuts are for people using search. Model-suggested buttons keep their existing scope.
   function destinations(){
     const pages=[...document.querySelectorAll('#personal nav [data-view]')].map(b=>({
-      n:b.textContent,k:'profile settings '+b.dataset.view+' '+({style:'background pointer mouse',photo:'avatar profile image',colors:'appearance accent colour',mini:'minimize minimized floating',fonts:'typeface text size',stats:'usage statistics'}[b.dataset.view]||''),g:'Settings',f:()=>window.showProfile(b.dataset.view)
+      n:b.textContent,k:'profile settings '+b.dataset.view+' '+({style:'background pointer mouse',photo:'avatar profile image',colors:'appearance accent colour',mini:'minimize minimized floating status bar opacity visibility transparency collapse',fonts:'typeface text size bigger smaller larger font zoom reading line spacing line height',stats:'usage statistics'}[b.dataset.view]||''),g:'Settings',f:()=>window.showProfile(b.dataset.view)
     }));
     const open=(n,k,f,g='Open')=>({n,k,g,f});
     const permissions=v=>()=>{T().showPanel();Q('[data-tab=perms]').click();window.tandemPermits.show(v,true)};
@@ -94,7 +94,7 @@
       open('Profile and settings','name account preferences',press('#usageBtn'),'Settings'),
       open('Check for updates','Tandem version new release',()=>window.tandemUpdate(true),'Settings'),
       open('Import chats','archive chatgpt claude export zip',()=>window.TandemArchive.menu()),
-      open('Theme','appearance dark light background seasonal motion glass effects',press('#themeBtn'),'Settings'),
+      open('Theme','appearance dark light background seasonal motion glass effects animation animations reduce movement',press('#themeBtn'),'Settings'),
       open('Set up Tandem','install models welcome onboarding',()=>window.showWelcome(),'Settings'),
       open('Command permissions','ask first approval all models',permissions('all'),'Permissions'),
       open('Token limits','thinking budget costs tokens trim',permissions('tokens'),'Permissions'),
@@ -117,7 +117,7 @@
   function places(t){
     const tools=P.items(t),same=new Map(all().filter(x=>tools.some(y=>y.id===x[0])&&x[0]!=='view').map(x=>[x[0],x]));
     // A tool that also has a shortcut is one line, with its keys. Both names find it.
-    const tabName=b=>b.firstChild?.textContent.trim();return [...all().filter(x=>x[0]!=='menu'&&!same.has(x[0])).map(x=>({n:x[1],h:keyOf(x),g:'Do',f:x[3]})),...tools.map(x=>{const y=same.get(x.id);return y?{...x,h:keyOf(y)||x.h,k:y[1]+' '+x.h+' '+x.k}:x.id==='keys'?{...x,h:'Ctrl+/'}:x}),...[...document.querySelectorAll('#logDock [data-tab]')].filter(b=>!b.hidden&&b.style.display!=='none').map(b=>({n:tabName(b)+' tab',k:[b.dataset.tab,b.title||b.dataset.tip,b.dataset.tab==='diff'?'diff tab':''].join(' '),g:'Open',f:()=>{T().showPanel();b.click()}})),
+    const tabName=b=>b.firstChild?.textContent.trim();return [...all().filter(x=>x[0]!=='menu'&&!same.has(x[0])).map(x=>({n:x[1],h:keyOf(x),k:x[0]==='read'?'reading hide restore panels sidebar distraction free layout':'',g:'Do',f:x[3]})),...tools.map(x=>{const y=same.get(x.id);return y?{...x,h:keyOf(y)||x.h,k:y[1]+' '+x.h+' '+x.k}:x.id==='keys'?{...x,h:'Ctrl+/'}:x}),...[...document.querySelectorAll('#logDock [data-tab]')].filter(b=>!b.hidden&&b.style.display!=='none').map(b=>({n:tabName(b)+' tab',k:[b.dataset.tab,b.title||b.dataset.tip,b.dataset.tab==='diff'?'diff tab':b.dataset.tab==='usage'?'model usage weekly 5 hour limits resets credits balance local savings tokens cost':''].join(' '),g:'Open',f:()=>{T().showPanel();b.click()}})),
       {n:'Connect an AI',g:'Open',k:'api key providers custom endpoint enable claude',f:()=>window.tandemConnect.show()},{n:'Local models',g:'Open',k:'offline on this pc',f:()=>window.openLocalLLM('setup')},{n:'Schedules',g:'Open',k:'automate recurring jobs',f:()=>window.localMain.agent('tasks')},{n:'Older chats',g:'Open',k:'archive history import',f:()=>T().older()}];
   }
   function palette(q=''){

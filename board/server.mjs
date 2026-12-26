@@ -566,6 +566,8 @@ function scanCodexUsage() {
     a.usage = Object.assign({}, a.usage || {}, {
       five: rl.primary.resets_at < now ? 0 : rl.primary.used_percent / 100, fiveReset: rl.primary.resets_at,
       week: rl.secondary ? (rl.secondary.resets_at < now ? 0 : rl.secondary.used_percent / 100) : null, weekReset: rl.secondary && rl.secondary.resets_at,
+      fiveMinutes: Number(rl.primary.window_minutes)||null, weekMinutes: Number(rl.secondary?.window_minutes)||null,
+      credits: rl.credits?.unlimited ? 'Unlimited' : rl.credits?.balance!=null&&Number.isFinite(+rl.credits.balance)?Number(rl.credits.balance):null,
       plan: rl.plan_type, seen: keepLimit ? a.usage.seen : best.ts, limited: keepLimit ? a.usage.limited : (rl.rate_limit_reached_type || (rl.primary.resets_at > now && rl.primary.used_percent >= 100)) ? 'Out of usage until ' + new Date(rl.primary.resets_at * 1000).toTimeString().slice(0, 5) : null,
     });
     emitAgent(a);
@@ -1967,7 +1969,7 @@ const server = http.createServer(async (req, res) => {
     const file=path.join(HERE,url.pathname.slice(1));if(!fs.statSync(file,{throwIfNoEntry:false})?.isFile())return json({},404);
     res.writeHead(200,{'content-type':'font/woff2','cache-control':'private, max-age=604800','x-content-type-options':'nosniff'});return fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res);
   }
-  if (req.method==='GET' && ['/display.js','/display.css','/archive.js','/surface.js','/surface.css','/library.js','/library.css','/fun.js','/fun.css','/browse.js','/browse.css','/profile.css','/fonts.css','/guide.js','/guide.css','/picker.js','/picker.css','/spelling.js','/asks.js','/asks.css','/helpers.js','/helpers.css','/tabs.js','/tabs.css','/menus.js','/menus.css','/plus.js','/draw.js','/daily.js','/go.js','/daily.css','/work.js','/work.css','/media.js','/plus.css','/care.js','/project.js','/pages.js','/flow.js','/lab.js','/lab.css','/studio.js','/studio.css','/versions.js','/versions.css','/welcome.js','/welcome.css','/profiles.js','/ai.js','/ai.css','/connect.js','/team-view.js','/team-view.css','/carousel.js','/team-dialog.js','/team-dialog.css'].includes(url.pathname)) {
+  if (req.method==='GET' && ['/display.js','/display.css','/archive.js','/surface.js','/surface.css','/library.js','/library.css','/fun.js','/fun.css','/browse.js','/browse.css','/profile.css','/fonts.css','/guide.js','/guide.css','/picker.js','/picker.css','/spelling.js','/asks.js','/asks.css','/helpers.js','/helpers.css','/tabs.js','/tabs.css','/usage.js','/usage.css','/menus.js','/menus.css','/plus.js','/draw.js','/daily.js','/go.js','/daily.css','/work.js','/work.css','/media.js','/plus.css','/care.js','/project.js','/pages.js','/flow.js','/lab.js','/lab.css','/studio.js','/studio.css','/versions.js','/versions.css','/welcome.js','/welcome.css','/profiles.js','/ai.js','/ai.css','/connect.js','/team-view.js','/team-view.css','/carousel.js','/team-dialog.js','/team-dialog.css'].includes(url.pathname)) {
     const mime=url.pathname.endsWith('.css')?'text/css':'text/javascript';
     res.writeHead(200,{'content-type':mime+'; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});
     return res.end(fs.readFileSync(path.join(HERE,url.pathname.slice(1))));
@@ -2560,7 +2562,7 @@ const server = http.createServer(async (req, res) => {
     case '/mini-state': {
       if(!local)return json({error:'Desktop only'},403);
       const str=(v,n)=>typeof v==='string'?v.replace(/\s+/g,' ').slice(0,n):'';
-      miniState={at:Date.now(),accent:/^#[0-9a-f]{6}$/i.test(b.accent||'')?b.accent:'',off:b.off===true,limits:b.limits!==false,see:Math.min(100,Math.max(40,+b.see||100)),more:Math.max(0,+b.more||0),
+      miniState={at:Date.now(),accent:/^#[0-9a-f]{6}$/i.test(b.accent||'')?b.accent:'',off:b.off===true,still:b.still===true,limits:b.limits!==false,see:Math.min(100,Math.max(40,+b.see||100)),more:Math.max(0,+b.more||0),
         rows:(Array.isArray(b.rows)?b.rows:[]).slice(0,5).map(r=>({id:str(r.id,40),name:str(r.name,80),who:str(r.who,80),doing:str(r.doing,120),state:['work','ask','done','failed'].includes(r.state)?r.state:'work',since:+r.since||0}))};
       return json({ok:true});
     }
@@ -2619,6 +2621,13 @@ case '/turn-changes': {
 
     case '/activity': {
       if(!local)return json({error:'Desktop only'},403);
+      if(b.action==='modelUsage'){
+        // Supply counts only. The dashboard merges these with saved replies by chat and model.
+        const rows=activity.filter(r=>r.agent==='local'&&r.model).map(({chat,model,time,tokens,inputTokens,outputTokens,estimated})=>
+          ({chat,model,time,tokens,inputTokens,outputTokens,estimated}));
+        const chats=localHistory.handle({action:'list'}).chats.filter(c=>c.model&&c.count>1).map(c=>({id:c.id,model:c.model}));
+        return json({rows,chats});
+      }
       if(b.action==='record'){
         const count=n=>Number.isSafeInteger(n)&&n>=0&&n<100000000?n:0;
         const row=usageEntry('local',String(b.model||'').slice(0,300),String(b.chat||'').slice(0,64),'',Date.now(),'','',count(b.tokens));
@@ -2626,6 +2635,9 @@ case '/turn-changes': {
         if(!row.length)return json({error:'Missing prompt length'},400);
         if(row.estimated)row.tokens=Math.ceil((row.length+count(b.output))/4);
         row.estimated||=!!b.estimated;row.meter=2;
+        if(b.inputTokens!=null&&b.outputTokens!=null){
+          row.inputTokens=count(b.inputTokens);row.outputTokens=count(b.outputTokens);
+        }
         activity.push(row);saveActivity();return json({ok:true});
       }
       await Promise.all(usageHistory.map(h=>h.sync()));const all=usageHistory.reduce((rows,h)=>h.merge(rows),activity);
@@ -2862,7 +2874,7 @@ server.listen(PORT, '127.0.0.1', () => { if (!argv.includes('--no-window')) open
 // ---------- auto-update ----------
 // index.html changes: tell open pages to reload. server.mjs changes: restart once no agent is working.
 const mtime = f => { try { return fs.statSync(path.join(HERE, f)).mtimeMs; } catch { return 0; } };
-const uiVersion=()=>['index.html','draw.js','daily.js','go.js','daily.css','work.js','work.css','browse.js','browse.css','guide.js','guide.css','display.js','display.css','surface.js','archive.js','fun.js','fun.css','picker.js','picker.css','spelling.js','asks.js','asks.css','tabs.js','tabs.css','menus.js','menus.css','plus.js','media.js','plus.css','care.js','project.js','pages.js','flow.js','lab.js','lab.css','studio.js','studio.css','versions.js','versions.css','welcome.js','welcome.css','profiles.js','ai.js','ai.css','connect.js','team-view.js','team-view.css','carousel.js','team-dialog.js','team-dialog.css'].map(mtime).join('/');
+const uiVersion=()=>['index.html','usage.js','usage.css','draw.js','daily.js','go.js','daily.css','work.js','work.css','browse.js','browse.css','guide.js','guide.css','display.js','display.css','surface.js','archive.js','fun.js','fun.css','picker.js','picker.css','spelling.js','asks.js','asks.css','tabs.js','tabs.css','menus.js','menus.css','plus.js','media.js','plus.css','care.js','project.js','pages.js','flow.js','lab.js','lab.css','studio.js','studio.css','versions.js','versions.css','welcome.js','welcome.css','profiles.js','ai.js','ai.css','connect.js','team-view.js','team-view.css','carousel.js','team-dialog.js','team-dialog.css'].map(mtime).join('/');
 const serverVersion=()=>['server.mjs','connect.mjs','setup.mjs','jobs.mjs','opencode.mjs','learn.mjs','recall.mjs','harness.mjs','harness-guard.mjs','allow.mjs','providers.mjs','shellwords.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs','lab.mjs','studio.mjs','studio-desk.mjs','bigsafe.mjs','site.mjs','hunt.mjs','project.mjs','pc.mjs','kids.mjs','mcp.mjs','trim.mjs','subs.mjs'].map(mtime).join('/');
 // Esc pressed during full computer use: pc-mcp writes a stop file. Stop that turn and switch control off.
 function pcStopFile(a) { return path.join(HERE, 'pc-stop-' + a.key + '.flag'); }

@@ -19,7 +19,8 @@ let origin,ready,editor,source,modified,ref,loading=false,diff=false;
 function load(){
  return ready??=new Promise((ok,no)=>{
   const s=document.createElement('script');s.src='/canvas/vs/loader.js';s.onerror=no;
-  s.onload=()=>{window.require.config({paths:{vs:'/canvas/vs'}});window.require(['vs/editor/editor.main'],ok,no)};
+  // Monaco starts language workers from a blob. They need a full base URL.
+  s.onload=()=>{window.require.config({paths:{vs:new URL('/canvas/vs',location.href).href}});window.require(['vs/editor/editor.main'],ok,no)};
   document.head.append(s);
  });
 }
@@ -146,44 +147,84 @@ panel.addEventListener('keydown',e=>{e.stopPropagation();if(e.ctrlKey&&e.key.toL
 ;(()=>{
  const root=document.documentElement,by=id=>document.getElementById(id);
  const app=by('app'),tabs=by('tabPage'),chatList=()=>tabs.querySelector(':scope>.cxSide');
- const widths=JSON.parse(localStorage.paneWidths||'{}');
+ let widths={};
+ try{const v=JSON.parse(localStorage.paneWidths);for(const k of ['rail','dock','canvas'])if(Number.isFinite(v?.[k])&&v[k]>0)widths[k]=v[k]}catch{}
  const clamp=(x,min,max)=>Math.max(min,Math.min(x,max));
  let dragging,frame;
- const grips=[];
+ const grips=[],ranges={};
  function grip(key,label,get,left=false){
-   const el=document.createElement('div');el.className='paneGrip';el.tabIndex=0;el.role='separator';el.setAttribute('aria-orientation','vertical');el.setAttribute('aria-label',label);el.title=label+' · Double-click to reset';
+   const el=document.createElement('div');
+   el.className='paneGrip';el.tabIndex=0;el.role='separator';el.dataset.pane=key;
+   el.setAttribute('aria-orientation','vertical');el.setAttribute('aria-label',label);
+   el.setAttribute('aria-description','Use the arrow keys. Hold Shift for smaller steps. Home resets the width.');
+   el.title='Drag to resize · Double-click to reset';
    document.body.append(el);grips.push({key,el,get,left});
-   function change(dx,initial){
-     const val=initial+dx*(left?1:-1);
-     widths[key]=key==='rail'?clamp(val,180,tabRoom('rail')):key==='dock'?clamp(val,280,tabRoom('dock')):clamp(val,260,innerWidth*.75);schedule();
+   function change(size){
+     const [min,max]=ranges[key];
+     widths[key]=clamp(size,min,max)+(key==='canvas'?16:0);schedule();
    }
-   el.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();el.setPointerCapture(e.pointerId);dragging={x:e.clientX,w:get().offsetWidth};root.classList.add('dragPane');el.classList.add('dragging')};
-   el.onpointermove=e=>{if(el.hasPointerCapture(e.pointerId)&&dragging)change(e.clientX-dragging.x,dragging.w)};
+   el.onpointerdown=e=>{
+     if(e.button!==0||dragging)return;
+     e.preventDefault();el.setPointerCapture(e.pointerId);
+     dragging={x:e.clientX,w:get().offsetWidth};root.classList.add('dragPane');el.classList.add('dragging');
+   };
+   el.onpointermove=e=>{
+     if(el.hasPointerCapture(e.pointerId)&&dragging)change(dragging.w+(e.clientX-dragging.x)*(left?1:-1));
+   };
    el.onlostpointercapture=()=>{dragging=null;el.classList.remove('dragging');root.classList.remove('dragPane');save()};
    el.ondblclick=()=>{delete widths[key];save()};
-   el.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();change(e.key==='ArrowLeft'?-20:20,get().offsetWidth);save()}else if(e.key==='Home')el.ondblclick()};
+   el.onkeydown=e=>{
+     if(e.altKey||e.ctrlKey||e.metaKey)return;
+     if(e.key==='Home'){e.preventDefault();el.ondblclick();return}
+     if(!['ArrowLeft','ArrowRight','End'].includes(e.key))return;
+     e.preventDefault();
+     const delta=(e.key==='ArrowLeft'?-1:1)*(left?1:-1)*(e.shiftKey?4:20);
+     change(e.key==='End'?ranges[key][1]:get().offsetWidth+delta);save();
+   };
  }
- // Chat page: a panel can grow until the conversation is down to 360px.
- function tabRoom(key){const other=key==='rail'?by('logDock'):chatList();return Math.max(key==='rail'?180:280,tabs.clientWidth-((other?.offsetWidth||0)+16)-360)}
+ // Fit the two panels as a pair. A small window only changes the displayed
+ // widths. The user's choices come back when there is space again.
  function tabColumns(canvas){
-   const set=(name,value)=>{const v=value?Math.round(value)+'px':'';if(tabs.style.getPropertyValue(name)!==v)v?tabs.style.setProperty(name,v):tabs.style.removeProperty(name)};
-   const w=tabs.clientWidth;if(!w)return;
-   const list=widths.rail?clamp(widths.rail,180,Math.max(180,w*.4)):0;set('--side-w',list);
-   set('--dock-w',widths.dock&&!canvas?clamp(widths.dock,280,Math.max(280,w-(list||chatList()?.offsetWidth||0)-376)):0);
+   const w=tabs.clientWidth;
+   if(!w)return;
+   const listOpen=!!chatList()?.offsetWidth,dockOpen=!canvas&&!!by('logDock').offsetWidth;
+   const listMin=listOpen?184:0,dockMin=dockOpen?280:0;
+   const free=w-(listOpen?8:0)-(dockOpen?8:0);
+   const budget=Math.max(listMin+dockMin,free-400);
+   const listDefault=innerWidth<=900?190:canvas||innerWidth<=1250?220:262;
+   const dockDefault=innerWidth<=900?Math.max(328,w*.4):innerWidth<=1250?Math.max(300,w*.30):Math.max(380,w*.27);
+   const listLimit=Math.min(Math.floor(w*.4),budget-dockMin);
+   const rail=listOpen?clamp(Math.round(widths.rail||listDefault),listMin,listLimit):0;
+   const dock=dockOpen?clamp(Math.round(widths.dock||dockDefault),dockMin,budget-rail):0;
+   ranges.rail=[listMin,Math.min(listLimit,budget-dock)];
+   ranges.dock=[dockMin,budget-rail];
+   function set(name,value){
+     const px=value?value+'px':'';
+     if(tabs.style.getPropertyValue(name)!==px)tabs.style.setProperty(name,px);
+   }
+   set('--side-w',rail);set('--dock-w',dock);
+   // The host padding changes at desktop breakpoints. Measure the actual
+   // workspace, including the right margin reserved for the open editor.
+   const available=canvas?w+parseFloat(getComputedStyle(tabs).marginRight)-5:innerWidth-25;
+   ranges.canvas=[394,Math.max(394,available-rail-(listOpen?8:0)-400-16)];
+   const outer=clamp(widths.canvas||innerWidth*.5,410,ranges.canvas[1]+16);
+   root.style.setProperty('--canvasWidth',Math.round(outer)+'px');
  }
- function save(){localStorage.paneWidths=JSON.stringify(widths);schedule()}
+ function save(){try{localStorage.paneWidths=JSON.stringify(widths)}catch{}schedule()}
  function schedule(){if(!frame)frame=requestAnimationFrame(layout)}
  function layout(){
    frame=0;
    const canvas=root.classList.contains('canvasOpen'),wide=by('codeCanvas').classList.contains('wide')&&canvas;
    tabColumns(canvas);
-   root.style.setProperty('--canvasWidth',clamp(widths.canvas||innerWidth*.5,410,innerWidth-(chatList()?.offsetWidth||0)-425)+'px');
    for(const {el,get,left,key} of grips){
      const node=get(),rect=node.getBoundingClientRect();
-     el.hidden=wide||!rect.width||!rect.height||key==='canvas'&&innerWidth<=920||key==='dock'&&(canvas||tabs.classList.contains('dockFull'));
+     el.hidden=wide||!rect.width||!rect.height||!ranges[key]||canvas&&innerWidth<=920||
+       key==='dock'&&(canvas||tabs.classList.contains('dockFull')||innerWidth<=730);
      if(el.hidden)continue;
-     el.setAttribute('aria-valuenow',Math.round(rect.width));
-     Object.assign(el.style,{top:rect.top+'px',height:rect.height+'px',left:(left?rect.right:rect.left-10)+'px'});
+     const [min,max]=ranges[key],value=Math.round(rect.width);
+     el.setAttribute('aria-valuemin',min);el.setAttribute('aria-valuemax',max);
+     el.setAttribute('aria-valuenow',value);el.setAttribute('aria-valuetext',value+' pixels');
+     Object.assign(el.style,{top:rect.top+'px',height:rect.height+'px',left:(left?rect.right:rect.left-8)+'px'});
    }
    if(typeof Display!=='undefined')Display.position();
  }

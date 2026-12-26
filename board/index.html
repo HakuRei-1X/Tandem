@@ -88,6 +88,8 @@ html.hosted #app { padding-top: 0; }
 /* app-style tooltip instead of the browser's plain title box; focus ring only for keyboard use */
 .tip { position: fixed; z-index: 90; max-width: 320px; padding: 6px 10px; border-radius: var(--r,4px); background: #26262c; border: 1px solid rgba(255,255,255,.1); color: #e6e6ea; font: 500 12px/1.4 var(--sans); box-shadow: 0 8px 24px rgba(0,0,0,.45); pointer-events: none; white-space: pre-line; opacity: 0; transform: translateY(3px); transition: opacity .12s, transform .12s; }
 .tip.on { opacity: 1; transform: none; }
+.tip { overflow-wrap:anywhere;max-height:min(220px,38vh);overflow:hidden }
+@media(prefers-reduced-motion:reduce){.tip{transition:none}}
 :focus:not(:focus-visible) { outline: none !important; }
 :focus-visible:not(textarea) { outline: 2px solid rgba(var(--acc),.75) !important; outline-offset: 2px; border-radius: var(--r,4px); }
 button { -webkit-tap-highlight-color: transparent; }
@@ -562,6 +564,7 @@ dialog #accept{background:var(--accent);color:var(--page)}dialog #accept.danger{
         <button class="foldPanel" id="foldLog" title="Hide the side panel" aria-label="Hide the side panel"><svg width="15" height="15" viewBox="0 0 16 16"><path d="M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
         <button class="tab on" data-tab="shared" title="Read all replies together in Split view" aria-controls="pane-shared" aria-pressed="true">Group chat</button>
         <button class="tab" data-tab="work" title="Set up models, team roles and tasks" aria-controls="pane-work" aria-pressed="false">Work <span class="badge" id="workbadge" hidden></span></button>
+        <button class="tab" data-tab="usage" title="Usage, account limits, credits and local model savings" aria-controls="pane-usage" aria-pressed="false">Usage</button>
         <button class="tab" data-tab="cmds" title="See commands, file access and tool activity" aria-controls="pane-cmds" aria-pressed="false">Commands <span class="badge" id="runbadge" hidden></span></button>
         <button class="tab" data-tab="display" title="Preview files, websites and apps" aria-controls="pane-display" aria-pressed="false">Display <span class="badge" id="dispbadge" hidden>new</span></button>
         <button class="tab" data-tab="diff" title="Compare file changes in this chat (diff)" aria-controls="pane-diff" aria-pressed="false">Changes</button>
@@ -571,6 +574,7 @@ dialog #accept{background:var(--accent);color:var(--page)}dialog #accept.danger{
         <button class="tab" data-tab="perms" title="Manage access, command approvals and token limits" aria-controls="pane-perms" aria-pressed="false">Permissions</button>
       </div>
       <div class="pane on" id="pane-shared" aria-label="Chat log"><div class="cxDockCol"></div></div>
+      <div class="pane" id="pane-usage" aria-label="Model usage"></div>
       <div class="pane" id="pane-work" aria-label="What each model is doing"></div>
       <div class="pane" id="pane-cmds"><div class="filters" role="group" aria-label="Filter commands by model"><button class="chipf on" data-f="all" aria-pressed="true">All</button><button class="chipf" data-f="codex" aria-pressed="false">Codex</button><button class="chipf" data-f="claude" aria-pressed="false">Claude</button></div><div id="cmdlist"></div></div>
       <div class="pane disp" id="pane-display"></div>
@@ -1348,11 +1352,12 @@ document.addEventListener('contextmenu', e => {
     const h = e.target.closest('[title], [data-tip]'); if (h === el) return; hide(); if (!h) return;
     if (h.hasAttribute('title')) { const v = h.getAttribute('title'); h.removeAttribute('title'); if (v) { h.dataset.tip = v; if (!h.hasAttribute('aria-label') && !h.textContent.trim()) h.setAttribute('aria-label', v.split('\n')[0]); } }
     const text = h.dataset.tip; if (!text) return; el = h;
-    t = setTimeout(() => { if (el !== h || !h.isConnected) return; tip.textContent = text; const r = h.getBoundingClientRect(), w = tip.offsetWidth, ht = tip.offsetHeight;
-      let x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)), y = r.bottom + 8; if (y + ht > innerHeight - 8) y = r.top - ht - 8;
+    t = setTimeout(() => { if (el !== h || !h.matches(':hover') || !h.getClientRects().length) return; tip.textContent = h.title || text; const r = h.getBoundingClientRect(), w = tip.offsetWidth, ht = tip.offsetHeight;
+      let x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)), y = r.bottom + 8; if (y + ht > innerHeight - 8) y = Math.max(8,r.top - ht - 8);
       tip.style.left = x + 'px'; tip.style.top = y + 'px'; tip.classList.add('on'); }, 450);
   }, true);
-  ['mousedown', 'wheel', 'keydown', 'blur'].forEach(ev => addEventListener(ev, hide, true));
+  document.addEventListener('mouseout',e=>{if(el&&!el.contains(e.relatedTarget))hide()},true);
+  ['mousedown', 'wheel', 'keydown', 'blur', 'resize'].forEach(ev => addEventListener(ev, hide, true));
 })();
 
 // ---------- clickable references ----------
@@ -1799,6 +1804,7 @@ addEventListener('blur', () => document.documentElement.classList.add('unfocused
 <link rel="stylesheet" href="/team-dialog.css">
 <script src="/team-dialog.js"></script>
 <link rel="stylesheet" href="/ai.css"><script src="/ai.js"></script><script src="/profiles.js"></script><script src="/connect.js"></script><link rel="stylesheet" href="/versions.css"><script src="/versions.js"></script><script src="/guide.js"></script><script src="/tabs.js"></script>
+<link rel="stylesheet" href="/usage.css"><script src="/usage.js"></script>
 <script src="/spelling.js"></script>
 <link rel="stylesheet" href="/asks.css">
 <script src="/asks.js"></script>
@@ -2152,7 +2158,10 @@ dlg.setAttribute('aria-label','Profile and settings');
  // ---------- fonts ----------
  function fontView(){
    const tabs=el(main,'div');tabs.className='pfSeg';let which='font';
-   const tryIt=el(main,'section');tryIt.className='fnTry';const grid=el(main,'div');grid.className='fnGrid';
+   const tryIt=el(main,'section');tryIt.className='fnTry';
+   control('Chat text size (px)','size','range',15,12,24,1);
+   control('Line spacing','spacing','range',1.6,1.2,2.2,.1);
+   const grid=el(main,'div');grid.className='fnGrid';
    for(const [k,n] of [['font','Text'],['mono','Code']]){const b=el(tabs,'button',n);b.type='button';b.onclick=()=>{which=k;paint()};b.dataset.k=k}
    const set=n=>{if(n)prefs[which]=n;else delete prefs[which];apply();mark()};
    const mark=()=>{const v=prefs[which]&&known(prefs[which])?prefs[which]:'';for(const c of grid.querySelectorAll('.fnCard'))c.setAttribute('aria-pressed',c.dataset.f===v)};
@@ -2169,7 +2178,6 @@ dlg.setAttribute('aria-label','Profile and settings');
      mark();
    }
    paint();
-   el(main,'h3','Size and spacing');control('Chat text size (px)','size','range',15,12,24,1);control('Line spacing','spacing','range',1.6,1.2,2.2,.1);
    reset(['font','mono','size','spacing'],'fonts');
  }
  // ---------- the small window ----------
@@ -2177,8 +2185,8 @@ dlg.setAttribute('aria-label','Profile and settings');
  function miniView(){
    check('Show it when Tandem is minimized','See what each chat is doing and when one needs you.',prefs.mini!=='off',v=>{if(v)delete prefs.mini;else prefs.mini='off'});
    check('Show usage limits','For Codex and Claude, when they are in use.',prefs.miniLimits!=='off',v=>{if(v)delete prefs.miniLimits;else prefs.miniLimits='off'});
-   control('Visibility (%)','miniSee','range',100,40,100,5);
-   el(main,'p','Drag it anywhere; it remembers its place and snaps to screen edges. Select a chat in it to open that chat.');
+   control('Window opacity (%)','miniSee','range',100,40,100,5);
+   el(main,'p','Drag the status window to move it or drag either side to resize it. Use the arrow beside Close to collapse it to one line. Select a chat to open it. Tandem remembers your layout.');
    reset(['mini','miniLimits','miniSee'],'mini');
  }
  function appearance(view){

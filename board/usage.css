@@ -1,0 +1,28 @@
+#pane-usage.on{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:12px;gap:10px;color:var(--fg);font:14px/1.4 var(--sans);font-variant-numeric:tabular-nums}
+#pane-usage :is(h2,h3,p){margin:0}
+#pane-usage h2{font-size:18px}
+#pane-usage h3{font-size:15px;margin-top:5px}
+#pane-usage .ugPair{display:flex;align-items:baseline;justify-content:space-between;gap:8px;overflow-wrap:anywhere}
+#pane-usage .ugPair>b{flex-shrink:0;max-width:58%;font-size:13px;text-align:right}
+#pane-usage .ugName{font-weight:650;font-size:15px}
+#pane-usage .ugName>b{color:rgb(var(--acc))}
+#pane-usage :is(button,input){font:600 13px var(--sans);color:inherit;background:transparent;border:1px solid var(--line2);border-radius:var(--r,4px);min-height:31px;padding:5px 8px;cursor:pointer}
+#pane-usage button:hover,#pane-usage button[aria-pressed=true]{background:rgba(var(--acc),.14);border-color:rgba(var(--acc),.52)}
+#pane-usage .ugNav{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:4px}
+#pane-usage .ugBody{display:flex;flex-direction:column;gap:10px;overflow:auto;overscroll-behavior:contain;min-height:0;scrollbar-width:thin;padding:2px 4px 10px 1px}
+#pane-usage :is(.ugCard,.ugTotal){background:rgba(var(--acc),.045);border:1px solid var(--line2);border-radius:6px;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:12px}
+#pane-usage .ugTotal{background:rgba(var(--acc),.1);gap:2px}
+#pane-usage .ugTotal strong{font-size:25px;color:rgb(var(--acc));line-height:1.25}
+#pane-usage :is(small,.ugNote,label){font-size:13px;color:var(--dim);overflow-wrap:anywhere}
+#pane-usage .ugTrack{height:6px;border-radius:2px;background:rgba(var(--acc),.16);overflow:hidden}
+#pane-usage .ugTrack div{height:100%;background:rgb(var(--acc))}
+#pane-usage .ugTrack .ugHot{background:#df995a}
+#pane-usage .ugAlert{color:#df995a}
+#pane-usage details{border-top:1px solid var(--line);padding-top:5px;margin-top:3px;overflow-wrap:anywhere}
+#pane-usage summary{cursor:pointer;color:rgb(var(--acc));font-size:13px;padding:4px 0}
+#pane-usage details .ugPair{padding:5px 0;font-size:13px}
+#pane-usage .ugRates{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:5px 1px}
+#pane-usage .ugRates input{display:block;min-width:0;width:100%;box-sizing:border-box;cursor:text;color:var(--fg)}
+#pane-usage :focus-visible{outline:2px solid rgb(var(--acc));outline-offset:1px}
+@media(prefers-reduced-motion:no-preference){html:not(.still,.paused) #pane-usage.on .ugBody{animation:fbFade .14s ease-out}}
+@container(min-width:436px){#app #logDock .tabs{grid-template-columns:repeat(5,minmax(0,1fr)) 21px}#app #logDock .tabs>#foldLog{grid-column:6}}

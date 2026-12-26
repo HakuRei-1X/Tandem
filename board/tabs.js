@@ -111,6 +111,14 @@
   // One menu for models, sharing and new chats: search, sections, "More" for long families, arrow keys.
   const menu=document.createElement('div');menu.className='cxMenu';menu.hidden=true;
   menu.innerHTML='<input class="cxMenuQ" placeholder="Search models" spellcheck="false" aria-label="Search models"><div class="cxMenuF" role="tablist" aria-label="Which models"></div><div class="cxMenuList" role="listbox"></div>';
+  const sections=document.createElement('nav'),dismiss=document.createElement('button');
+  sections.className='cxSections';sections.setAttribute('aria-label','Tool categories');sections.hidden=true;
+  dismiss.className='cxMenuClose';dismiss.type='button';dismiss.title='Close menu (Esc)';dismiss.setAttribute('aria-label','Close menu');
+  dismiss.innerHTML='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"/></svg>';
+  dismiss.onclick=()=>{const anchor=M?.anchor;closeMenu();anchor?.focus()};
+  const menuNote=document.createElement('div');
+  menuNote.id='cxMenuNote';menuNote.hidden=true;
+  menu.lastElementChild.before(sections);menu.firstElementChild.after(dismiss,menuNote);
   document.body.append(menu);
   const mq=$('.cxMenuQ',menu),ml=$('.cxMenuList',menu),mf=$('.cxMenuF',menu),star=window.tandemStars;let M=null,view='all';
   const VIEWS=[['all','All',()=>true],['star','Starred',c=>star.has('models',c.id)],['top','Most used',c=>star.count('models',c.id)>0],['claude','Claude',c=>c.provider==='claude'],['codex','Codex',c=>c.provider==='codex'],['local','Local',c=>c.provider==='local'],['cloud','Connected',c=>c.provider==='cloud']];
@@ -122,45 +130,62 @@
   function openMenu(anchor,opts){
     if(M&&M.anchor===anchor&&!menu.hidden)return closeMenu();
     M={anchor,...opts,more:new Set()};mq.value='';view='all';mq.hidden=!opts.models&&!opts.directory;menu.hidden=false;
+    menuNote.hidden=!opts.note;menuNote.textContent=opts.note||'';
+    if(opts.note)mq.setAttribute('aria-describedby',menuNote.id);else mq.removeAttribute('aria-describedby');
     menu.classList.toggle('cxDirectory',!!opts.directory);
+    menu.classList.toggle('cxPicker',!!opts.models);dismiss.hidden=mq.hidden;
+    menu.classList.remove('cxResults','cxMatches');
     const title=opts.directory?.title||opts.title||(opts.models?'Models':anchor.getAttribute('aria-label')||anchor.title||'Options');
     mq.placeholder=opts.directory?'Search all tools':'Search models';mq.setAttribute('aria-label',mq.placeholder);
     ml.setAttribute('aria-label',title);ml.setAttribute('role',opts.directory?'group':'listbox');
     ml.scrollTop=0;anchor.setAttribute('aria-expanded','true');
     if(opts.models){const m=M;m.finding=findLocal(()=>{m.finding=false;if(M===m)paintMenu()})}
     paintMenu();
-    const r=anchor.getBoundingClientRect();
-    const preferred=opts.directory?(opts.directory.back?560:948):(opts.models||opts.wide?330:220);
-    const w=Math.min(innerWidth-16,preferred);
-    menu.style.width=w+'px';
-    menu.style.left=Math.max(8,Math.min(innerWidth-w-8,r.left))+'px';
-    const below=innerHeight-r.bottom>360||r.top<innerHeight/2;
-    menu.style.top=below?r.bottom+6+'px':'';menu.style.bottom=below?'':innerHeight-r.top+6+'px';
-    menu.style.maxHeight=Math.max(160,(below?innerHeight-r.bottom:r.top)-24)+'px';
-    // A shorter result list should not move the search field as someone types.
-    if(opts.directory&&!below){
-      const y=menu.offsetTop;
-      menu.style.maxHeight=menu.offsetHeight+'px';menu.style.top=y+'px';menu.style.bottom='';
-    }
+    placeMenu();
     (opts.models||opts.directory?mq:$('button',ml))?.focus();
+  }
+  // Keep search in one place as the list changes. Prefer space above the draft,
+  // with a little room below the title bar for moving the window.
+  function placeMenu(){
+    if(!M)return;
+    const {anchor,directory,models,wide}=M;
+    const trigger=anchor.getClientRects().length?anchor:anchor.closest('.cxItem')||anchor;
+    if(!trigger.isConnected||!trigger.getClientRects().length)return closeMenu();
+    const r=trigger.getBoundingClientRect(),composer=anchor.closest('.cxComposer');
+    const w=Math.min(innerWidth-16,directory?(directory.back?412:524):models?370:wide?330:220);
+    const x=directory?r.left-126:models?Math.max(composer?.getBoundingClientRect().left||0,r.left-30):r.left;
+    const limit=directory||models?Math.min(470,Math.max(260,innerHeight*.56)):innerHeight-16;
+    const top=composer?.getBoundingClientRect().top;
+    const above=top>=280?top:r.top,below=innerHeight-r.bottom;
+    const drop=below>=Math.min(360,limit)||below>above;
+    const room=Math.max(80,Math.min(limit,(drop?below:above)-16));
+    const y=drop?r.bottom+6:above-room-6;
+    Object.assign(menu.style,{width:w+'px',left:Math.max(8,Math.min(innerWidth-w-8,x))+'px',
+      maxHeight:room+'px',bottom:'',top:Math.max(8,y)+'px'});
+    // Small action menus hug their button. Searchable menus keep their top edge fixed.
+    if(!drop&&!directory&&!models)menu.style.top=Math.max(8,above-menu.offsetHeight-6)+'px';
+    menu.style.transformOrigin=drop?'top':'bottom';
+    markSection();
   }
   function closeMenu(){M?.anchor.setAttribute('aria-expanded','false');menu.hidden=true;M=null}
   // Local models are listed once Local has looked them up; ask it to now if that never happened, then refresh.
-  let finding=0;
+  let finding=null;
   function findLocal(then){
     const duo=window.localMain?.duo;if(!duo||duo.ids().length)return false;
-    if(!finding){duo.find();finding=Date.now()}
-    const tick=()=>{if(duo.ids().length||Date.now()-finding>8000){finding=0;then();return}setTimeout(tick,300)};setTimeout(tick,300);
+    // Share one in-flight lookup. Empty results finish immediately too.
+    finding??=duo.find().finally(()=>{finding=null});
+    finding.then(then,then);
     return true;
   }
   function paintMenu(){
     const q=mq.value.trim().toLowerCase(),list=[];
     const dir=M.directory;
+    sections.replaceChildren();sections.hidden=!dir||!!dir.back||!!q;
     if(dir){
       mf.replaceChildren();mf.hidden=!dir.back&&!q;mf.setAttribute('role','group');mf.setAttribute('aria-label','Tool navigation');
       if(dir.back||q){
         const back=document.createElement('button');back.type='button';back.textContent=q?'Clear search':'‹ All tools';
-        back.onclick=()=>{if(q){mq.value='';paintMenu();ml.scrollTop=0;mq.focus()}else{closeMenu();dir.back()}};
+        back.onclick=()=>{if(q){mq.value='';paintMenu();ml.scrollTop=0;markSection();mq.focus()}else{closeMenu();dir.back()}};
         mf.append(back);
       }
       const words=q.split(/\s+/);
@@ -201,7 +226,19 @@
     ml.replaceChildren();let last=null,container=ml;
     for(const x of list){
       if(x.group&&x.group!==last&&!(dir&&q)){
-        if(dir){container=document.createElement('section');ml.append(container)}
+        if(dir){
+          container=document.createElement('section');ml.append(container);
+          if(!sections.hidden){
+            const section=container,link=document.createElement('button');
+            link.type='button';link.textContent=x.group;
+            link.onclick=()=>{
+              ml.scrollTop+=section.getBoundingClientRect().top-ml.getBoundingClientRect().top;
+              section.querySelector('button')?.focus({preventScroll:true});
+              markSection();
+            };
+            sections.append(link);
+          }
+        }
         const h=document.createElement('h6');h.textContent=x.group==='GPT'?'GPT (Codex)':x.group;h.dataset.g=x.group;container.append(h)}
       last=x.group;
       const b=document.createElement('button');b.type='button';b.className='cxOpt'+(x.more||x.wait?' more':'');if(x.wait)b.disabled=true;if(!dir)b.setAttribute('role','option');
@@ -217,7 +254,16 @@
     if(M.models){const b=document.createElement('button');b.type='button';b.className='cxOpt more cxConnect';b.textContent='Connect an AI…';b.onclick=()=>{closeMenu();window.tandemConnect.show()};ml.append(b)}
     if(M.models){const c=document.createElement('button');c.type='button';c.className='cxOpt more cxConnect';c.textContent='Custom endpoint…';c.title='Add an OpenAI-compatible server by its address';c.onclick=()=>{closeMenu();window.tandemConnect.show('custom')};ml.append(c)}
   }
-  mq.oninput=()=>{if(M){paintMenu();ml.scrollTop=0}};
+  function markSection(){
+    if(!M||sections.hidden)return;
+    const y=ml.getBoundingClientRect().top;
+    const focused=ml.contains(document.activeElement)&&document.activeElement.closest('section');
+    const visible=focused&&focused.getBoundingClientRect().bottom>y&&focused.getBoundingClientRect().top<y+ml.clientHeight;
+    const active=visible?focused:[...ml.children].find(s=>s.getBoundingClientRect().bottom>y+18);
+    for(let i=0;i<sections.children.length;i++)sections.children[i].setAttribute('aria-current',String(ml.children[i]===active));
+  }
+  ml.addEventListener('scroll',markSection,{passive:true});ml.addEventListener('focusin',markSection);
+  mq.oninput=()=>{if(M){paintMenu();ml.scrollTop=0;markSection()}};
   menu.addEventListener('keydown',e=>{
     const opts=$$('.cxOpt:not(:disabled)',ml),i=opts.indexOf(document.activeElement);
     if(!opts.length&&['ArrowDown','ArrowUp'].includes(e.key))return;
@@ -229,7 +275,7 @@
   const dismissOutside=e=>{if(M&&!menu.contains(e.target)&&!M.anchor.contains(e.target))closeMenu()};
   document.addEventListener('mousedown',dismissOutside,true);
   document.addEventListener('focusin',dismissOutside,true);
-  addEventListener('resize',()=>M&&closeMenu());
+  addEventListener('resize',()=>{if(M)requestAnimationFrame(placeMenu)});
 
   // ---------- page: sidebar + chat ----------
   const chatsBtn=document.createElement('button');chatsBtn.type='button';chatsBtn.dataset.space='chats';chatsBtn.setAttribute('aria-pressed','false');
@@ -244,12 +290,13 @@
     '<nav class="cxMore" aria-label="Search, models and chats"><button type="button" data-more="find" aria-haspopup="dialog">Tools &amp; settings<kbd></kbd></button><button type="button" data-more="connect">Connect an AI</button><button type="button" data-more="local">Local models</button><button type="button" data-more="jobs">Schedules</button><button type="button" data-more="older">Older chats</button></nav><div class="cxSaved">Loading chats…</div></aside>'+
     '<main class="cxMain"><header class="cxHead"><input class="cxName" maxlength="60" aria-label="Chat name" spellcheck="false">'+
     '<button type="button" class="cxPill cxFolder" title="Project folder for this chat"></button><button type="button" class="cxPill cxVer" aria-haspopup="dialog"></button>'+
-    '<span class="cxTabs"><button type="button" class="cxGo" data-go="-1" aria-label="Previous model">‹</button><span class="cxTabList" role="tablist" aria-label="Models"></span><button type="button" class="cxGo" data-go="1" aria-label="Next model">›</button></span>'+
-    '<span class="sp"></span><button type="button" class="cxUseMore" title="Show or hide model usage and token limits">Usage</button><button type="button" class="cxShare">Share</button></header>'+
+    '<span class="cxTabs"><button type="button" class="cxGo" data-go="-1" aria-label="Previous model">‹</button><span class="cxTabList" role="tablist" aria-label="Models" aria-multiselectable="true"></span><button type="button" class="cxGo" data-go="1" aria-label="Next model">›</button></span>'+
+    '<span class="sp"></span><button type="button" class="cxUseMore" title="Show or hide details for this chat">Details</button><button type="button" class="cxShare">Share</button>'+
+    '<button type="button" class="cxFocus" aria-pressed="false" aria-label="Focus mode" aria-controls="tabPage"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8V3h5m4 0h5v5M3 12v5h5m4 0h5v-5"/><path d="M8 3v5H3m9-5v5h5M8 17v-5H3m9 5v-5h5"/></svg><span>Focus</span></button></header>'+
     '<div class="cxUseBar"></div><div class="cxPipe" hidden></div><div class="cxPanes"></div>'+
     '<div class="cxFeed" tabindex="0" aria-label="Chat"><div class="cxCol"></div></div>'+
-    '<div class="cxStatus"><span class="cxNow" aria-hidden="true"></span><span class="cxSay" role="status"></span></div>'+
-    '<form class="cxComposer"><div class="cxStorage" role="status" hidden></div><div class="cxReview review" hidden></div><div class="cxAsks" hidden></div><div class="cxQueue" hidden></div><div class="cxFiles" hidden></div><div class="cxHi" aria-hidden="true"><div></div></div><textarea rows="1" spellcheck="true" writingsuggestions="false" data-gramm="false"></textarea>'+
+    '<div class="cxStatus"><span class="cxNow" aria-hidden="true"></span><span class="cxSay" role="status"></span><button type="button" class="cxExpand" aria-controls="cxMessage" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 9 4-4 4 4"/></svg><span>Expand</span></button></div>'+
+    '<form class="cxComposer"><div class="cxExtras"><div class="cxStorage" role="status" hidden></div><div class="cxReview review" hidden></div><div class="cxAsks" hidden></div><div class="cxQueue" hidden></div><div class="cxFiles" hidden></div></div><div class="cxHi" aria-hidden="true"><div></div></div><textarea id="cxMessage" aria-label="Message" rows="1" spellcheck="true" writingsuggestions="false" data-gramm="false"></textarea>'+
     '<div class="cxBar"><button type="button" class="cxPill cxClip" title="Attach pictures or files" aria-label="Attach pictures or files"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 12 11 21a6 6 0 0 1-8-9L13 2a4 4 0 0 1 6 6L9 18a2 2 0 0 1-3-3l9-9"/></svg><span>Attach</span></button><span class="cxTo" aria-label="Models in this chat"></span><button type="button" class="cxPill cxAdd" title="Add a model to this chat"></button>'+
     '<button type="button" class="cxPill cxMode" title="How the models work together"></button><button type="button" class="cxPill cxLocal" title="How the local model answers" hidden></button><button type="button" class="cxPill cxTools" aria-haspopup="menu" hidden></button><button type="button" class="cxPill cxTeam" title="Choose who plans, builds and audits"></button><button type="button" class="cxPill cxKit" title="More tools for this chat" aria-haspopup="menu">Tools'+chev+'</button>'+
     '<span class="cxActs"><button type="button" class="cxStop" title="Stop everything in this chat (Esc)">Stop all</button>'+
@@ -830,7 +877,13 @@
     t.off=(t.off||[]).filter(x=>x!==id);paneEls.delete(id);persist(t);paintSide();paintPage();
   }
   const swapMenu=(anchor,t,id)=>openMenu(anchor,{models:true,agents:true,exclude:new Set(members(t).map(m=>m.id)),done:c=>swapMember(t,id,c)});
-  $('.cxAdd',page).onclick=e=>{const t=cur();if(t?.mode==='team'&&t.team)workEdit(t).addWorker(e.currentTarget);else if(t)openMenu(e.currentTarget,{models:true,agents:true,exclude:new Set(members(t).map(m=>m.id).filter(id=>id.startsWith('p:'))),here:new Set(members(t).map(m=>m.id)),done:c=>addModel(t,c,true)})};
+  function chooseModel(anchor,note){
+    const t=cur();if(!t||!anchor)return;
+    if(t.mode==='team'&&t.team)return workEdit(t).addWorker(anchor);
+    const here=new Set(members(t).map(m=>m.id));
+    openMenu(anchor,{models:true,agents:true,here,note,exclude:new Set([...here].filter(id=>id.startsWith('p:'))),done:c=>addModel(t,c,true)});
+  }
+  $('.cxAdd',page).onclick=e=>chooseModel(e.currentTarget);
   // The side panel: Group chat, Work, Commands, Display, Diff, Checks and Memory. The view tabs switch between
   // Split (a pane per model) and Unified (one conversation).
   const dock=$('#logDock'),viewNav=$('#viewTabs'),chatPane=$('#pane-shared'),dockCol=chatPane.firstElementChild;
@@ -854,10 +907,22 @@
   }
   // Keep the desktop layout when a narrow window temporarily uses one panel at a time.
   const narrowLayout=matchMedia('(max-width:900px)');
-  let compactDock=false;
-  const panelOff=key=>narrowLayout.matches&&key==='cxLog'?!compactDock:localStorage[key]==='off';
+  let compactDock=false,focusMode=false;
+  const focusBtn=$('.cxFocus',page);
+  const panelOff=key=>focusMode||(narrowLayout.matches&&key==='cxLog'?!compactDock:localStorage[key]==='off');
+  focusBtn.onclick=()=>{
+    focusMode=!focusMode;syncTop();paintPage();position();
+    if(!focusBtn.offsetWidth)box.focus();
+  };
   narrowLayout.addEventListener('change',()=>{compactDock=false;syncTop();paintPage();position()});
   function syncTop(){
+    if(!cur())focusMode=false;
+    page.classList.toggle('cxReading',focusMode);
+    focusBtn.setAttribute('aria-pressed',String(focusMode));
+    focusBtn.lastChild.textContent=focusMode?'Exit focus':'Focus';
+    const hint=focusMode?'Exit focus mode and restore panels':'Focus mode · hide side panels';
+    focusBtn.setAttribute('aria-label',hint);
+    focusBtn.title=hint+(focusBtn.dataset.key?' ('+focusBtn.dataset.key+')':'');
     syncTabs();
     for(const b of viewNav?.children||[])if(b.dataset.view==='unified'||b.dataset.view==='split')b.setAttribute('aria-pressed',String(b.dataset.view===cxView()));
     page.classList.toggle('logOff',panelOff('cxLog'));page.classList.toggle('sideOff',panelOff('cxSide'));
@@ -869,12 +934,19 @@
     }
   }
   function setPanel(key,on){
+    focusMode=false;
     if(narrowLayout.matches&&key==='cxLog')compactDock=on;
     else{if(key==='cxSide'&&narrowLayout.matches)compactDock=false;localStorage[key]=on?'on':'off'}
     syncTop();paintPage();position();
   }
   viewNav?.addEventListener('click',e=>{
-    const v=e.target.closest('[data-view]')?.dataset.view;if(v!=='unified'&&v!=='split')return;
+    const button=e.target.closest('[data-view]'),v=button?.dataset.view;
+    if(v!=='unified'&&v!=='split')return;
+    const from=$('[aria-pressed=true]',viewNav);
+    if(from&&from!==button){
+      const offset=from.offsetLeft+from.offsetWidth/2-button.offsetLeft-button.offsetWidth/2;
+      button.style.setProperty('--view-shift',offset+'px');
+    }
     localStorage.cxLayout=v;syncTop();paintPage();position();
   },true);
   for(const [id,key] of [['#dockBtn','cxLog'],['#railBtn','cxSide']])$(id)?.addEventListener('click',e=>{
@@ -886,7 +958,7 @@
   const directs=new Map(),directTo=t=>t?.mode==='team'?members(t).find(m=>m.id===directs.get(t.id)):undefined;
   const targetsOf=t=>{const off=new Set(t.off||[]),on=members(t).filter(m=>!off.has(m.id));return on.length?on:members(t)};
   $('.cxKit',page).onclick=e=>window.tandemPlus?.menu(e.currentTarget);
-  const pickOne=()=>$('.cxAdd',page).onclick({currentTarget:$('.cxClip',page)}); // The clip stays put; the chips are drawn again.
+  const pickOne=note=>chooseModel($('.cxPickOne',page),note);
   // One model: its chip switches model. Several: a chip turns that model on or off for the next message, × removes it.
   $('.cxTo',page).onclick=e=>{
     const t=cur();
@@ -921,6 +993,7 @@
     let p=paneEls.get(mem.id);if(p)return p;
     p=document.createElement('section');p.className='cxPane';p.dataset.id=mem.id;
     p.innerHTML='<header><button type="button" class="cxPanePick" title="Switch this pane\'s model"></button><button type="button" class="cxNick" aria-label="Name and role" title="Give it a nickname and a role">'+PENCIL+'</button><small></small><span class="sp"></span><i class="cxBusy" hidden></i>'+
+      '<button type="button" class="cxPaneDetails" aria-expanded="false" title="Model settings and usage">Details</button>'+
       '<button type="button" class="cxPaneX" title="Remove this pane" aria-label="Remove pane"><svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></header>'+
       '<div class="cxPaneFeed"><div class="cxPaneCol"></div></div>'+
       '<form class="cxPaneForm"><textarea rows="1" spellcheck="true" writingsuggestions="false" data-gramm="false"></textarea><button type="submit" class="cxSend" aria-label="Send"><svg width="14" height="14" viewBox="0 0 16 16"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>';
@@ -931,10 +1004,12 @@
       requestAnimationFrame(()=>{if(ta.isConnected)ta.dispatchEvent(new Event('input'))});
     }
     ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.altKey&&!e.isComposing){e.preventDefault();p.force=e.ctrlKey;$('form',p).requestSubmit()}});
-    ta.addEventListener('input',()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,160)+'px'});
+    if(!autoSize)ta.addEventListener('input',()=>{ta.style.height='auto';ta.style.height=ta.scrollHeight+'px'});
     $('form',p).onsubmit=e=>{e.preventDefault();const t=cur(),m=t&&members(t).find(x=>x.id===p.dataset.id),text=ta.value.trim();if(!m||!text)return ta.focus();
       const f=p.force;p.force=false;ta.value='';ta.style.height='auto';send(t,text,f,[m])};
     $('.cxNick',p).onclick=()=>nick(cur(),p.dataset.id);
+    const details=$('.cxPaneDetails',p);
+    details.onclick=()=>details.setAttribute('aria-expanded',String(p.classList.toggle('detailsOpen')));
     $('.cxPaneX',p).onclick=()=>removeMember(cur(),p.dataset.id);
     $('.cxPanePick',p).onclick=e=>{const t=cur();if(t)swapMenu(e.currentTarget,t,p.dataset.id)};
     paneEls.set(mem.id,p);return p;
@@ -957,9 +1032,35 @@
     paneEls.delete(id);persist(t);paintSide();paintPage();
   }
   // Split: panes loop endlessly in both directions; the tabs above jump to a model.
-  const car=window.paneCarousel?.($('.cxPanes',page),{onChange:ids=>{for(const b of $$('.cxTab',page))b.setAttribute('aria-selected',String(ids.includes(b.dataset.id)))}});
+  const modelTabs=$('.cxTabList',page);
+  function revealTab(b){
+    if(!b)return;
+    const box=modelTabs.getBoundingClientRect(),r=b.getBoundingClientRect();
+    if(r.left<box.left)modelTabs.scrollLeft+=r.left-box.left;
+    else if(r.right>box.right)modelTabs.scrollLeft+=r.right-box.right;
+  }
+  const car=window.paneCarousel?.($('.cxPanes',page),{onChange:ids=>{
+    const buttons=$$('.cxTab',modelTabs);
+    const focused=buttons.find(b=>b===document.activeElement);
+    const active=focused&&ids.includes(focused.dataset.id)?focused:buttons.find(b=>b.dataset.id===ids[0]);
+    for(const b of buttons){
+      b.setAttribute('aria-selected',String(ids.includes(b.dataset.id)));
+      b.tabIndex=b===active?0:-1;
+    }
+    for(const b of $$('.cxGo',page))b.hidden=ids.length===buttons.length;
+    revealTab(active);
+  }});
+  modelTabs.addEventListener('keydown',e=>{
+    if(e.altKey||e.metaKey||e.ctrlKey||!['ArrowRight','ArrowLeft','Home','End'].includes(e.key))return;
+    const tabs=$$('.cxTab',modelTabs),i=tabs.indexOf(e.target);
+    if(i<0)return;
+    e.preventDefault();e.stopPropagation();
+    const to=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+    for(const b of tabs)b.tabIndex=b===tabs[to]?0:-1;
+    tabs[to].focus({preventScroll:true});revealTab(tabs[to]);car?.show(tabs[to].dataset.id);
+  });
   $('.cxTabs',page).onclick=e=>{const g=e.target.closest('.cxGo'),b=e.target.closest('.cxTab');if(g)car?.go(+g.dataset.go);else if(b)car?.show(b.dataset.id)};
-  $('.cxTabList',page).addEventListener('wheel',e=>{const el=e.currentTarget;if(el.scrollWidth<=el.clientWidth)return;e.preventDefault();el.scrollLeft+=e.deltaY||e.deltaX},{passive:false});
+  modelTabs.addEventListener('wheel',e=>{const el=e.currentTarget;if(el.scrollWidth<=el.clientWidth)return;e.preventDefault();el.scrollLeft+=e.deltaY||e.deltaX},{passive:false});
   // Share: the whole chat as Markdown, copied or saved as a file.
   function markdown(t){
     const head='# '+t.name+'\n\n'+members(t).map(m=>'- '+m.label+(m.kind==='agent'?' (agent)':'')+(m.model&&m.model!==m.label&&m.kind!=='agent'?' · '+m.model:'')).join('\n');
@@ -1031,8 +1132,31 @@
   box.addEventListener('input',()=>requestAnimationFrame(paintHi));box.addEventListener('scroll',()=>{hi.scrollTop=box.scrollTop},{passive:true});new ResizeObserver(()=>hiWas&&paintHi()).observe(box);
   box.addEventListener('keydown',e=>{if(e.key!=='Backspace'||e.ctrlKey||e.altKey||e.isComposing||box.selectionStart!==box.selectionEnd||!am.hidden&&atList.length)return;const p=box.selectionStart,x=spots(box.value).find(x=>x.to===p);if(!x)return;e.preventDefault();box.setSelectionRange(x.from,p);if(!document.execCommand('delete'))box.setRangeText('',x.from,p,'end');box.dispatchEvent(new Event('input',{bubbles:true}))});
   window.addEventListener('tandem-plugins',()=>{paintHi();if(cur()?.msgs.some(m=>/@|Use the app-/.test(m.text||'')))paintPage()});
+  // Field sizing reflows drafts when the panel width or text size changes.
+  // Older WebView installations still need an explicit height.
+  const autoSize=CSS.supports('field-sizing','content'),expand=$('.cxExpand',page);
   let sizeFrame=0;
-  box.addEventListener('input',()=>{const w=cur();if(w&&box.value.trim())for(const m of members(w))warm(m);if(sizeFrame)return;sizeFrame=requestAnimationFrame(()=>{sizeFrame=0;box.style.height='auto';box.style.height=Math.min(box.scrollHeight,240)+'px'})});
+  function fitDraft(){
+    if(sizeFrame)return;
+    sizeFrame=requestAnimationFrame(()=>{
+      sizeFrame=0;
+      if(!box.clientWidth)return;
+      if(!autoSize){
+        const y=box.scrollTop;box.style.height='auto';box.style.height=box.scrollHeight+'px';box.scrollTop=y;
+      }
+      if(!box.value)boxForm.classList.remove('expanded');
+      const large=boxForm.classList.contains('expanded');
+      expand.hidden=!box.value||!large&&box.scrollHeight<=box.clientHeight+1;
+      expand.setAttribute('aria-expanded',String(large));
+      expand.lastChild.textContent=large?'Collapse':'Expand';
+      expand.title=large?'Make the message box smaller':'Make the message box taller';
+      expand.setAttribute('aria-label',expand.title);
+      if(hiWas)paintHi();
+    });
+  }
+  expand.onclick=()=>{boxForm.classList.toggle('expanded');box.focus({preventScroll:true});fitDraft()};
+  new ResizeObserver(fitDraft).observe(box);
+  box.addEventListener('input',()=>{const w=cur();if(w&&box.value.trim())for(const m of members(w))warm(m);fitDraft()});
   $('.cxComposer',page).onsubmit=e=>{
     e.preventDefault();const f=force;force=false;submit(f);
   };
@@ -1962,7 +2086,7 @@
     m.use=use.known?{in:use.in,out:use.out}:{in:Math.ceil(JSON.stringify(messages).length/4),out:Math.ceil((m.text.length+(m.thinks||[]).reduce((n,x)=>n+x.text.length,0))/4),about:true};
     const inline=/^(?:\s*<think>)?([\s\S]*?)<\/think>/.exec(m.text);if(inline?.[1].trim()&&!m.thinks?.length)m.thinks=[{text:inline[1].trim().slice(0,MOSTTHINK),after:'',from:0,to:0}];
     m.text=m.text.replace(/<think>[\s\S]*?<\/think>\s*/g,'').replace(/^[\s\S]*?<\/think>\s*/,'').trim();
-    if(!cloud&&m.text&&!aside(m)&&m.prompt!=='/status')post('/activity',{action:'record',estimated:!use.known,effort:thinks(mem),duration:Date.now()-began,chat:t.id,model:cfg.model,length:m.prompt.length,output:m.text.length,tokens:use.in+use.out}).catch(()=>{});
+    if(!cloud&&!t.temp&&m.text&&!aside(m)&&m.prompt!=='/status')post('/activity',{action:'record',inputTokens:m.use.in,outputTokens:m.use.out,estimated:!use.known,effort:thinks(mem),duration:Date.now()-began,chat:t.id,model:cfg.model,length:m.prompt.length,output:m.text.length,tokens:use.in+use.out}).catch(()=>{});
     if(!cloud&&!aside(m))window.askLocalQuestion?.({text:m.text,model:mem.label,send:a=>send(t,a,false,[mem])});
   }
   // Qwen on this PC can answer fast or think first. The choice is kept per model.
@@ -2405,7 +2529,7 @@
       if(busyChat(t))return;
       if(await window.pcPermissions.send(typed))clear();return;
     }
-    if(!members(t).length){toast('Choose a model first. Your message stays here.');return pickOne()}
+    if(!members(t).length)return pickOne('Choose a model, then press Send. Your draft stays here.');
     if(a.win)return sendWindow(t,a,typed,clear);if(a.pc)return sendPc(t,a,typed,clear);
     const fenced=x=>{let f='```';while(x.includes(f))f+='`';return f+'\n'+x+'\n'+f};
     const text=[typed||(a.pics.length&&!a.files.length?'Describe the attached '+(a.pics.length>1?'pictures.':'picture.'):''),a.files.length?'Attached local files (paths only):\n'+a.files.map(p=>JSON.stringify(p)).join('\n'):'',...a.texts.map(x=>'Pasted text:\n'+fenced(x))].filter(Boolean).join('\n\n');
@@ -2615,6 +2739,7 @@
     if(e.target===box||e.target.matches('.cxPaneForm textarea'))refreshDraftFilter();
   });
   function restoreDraft(id){
+    boxForm.classList.remove('expanded');expand.hidden=true;
     editorId=id;
     const d=drafts.get(id);
     if(box.value||d?.text){
@@ -2757,7 +2882,7 @@
   const workShown=()=>!!workPane?.classList.contains('on')&&workPane.offsetParent!==null;
   const paintWork=t=>{if(!workPane)return;
     const live=(t?.msgs||[]).filter(m=>m.streaming).length,b=$('#workbadge');b.hidden=!live;if(b.textContent!==String(live))b.textContent=live;
-    if(t&&workPane.classList.contains('on'))window.teamView.board(workPane,t,{badge,busy:runs.has(t.id),edit:workEdit(t),act:(a,m,i,el)=>jobAct(t,a,m,i,el),others:id=>othersFor(t,id),show:id=>{const el=els.get('log|'+id)||els.get('p:'+t.msgs.find(m=>m.id===id)?.who+'|'+id);el?.scrollIntoView({block:'center',behavior:'smooth'});el?.animate?.([{background:'rgba(var(--acc),.18)'},{background:'transparent'}],1400)}});
+    if(t&&workPane.classList.contains('on'))window.teamView.board(workPane,t,{badge,busy:runs.has(t.id),edit:workEdit(t),act:(a,m,i,el)=>jobAct(t,a,m,i,el),others:id=>othersFor(t,id),show:id=>{const el=els.get('log|'+id)||els.get('p:'+t.msgs.find(m=>m.id===id)?.who+'|'+id);const still=root.classList.contains('still')||matchMedia('(prefers-reduced-motion:reduce)').matches;el?.scrollIntoView({block:'center',behavior:still?'instant':'smooth'});if(!still)el?.animate?.([{background:'rgba(var(--acc),.18)'},{background:'transparent'}],1400)}});
     clearTimeout(workTick);if(live)workTick=setTimeout(()=>{if(showing()&&!document.hidden)paintWork(cur())},1000)};
   const paintDock=t=>{if(dock&&t&&!page.classList.contains('logOff')){if(!chatPane.classList.contains('on'));else if(t.msgs.length)show(dockFeed,dockCol,t.msgs,msgs=>window.teamView?.dock(dockCol,t,{badge,msgs}));else{dockFeed.win=null;window.teamView?.dock(dockCol,t,{badge})}paintWork(t)}};
   const pending=new Set();let drawTimer=0,drawWait=50;
@@ -2785,7 +2910,7 @@
     }
     for(const [id,e] of ended){const t=tab(id);if(t)rows.push({id,name:t.name,who:e.who,state:e.state,doing:e.state==='done'?'Finished':'Stopped with an error',since:e.at})}
     const rank={ask:0,failed:1,work:2,done:3};rows.sort((a,b)=>rank[a.state]-rank[b.state]||b.since-a.since);
-    const body={accent:themeHex(),off:p.mini==='off',limits:p.miniLimits!=='off',see:+p.miniSee||100,rows:rows.slice(0,5),more:Math.max(0,rows.length-5)},sig=JSON.stringify(body);
+    const body={accent:themeHex(),still:root.classList.contains('still')||matchMedia('(prefers-reduced-motion:reduce)').matches,off:p.mini==='off',limits:p.miniLimits!=='off',see:+p.miniSee||100,rows:rows.slice(0,5),more:Math.max(0,rows.length-5)},sig=JSON.stringify(body);
     if(sig===miniWas&&Date.now()-miniAt<15000)return;miniWas=sig;miniAt=Date.now();post('/mini-state',body).catch(()=>{});
   }
   document.addEventListener('visibilitychange',()=>miniSoon());window.tandemMini=()=>miniSoon();
@@ -2960,7 +3085,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     const end=hasBar(mem),k=end?'end|'+mem.id+'|'+mem.model:mem.provider==='claude'||mem.provider==='codex'?mem.provider:'',full=end||mem.kind==='agent',had=$('.cxUse',p);
     if(had&&(had.k!==k||had.full!==full))had.remove();if(k&&!$('.cxUse',p))$('header',p).after(end?endCard(mem):useCard(k,full));
     const label=mem.label+'\u0001'+mem.id;
-    if(pick.dataset.label!==label){pick.dataset.label=label;pick.innerHTML=badge(mem)+'<span></span>'+chev;$('span:not(.aiBadge)',pick).textContent=mem.label;$('small',p).textContent=(mem.base&&!mem.label.startsWith(mem.base)?mem.base+' · ':'')+kindName(mem);$('textarea',p).placeholder='Message '+mem.label+' only'}
+    if(pick.dataset.label!==label){pick.dataset.label=label;pick.innerHTML=badge(mem)+'<span></span>'+chev;$('span:not(.aiBadge)',pick).textContent=mem.label;$('small',p).textContent=(mem.base&&!mem.label.startsWith(mem.base)?mem.base+' · ':'')+kindName(mem);const field=$('textarea',p);field.placeholder='Message '+mem.label+' only';field.setAttribute('aria-label',field.placeholder)}
     $('.cxPaneX',p).hidden=t.type!=='group';
     $('.cxBusy',p).hidden=!t.msgs.some(m=>m.who===mem.id&&m.streaming);
     const list=ownMessages(t,mem),colEl=$('.cxPaneCol',p);
@@ -2976,8 +3101,8 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     if(document.activeElement!==nameIn)nameIn.value=t.name;
     const isGroup=t.type==='group'&&t.members.length>0,split=cxView()==='split',list=members(t),team=t.mode==='team';
     page.classList.toggle('isGroup',isGroup);page.classList.toggle('split',split);page.classList.toggle('isTeam',team);
-    const plus=$('.cxAdd',page);plus.textContent=team?'Add worker':'Add model';plus.title=team?'Add a worker to this team':'Add a model to this chat';plus.hidden=!list.length||team&&t.team?.builders?.length>=4;$('.cxMode',page).hidden=!list.length;
-    const folder=$('.cxFolder',page);folder.textContent=folderName(t.cwd);folder.title=t.cwd?'Project folder: '+t.cwd:'No project folder';folder.classList.toggle('none',!t.cwd);paintVer(t);
+    const plus=$('.cxAdd',page);plus.textContent=team?'Add worker':'Add model';plus.setAttribute('aria-label',plus.textContent);plus.title=team?'Add a worker to this team':'Add a model to this chat';plus.hidden=!list.length||team&&t.team?.builders?.length>=4;$('.cxMode',page).hidden=!list.length;
+    const folder=$('.cxFolder',page);folder.textContent=folderName(t.cwd);folder.setAttribute('aria-label','Project folder · '+folder.textContent);folder.title=t.cwd?'Project folder: '+t.cwd:'No project folder';folder.classList.toggle('none',!t.cwd);paintVer(t);
     $('.cxMode',page).innerHTML=(team?'Team':!isGroup?'Chat':t.mode==='turns'?'In turn':t.mode==='together'&&saving(t,list)?'Saver':'Together')+chev;
     const tp=$('.cxTeam',page);tp.textContent='Work';tp.title='Open team roles, tasks and progress';
     const busy=runs.has(t.id);$('.cxStop',page).hidden=!busy;$('.cxSend',page).title=!busy?'Send (Enter)':runs.get(t.id)?.live?.setup?'Send (Enter). The team keeps working':'Send after this reply (Enter) · Ctrl+Enter adds it to the reply right now';
@@ -2987,7 +3112,9 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     if(hands.length){tl0.textContent=!hands.some(kitFor)?'Add tools':mixed?'Mixed':TOOL_MODES[mode][0];tl0.title=hands.some(kitFor)?'What '+names(hands.map(m=>m.label))+' may do: '+(mixed?'each has its own setting, see Permissions':TOOL_MODES[mode][1].toLowerCase()):'Let this model edit files and run commands';tl0.setAttribute('aria-pressed',String(mode!=='off'&&!!t.cwd));if(!t.cwd&&hands.some(kitFor)){tl0.textContent='Chat only';tl0.title='Needs a project folder'}}
     const selected=recipients(t,clips.get(t.id));
     const off=new Set(t.off||[]),one=directTo(t),lit=m=>selected?selected.includes(m):team?!one||one===m:!isGroup||!off.has(m.id);
-    const bare=isGroup&&namesHidden(list);$('.cxTo',page).innerHTML=(list.length?'':'<button type="button" class="cxPill cxPickOne">Choose a model'+chev+'</button>')+list.map(m=>'<span class="cxToChip" data-id="'+esc(m.id)+'" data-on="'+lit(m)+'"><button type="button"'+(isGroup?' aria-pressed="'+(team&&!selected?one===m:lit(m))+'"':'')+' title="'+esc(selected&&isGroup?'Send this message to '+m.label:!isGroup?kindName(m)+' · click to switch model':team?(one===m?'Messages go to '+m.label+'. Click to clear':'Message '+m.label):'Send to '+m.label)+(bare&&ROLE(t,m.id)?' · '+esc(ROLE(t,m.id)):'')+'" aria-label="'+esc(tagged(t,m))+'">'+badge(m)+'<span>'+esc(m.label)+'</span>'+(ROLE(t,m.id)?'<small>'+esc(ROLE(t,m.id))+'</small>':'')+(m.base&&!sameName(m.base,m.label)&&!m.id.includes('~')||m.base&&!m.label.startsWith(m.base)?'<small class="cxBase">'+esc(m.base)+'</small>':'')+(isGroup?'':chev)+'</button><button type="button" class="cxNick" aria-label="Name and role of '+esc(m.label)+'" title="'+esc(m.job?'Role: '+m.job.slice(0,200):'Give it a nickname and a role')+'"'+(m.job?' data-job':'')+'>'+PENCIL+'</button>'+ring(m)+(isGroup?'<button type="button" class="cxChipX" aria-label="Remove '+esc(m.label)+'" title="Remove from this chat"><svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>':'')+'</span>').join('')+
+    // Keep the model picker anchor mounted while a blank chat repaints.
+    const bare=isGroup&&namesHidden(list);
+    if(list.length||!$('.cxPickOne',page))$('.cxTo',page).innerHTML=(list.length?'':'<button type="button" class="cxPill cxPickOne" aria-haspopup="listbox">Choose a model'+chev+'</button>')+list.map(m=>'<span class="cxToChip" data-id="'+esc(m.id)+'" data-on="'+lit(m)+'"><button type="button"'+(isGroup?' aria-pressed="'+(team&&!selected?one===m:lit(m))+'"':'')+' title="'+esc(selected&&isGroup?'Send this message to '+m.label:!isGroup?kindName(m)+' · click to switch model':team?(one===m?'Messages go to '+m.label+'. Click to clear':'Message '+m.label):'Send to '+m.label)+(bare&&ROLE(t,m.id)?' · '+esc(ROLE(t,m.id)):'')+'" aria-label="'+esc(tagged(t,m))+'">'+badge(m)+'<span>'+esc(m.label)+'</span>'+(ROLE(t,m.id)?'<small>'+esc(ROLE(t,m.id))+'</small>':'')+(m.base&&!sameName(m.base,m.label)&&!m.id.includes('~')||m.base&&!m.label.startsWith(m.base)?'<small class="cxBase">'+esc(m.base)+'</small>':'')+(isGroup?'':chev)+'</button><button type="button" class="cxNick" aria-label="Name and role of '+esc(m.label)+'" title="'+esc(m.job?'Role: '+m.job.slice(0,200):'Give it a nickname and a role')+'"'+(m.job?' data-job':'')+'>'+PENCIL+'</button>'+ring(m)+(isGroup?'<button type="button" class="cxChipX" aria-label="Remove '+esc(m.label)+'" title="Remove from this chat"><svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>':'')+'</span>').join('')+
       ((selected?isGroup&&list.some(m=>!lit(m)):team?one:isGroup&&off.size)?'<button type="button" class="cxToAll" data-id="*">'+'All'+'</button>':'')+
       (isGroup?'<button type="button" class="cxPill cxNames" aria-pressed="'+bare+'" aria-label="'+(bare?'Show model names':'Hide model names')+'" title="'+(bare?'Show names':'Hide names')+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>'+(bare?'<path d="M4 20 20 4"/>':'')+'</svg></button>':'');$('.cxTo',page).classList.toggle('bare',bare);
     const tg=isGroup?targetsOf(t):list;
@@ -2996,7 +3123,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     if(split){
       syncKids(panes,list.map(m=>paintPane(t,m)));panes.style.setProperty('--n',list.length);
       const tl=$('.cxTabList',page),sig=list.map(m=>m.id+m.label+ROLE(t,m.id)).join('|');
-      if(tl.dataset.sig!==sig){tl.dataset.sig=sig;tl.innerHTML=list.map(m=>'<button type="button" class="cxTab" role="tab" data-id="'+esc(m.id)+'">'+badge(m)+'<span>'+esc(m.label)+'</span></button>').join('')}
+      if(tl.dataset.sig!==sig){tl.dataset.sig=sig;tl.innerHTML=list.map(m=>'<button type="button" class="cxTab" role="tab" title="'+esc(m.label)+'" data-id="'+esc(m.id)+'">'+badge(m)+'<span>'+esc(m.label)+'</span></button>').join('')}
       car?.sync();
     }else{
       panes.replaceChildren();
@@ -3067,7 +3194,10 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     if(e.key==='Escape'&&(M||popFor||e.target!==box&&e.target.matches?.('input,textarea,select,[contenteditable]')||[...document.querySelectorAll('.pickMenu,[role=menu],[role=listbox]')].some(x=>x.getClientRects().length)))return;
     if(e.key==='Escape'&&!e.repeat){const r=runs.get(T.active);if(r){e.preventDefault();e.stopImmediatePropagation();r.stop(true)}}
   },true);
-  new ResizeObserver(()=>window.redockAsks?.()).observe($('.cxComposer',page));
+  new ResizeObserver(()=>{
+    window.redockAsks?.();
+    if(M&&boxForm.contains(M.anchor))placeMenu();
+  }).observe(boxForm);
   // What the Permissions tab needs to know about this chat.
   const permits={modes:TOOL_MODES,list(){const t=cur();return t?members(t).map(m=>({m,badge:badge(m),can:toolable(m),ready:kitFor(m),local:isLocalAgent(m)||oc(m),sandbox:own(m)&&m.provider==='codex',peeks:own(m)&&m.provider==='claude',mode:toolMode(t,m),looks:looksOnly(m),role:t.mode==='team'?ROLE(t,m.id):''})):[]},get team(){return cur()?.mode==='team'},get chat(){return cur()?.id||''},get ready(){return kit.ready},pc:pcPick,folder:askFolder,agentName,
     set(id,mode){const t=cur(),m=t&&members(t).find(x=>x.id===id);if(!m)return;m.tools=mode;persist(t);paintPage()}};

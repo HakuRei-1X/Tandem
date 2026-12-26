@@ -16,12 +16,26 @@ class PopOut : Form {
     base.OnHandleCreated(e);
     try{ int dark=1,caption=0x151212; DwmSetWindowAttribute(Handle,20,ref dark,4); DwmSetWindowAttribute(Handle,35,ref caption,4); }catch{}
   }
+  // Keep the full title bar and Send button reachable after a monitor change.
+  internal static Rectangle Fit(Rectangle r,Rectangle area) {
+    int w=Math.Min(area.Width,Math.Max(320,r.Width)),h=Math.Min(area.Height,Math.Max(320,r.Height));
+    return new Rectangle(Math.Max(area.Left,Math.Min(r.Left,area.Right-w)),
+      Math.Max(area.Top,Math.Min(r.Top,area.Bottom-h)),w,h);
+  }
   public PopOut(CoreWebView2Environment env,string placeFile,Icon icon) {
     place=placeFile; Text="Tandem chat"; BackColor=BG; StartPosition=FormStartPosition.Manual; MinimumSize=new Size(320,320); TopMost=true;
     if(icon!=null)Icon=icon;
-    var area=Screen.PrimaryScreen.WorkingArea; Bounds=new Rectangle(area.Right-440,area.Bottom-640,420,620);
-    try{ var p=File.ReadAllText(place).Trim().Split(','); int x=int.Parse(p[0]),y=int.Parse(p[1]),w=int.Parse(p[2]),h=int.Parse(p[3]); var r=new Rectangle(x,y,Math.Max(320,w),Math.Max(320,h));
-      foreach(var s in Screen.AllScreens)if(s.WorkingArea.Contains(new Point(r.X+r.Width/2,r.Y+20))){Bounds=r;break;} if(p.Length>4)TopMost=p[4]=="1"; }catch{}
+    var area=Screen.PrimaryScreen.WorkingArea;
+    int initialHeight=Math.Min(520,area.Height*2/3);
+    Bounds=Fit(new Rectangle(area.Right-412,area.Bottom-initialHeight-16,396,initialHeight),area);
+    try{
+      var p=File.ReadAllText(place).Trim().Split(',');
+      var r=new Rectangle(int.Parse(p[0]),int.Parse(p[1]),int.Parse(p[2]),int.Parse(p[3]));
+      var screen=Screen.FromRectangle(r).WorkingArea;
+      Bounds=Fit(screen.IntersectsWith(r)?r:new Rectangle(area.Right-r.Width-16,area.Bottom-r.Height-16,r.Width,r.Height),
+        screen.IntersectsWith(r)?screen:area);
+      if(p.Length>4)TopMost=p[4]=="1";
+    }catch{}
     web=new WebView2{Dock=DockStyle.Fill,DefaultBackgroundColor=BG}; Controls.Add(web);
     FormClosing+=(s,e)=>{ try{ var r=WindowState==FormWindowState.Normal?Bounds:RestoreBounds; File.WriteAllText(place,r.X+","+r.Y+","+r.Width+","+r.Height+","+(TopMost?"1":"0")); }catch{} };
     Load+=async (s,e)=>{ try{ await web.EnsureCoreWebView2Async(env); if(!IsDisposed)Ready(web.CoreWebView2); }catch{ Close(); } };

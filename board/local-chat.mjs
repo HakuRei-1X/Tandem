@@ -241,7 +241,7 @@ export async function localChat(b,res,json,notes='',nameHint=''){
     if(url.protocol!=='http:'||!['127.0.0.1','localhost','[::1]'].includes(url.hostname)||
        !/^\/(?:v1\/?)?$/.test(url.pathname)||url.username||url.password||url.search||url.hash)
       return json({error:'Use a local address such as http://127.0.0.1:1234/v1.'},400);
-    const list=b.action==='models';
+    const list=b.action==='models',discover=list&&b.discoverOnly===true;
     if(!list&&(!b.model||typeof b.model!=='string'||b.model.length>300||!Array.isArray(b.messages)||!b.messages.length||
        b.messages.length>20||b.messages.some(m=>!['user','assistant'].includes(m.role)||typeof m.content!=='string')||
        JSON.stringify(b.messages).length>100000))return json({error:'Shorten the message or start a new chat.'},400);
@@ -289,10 +289,14 @@ export async function localChat(b,res,json,notes='',nameHint=''){
       last.content=[{type:'text',text:last.content},...b.images.map(url=>({type:'image_url',image_url:{url}}))];
     }
     const payload=enabled?{...body,tools}:body;
-    if(spec&&starting.has(spec.id))await starting.get(spec.id);
+    // Browsing the picker should not start an inference engine. An idle
+    // managed model can still be selected and launched by the first message.
+    const readyModels=()=>spec&&b.startQwen===true?installedModels().filter(m=>!m.endpoint).map(m=>({id:m.id,base:m.origin+'/v1'})):[];
+    if(!discover&&spec&&starting.has(spec.id))await starting.get(spec.id);
     let r;
     try{r=await request(payload)}
     catch(err){
+      if(discover&&!controller.signal.aborted&&err.cause?.code==='ECONNREFUSED')return json({models:[],installed:readyModels()});
       if(!managed()||!spec||controller.signal.aborted||err.cause?.code!=='ECONNREFUSED'||
          spec.endpoint)throw err;
       const missing=[];
@@ -320,7 +324,7 @@ export async function localChat(b,res,json,notes='',nameHint=''){
       if(!Array.isArray(result?.data))return json({error:'This address did not return an OpenAI-compatible model list. Check the API port.'},502);
       const ids=result.data.map(m=>m?.id).filter(x=>typeof x==='string'&&x.length<=300).slice(0,300);
       const rank=id=>/qwen/i.test(id)?0:/deepseek/i.test(id)?1:2;
-      const installed=spec&&b.startQwen===true&&ids.includes(spec.id)?installedModels().filter(m=>!m.endpoint).map(m=>({id:m.id,base:m.origin+'/v1'})):[];
+      const installed=spec&&ids.includes(spec.id)?readyModels():[];
       return json({models:ids.sort((a,b)=>rank(a)-rank(b)||a.localeCompare(b)),...(installed.length?{installed}:{})});
     }
     r=capThinking(r,{cap:capOf(b.think),spent:0,hit:false},text=>{const next={...payload,messages:[...payload.messages,{role:'user',content:text}]};delete next.thinking_budget_tokens;if(spec)next.chat_template_kwargs={enable_thinking:false};return request(next)});

@@ -2,6 +2,7 @@
 // rotates, and scrollLeft shifts by one pane at the same moment, so nothing visibly jumps.
 window.paneCarousel=(el,{onChange}={})=>{
   let rot=0,first=null,x=0,todo=0,frame=0,last=0,notice=0,seen='';
+  let lead=null,previousWidth=0;
   const kids=()=>[...el.children].filter(c=>c.classList.contains('cxPane'));
   const still=()=>matchMedia('(prefers-reduced-motion:reduce)').matches||/(^| )still( |$)/.test(document.documentElement.className);
   function size(){
@@ -43,22 +44,35 @@ window.paneCarousel=(el,{onChange}={})=>{
     };
     frame=requestAnimationFrame(tick);
   }
-  function visible(){
-    const z=size(),s=el.scrollLeft;
+  function visible(z){
+    const s=el.scrollLeft;
     return z.list.map((c,i)=>({id:c.dataset.id,left:((i-rot+z.n)%z.n)*z.step-s}))
       .filter(p=>Math.min(p.left+z.w,z.view)-Math.max(p.left,0)>=z.w/2).sort((a,b)=>a.left-b.left).map(p=>p.id);
   }
   function changed(force){
     if(force)seen='';
     if(notice)return;
-    notice=requestAnimationFrame(()=>{notice=0;if(!el.clientWidth)return;const ids=visible(),key=ids.join('\n');if(key!==seen){seen=key;onChange?.(ids)}});
+    notice=requestAnimationFrame(()=>{
+      notice=0;if(!el.clientWidth)return;
+      const z=size(),ids=visible(z),key=ids.join('\n');
+      // Keep the chosen pane even when both models temporarily fit on screen.
+      if(z.loops||!z.list.includes(lead))lead=z.list.find(p=>p.dataset.id===ids[0]);
+      if(key!==seen){seen=key;onChange?.(ids)}
+    });
   }
   // Call after panes are added, removed or resized. The pane at the front stays at the front.
   function sync(){
     const z=size();if(!z.view)return;
-    const at=z.list.indexOf(first);
+    const resized=previousWidth!==z.view;
+    previousWidth=z.view;
+    // An old pixel offset can leave two half panes after a resize. Start the
+    // row with the model being read or edited, without moving any DOM nodes.
+    const focus=resized&&document.activeElement?.closest('.cxPane');
+    const anchor=resized&&(z.list.includes(focus)?focus:lead);
+    const at=z.list.indexOf(anchor||first);
     rot=z.loops&&at>0?at:0;order(z.list);
-    if(!z.loops)halt();
+    if(!z.loops||resized)halt();
+    if(resized)x=el.scrollLeft=0;
     changed(true);
   }
   function go(dir){
@@ -71,7 +85,7 @@ window.paneCarousel=(el,{onChange}={})=>{
     const z=size(),i=z.list.findIndex(c=>c.dataset.id===id);if(i<0||!z.view)return;
     halt();
     const s=el.scrollLeft,left=((i-rot+z.n)%z.n)*z.step;
-    if(left>=s-2&&left+z.w<=s+z.view+2)return;
+    if(left>=s-2&&left+z.w<=s+z.view+2){if(!z.loops)lead=z.list[i];return}
     if(!z.loops)return animate(left<s?left-s:left+z.w-z.view-s);
     const round=z.n*z.step,wrap=v=>((v%round)+round)%round;
     const ahead=wrap(left+z.w-z.view-s),back=wrap(s-left);

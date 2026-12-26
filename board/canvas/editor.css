@@ -23,8 +23,18 @@
 }
 @media(max-width:920px){#codeCanvas:not([hidden]){width:calc(100vw - 20px)}}
 
-.paneGrip{position:fixed;z-index:905;width:10px;cursor:col-resize;touch-action:none;outline:0;user-select:none}
-.paneGrip:is(:hover,:focus-visible,.dragging):after{content:"";display:block;background:rgb(var(--acc));width:2px;margin:auto;height:100%;opacity:.7}
+.paneGrip{position:fixed;z-index:905;width:8px;cursor:col-resize;touch-action:none;outline:0;user-select:none}
+.paneGrip:after{content:"";position:absolute;inset:0;margin:auto;width:3px;height:36px;background:color-mix(in srgb,var(--dim) 55%,transparent);border-radius:2px}
+.paneGrip:is(:hover,:focus-visible,.dragging):after{background:rgb(var(--acc));height:72px}
+.paneGrip:is(:focus-visible,.dragging){background:rgba(var(--acc),.12)}
+.paneGrip.dragging:after{height:100%;width:2px}
+@media(prefers-reduced-motion:no-preference){
+  html:not(.still,.paused,.dragPane) .paneGrip:after{transition:height .14s ease-out,background-color .14s}
+}
+@media(forced-colors:active){
+  .paneGrip:after{background:ButtonText}
+  .paneGrip:focus-visible{outline:2px solid Highlight}
+}
 html:has(dialog[open]) .paneGrip,.atHome .paneGrip{display:none}
 html.dragPane *{cursor:col-resize!important;user-select:none!important}
 html.dragPane iframe{pointer-events:none}
@@ -35,7 +45,6 @@ html.dragPane iframe{pointer-events:none}
 #codeCanvas header{background:#191a1e}
 @media(min-width:921px){
 .canvasOpen #app :is(#tabPage){margin-right:calc(var(--canvasWidth,50vw) + 5px)}
-.paneGrip[aria-label="Resize Canvas"]:not(:hover,:focus-visible,.dragging):after{content:"";display:block;background:#858891;width:3px;height:44px;border-radius:3px;position:absolute;top:calc(50% - 22px);left:2px}
 }
 
 /* Canvas beside the chat page: it takes the side panel's place. */

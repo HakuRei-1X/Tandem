@@ -105,6 +105,7 @@ html:not(.inTab) #tabPage{display:none}
 .cxMenu[hidden]{display:none}
 .cxMenuQ{height:32px;flex:none;margin:0 0 4px;padding:0 10px;border-radius:var(--r,4px);border:1px solid var(--a-inb,#ffffff1a);background:var(--a-in,#101013);color:inherit;font:inherit;outline:none}
 .cxMenuQ[hidden]{display:none}
+#cxMenuNote{flex:none;padding:3px 8px 8px;color:var(--fg);font-size:13px;line-height:1.4}
 .cxMenuList{overflow:auto;min-height:0}
 .cxMenuList h6{margin:8px 8px 3px}
 .cxMenuList h6:first-child{margin-top:2px}
@@ -308,8 +309,8 @@ html:not(.inTab) #tabPage{display:none}
 #tHome .homeMain nav>[data-go=chats]{grid-column:1/-1}
 #tHome .homeMain nav>:is([data-go=agents],[data-go=local]){display:none}
 @media(max-width:900px){
-  #app #tabPage.panel:is(.logOff,.noChat):not(.sideOff){grid-template-columns:190px minmax(0,1fr)}
-  #app #tabPage.panel:not(.logOff,.noChat,.dockFull){grid-template-columns:minmax(0,1fr) minmax(328px,40%)}
+  #app #tabPage.panel:is(.logOff,.noChat):not(.sideOff){grid-template-columns:var(--side-w,190px) minmax(0,1fr)}
+  #app #tabPage.panel:not(.logOff,.noChat,.dockFull){grid-template-columns:minmax(0,1fr) var(--dock-w,minmax(328px,40%))}
   #tabPage:not(.logOff,.noChat)>.cxSide{display:none}
   .cxPanes{grid-auto-columns:100%}
 }
@@ -563,3 +564,230 @@ html:not(.still) .cxGate .go{animation:fbCall .5s ease-out .2s 2}
 .cxComposer.hi .cxHi>div{display:block}.cxComposer.hi textarea{position:relative;z-index:1;color:transparent;caret-color:var(--cx-text)}.cxComposer.hi textarea::selection{color:transparent;background:rgba(var(--acc),.35)}
 .cxHi mark{border-radius:4px;color:inherit;background:rgba(var(--acc),.18);box-shadow:0 0 0 2px rgba(var(--acc),.18)}
 .cxHi i{position:relative;font-style:normal}.cxHi i:has(img){color:transparent}.cxHi img{position:absolute;left:50%;top:50%;width:14px;height:14px;translate:-50% -50%;object-fit:contain;border-radius:3px}
+
+/* Sandbox uses the same reading preferences as the Fonts preview. */
+.cxMain{container:chat / inline-size;grid-template-columns:minmax(0,1fr)}
+#tabPage .cxMsg .md,#tabPage #pane-shared .tvBubble .md{font-size:var(--chat-size,15px);line-height:var(--chat-height,1.6)}
+#tabPage .cxMsg .md :is(pre,table){max-width:100%;overflow:auto;font-size:max(.9em,13px)}
+#tabPage .cxMsg .md table{display:block}
+#tabPage .cxMsg,.cxMsg .md,.cxPaneFeed,.cxCol,.cxPaneCol{min-width:0}
+#tabPage .cxCol{font-size:var(--chat-size,15px);max-width:clamp(680px,88ch,960px)}
+#tabPage .cxMsg .xMeta{flex-wrap:wrap;column-gap:12px;row-gap:3px}
+#tabPage .cxMsg.you .xMeta{max-width:calc(100cqi - 48px);width:max-content}
+.cxMsg .xMeta time,.cxItem .cxDraft,.cxItem time,.cxSaved{font-size:12px}
+.cxSaved{opacity:1}
+.cxSide .cxTxt b,.cxSide .cxSearch{font-size:14px}
+.cxSide .cxSearch::placeholder,#tabPage textarea::placeholder{color:var(--cx-dim);opacity:1}
+#tabPage .cxSide .cxItem{min-height:35px}
+#tabPage .cxSide .cxItem:has(.cxDraft,.cxExcerpt){min-height:48px}
+.cxSide .cxItem:is(:hover,:focus-within){padding-right:56px}
+.cxItem:is(:hover,:focus-within) :is(time,.cxUnread){display:none}
+#tabPage .cxItem :is(.cxDel,.cxDots){height:26px;width:24px;background:transparent}
+#tabPage .cxItem :is(.cxDel,.cxDots):hover{background:var(--cx-soft)}
+#tabPage .cxNew{border-color:rgba(var(--acc),.3);background:rgba(var(--acc),.10);font-size:14px}
+#tabPage .cxNew:hover{background:rgba(var(--acc),.19);border-color:rgba(var(--acc),.48)}
+.cxFocus,.cxExpand{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;height:30px;padding:0 8px;
+  font:600 12px var(--sans);border-radius:var(--r,4px);border:1px solid transparent;color:var(--cx-dim);cursor:pointer}
+.cxFocus svg,.cxExpand svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.6}
+.cxFocus[aria-pressed=false] path+path,.cxFocus[aria-pressed=true] path:first-child{display:none}
+.cxFocus:hover,.cxExpand:hover{background:var(--cx-soft);color:var(--cx-text)}
+.cxFocus[aria-pressed=true]{color:var(--cx-text);background:rgba(var(--acc),.14);border-color:rgba(var(--acc),.35)}
+#app #tabPage.cxReading:not(.split) .cxMain{width:100%;max-width:1040px;justify-self:center}
+#tabPage .cxHead{padding-inline:12px;gap:6px}
+#tabPage .cxName{flex:0 1 16em}
+#tabPage .cxFolder{min-width:46px}
+#tabPage .cxHead .cxUseMore[aria-expanded=true]{color:var(--cx-text);background:var(--cx-soft)}
+#tabPage:not(.split) .cxMain>.cxUseBar{max-height:min(94px,15vh)}
+#tabPage.useMore:not(.split) .cxMain>.cxUseBar{max-height:min(240px,26vh)}
+
+/* Long drafts, queued work and attachments share space with the reply. */
+#tabPage :is(.cxComposer textarea,.cxHi>div,.cxPaneForm textarea){
+  font-size:var(--chat-size,15px);line-height:var(--chat-height,1.6);font-family:var(--sans)}
+#tabPage .cxComposer textarea,#tabPage .cxPaneForm textarea{
+  field-sizing:content;scrollbar-width:thin;overscroll-behavior:contain;min-width:0}
+#tabPage .cxComposer textarea{
+  min-height:max(48px,calc(1lh + 17px));max-height:clamp(max(78px,2lh + 17px),18vh,190px)}
+#tabPage textarea:placeholder-shown{overflow-y:hidden}
+#tabPage .cxPaneForm textarea{width:100%;min-height:calc(1lh + 8px);max-height:clamp(56px,12vh,132px)}
+#tabPage .cxComposer.expanded textarea{max-height:min(41vh,480px)}
+.cxExpand{margin-left:auto;min-height:22px;height:22px;padding:0 5px 0 3px;color:var(--cx-accent)}
+.cxExpand[aria-expanded=true] svg{rotate:180deg}
+#app #tabPage .cxStatus:has(.cxExpand:not([hidden])){min-height:26px;padding-right:2px}
+#app #tabPage .cxComposer:focus-within,#tabPage .cxPaneForm:focus-within{
+  border-color:rgba(var(--acc),.68);box-shadow:0 0 0 2px rgba(var(--acc),.10)}
+#app #tabPage .cxComposer textarea:focus-visible{outline:0}
+.cxExtras{min-width:0;max-height:min(260px,25vh);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.cxExtras :is(.cxAsks,.cxQueue){max-height:none;overflow:visible}
+.cxExtras .cxQueue header{flex-wrap:wrap}
+#tabPage .cxComposer.expanded:has(.cxExtras>:not([hidden])) textarea{max-height:25vh}
+#tabPage .cxBar{padding:6px 8px 8px;gap:5px}
+#tabPage .cxBar .cxPill{font-size:13px}
+#tabPage .cxActs .cxSend{border:1px solid transparent;font-weight:650}
+#tabPage .cxSend:disabled{opacity:.55}
+#tabPage .cxBar .cxToChip>button:first-child{padding-inline:8px}
+#tabPage .cxBar .cxAdd::before{content:"+";font:500 17px/1 var(--sans)}
+#tabPage .cxBar .cxAdd{gap:4px}
+#tabPage .cxAdd:hover,#tabPage .cxKit:hover{background:rgba(var(--acc),.12);color:var(--cx-text)}
+#tabPage .cxComposer .cxBar .cxPill[aria-expanded=true]{border-color:rgba(var(--acc),.32);background:var(--cx-soft);color:var(--cx-text)}
+#tabPage .cxComposer .cxBar .cxStop{padding-inline:9px}
+#tabPage .cxBar:has(.cxToChip:nth-child(3)) .cxTo{display:flex;align-items:center;max-width:100%;min-width:0;overflow-x:auto;scrollbar-width:thin;gap:5px;padding:2px 3px}
+#tabPage .cxBar:has(.cxToChip:nth-child(3)) .cxTo>*{flex:none}
+
+/* Respond to the chat column, even if a wide PC has a large side panel. */
+@container chat (max-width:760px){
+  .split .cxFocus{padding:0;width:30px}
+  .split .cxFocus span{display:none}
+  #tabPage .cxHead{gap:4px;padding-inline:8px;flex-wrap:nowrap}
+  #tabPage .cxHead :is(.cxPill,.cxUseMore,.cxShare){padding-inline:7px}
+  #tabPage .cxFolder{flex-shrink:1}
+  #tabPage .cxVer{flex:none}
+  #tabPage .cxBar{padding-inline:5px;gap:4px}
+  #tabPage .cxBar .cxPill{padding-inline:6px}
+  #tabPage .cxBar .cxMode{margin-left:0}
+  #tabPage .cxBar .cxMode:before{display:none}
+}
+@container chat (max-width:650px){
+  #tabPage.split .cxPanes{grid-auto-columns:100%}
+  #tabPage .cxCol{padding:14px 14px 8px;gap:18px}
+  #tabPage .cxHead .cxName{flex:1 1 9em;min-width:5em}
+  #tabPage .cxHead .cxFolder{max-width:18%;padding-inline:6px}
+  #tabPage .cxHead .sp{flex:1 0 0}
+  #tabPage .cxTabs{flex:1 1 auto}
+  #tabPage .cxBar .cxPill{padding-inline:5px}
+  #tabPage .cxBar .cxToChip>button:first-child{gap:4px;padding-inline:6px}
+  #tabPage .cxBar .cxToChip .cxNick{margin-left:0}
+  #tabPage .cxBar .cxToChip .cxNick+.cxChipX{margin-left:0}
+}
+/* Keep model names and Send visible when the last button would wrap alone. */
+@container chat (max-width:900px){
+  #tabPage.isGroup .cxBar .cxClip span,
+  #tabPage.isGroup .cxBar .cxKit .chev{display:none}
+  #tabPage.isGroup .cxBar .cxAdd{font-size:0;gap:0;width:30px;justify-content:center;border-color:var(--cx-line)}
+  #tabPage.isGroup .cxBar .cxAdd::before{font-size:21px}
+  #tabPage.isGroup .cxBar .cxToChip>button:first-child{gap:5px;padding-inline:5px}
+  #tabPage.isGroup .cxBar .cxPill{padding-inline:5px}
+  #tabPage.isGroup .cxActs .cxSend{padding-inline:8px}
+}
+@container chat (max-width:684px){
+  #tabPage .cxBar .cxClip span,#tabPage .cxBar .cxKit .chev{display:none}
+  #tabPage .cxBar .cxPill{padding-inline:5px}
+  #tabPage .cxActs .cxSend{padding-inline:7px}
+}
+.cxTabList .cxTab{max-width:100%;min-width:0;padding-inline:7px}
+.cxTabList .cxTab>span:not(.aiBadge){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cxTabList .cxTab:focus-visible{outline-offset:-2px}
+.cxTabs .cxGo[hidden]{display:none}
+#tabPage.split .cxHead:has(.cxTabs:not([hidden])) .cxName{flex-basis:10em}
+@container chat (max-width:527px){
+  #tabPage.split .cxHead:has(.cxTabs:not([hidden])) .cxName{flex-basis:9em}
+  #tabPage.split .cxTabs{max-width:154px}
+  #tabPage .cxTabList{scroll-snap-type:x mandatory}
+  #tabPage .cxTabList .cxTab{flex:0 0 100%;justify-content:center;padding-inline:4px;scroll-snap-align:start}
+  .cxFocus{padding:0;width:30px}
+  .cxFocus span{display:none}
+  #tabPage .cxBar .cxAdd{font-size:0;gap:0;width:30px;justify-content:center;border-color:var(--cx-line)}
+  #tabPage .cxBar .cxAdd::before{font-size:21px}
+
+  #tabPage .cxHead{min-height:42px;padding:5px 6px;gap:2px}
+  #tabPage .cxHead .cxFolder{font-size:0;display:grid;place-items:center;width:30px;min-width:30px;flex:none}
+  #tabPage .cxHead .cxFolder:before{content:"";width:16px;height:16px;background:currentColor;mask:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M2 4h6l2 2h8v10H2Z' fill='none' stroke='black' stroke-linejoin='round' stroke-width='1.7'/%3E%3C/svg%3E")}
+  #tabPage .cxHead :is(.cxVer,.cxUseMore,.cxShare){padding-inline:5px}
+  #tabPage .cxHead .cxName{padding-inline:5px}
+  #tabPage .cxBar{gap:3px}
+  #tabPage .cxBar .cxPill:not(.cxAdd){padding-inline:4px;gap:3px}
+  #tabPage .cxBar .cxMode .chev{margin-left:0}
+  #tabPage .cxBar .cxClip{min-width:28px;justify-content:center}
+  #tabPage .cxBar .cxToChip>button:first-child{padding-inline:4px}
+  #tabPage .cxCol{padding-inline:10px}
+  #tabPage .cxFeed{scrollbar-gutter:stable}
+  #tabPage .cxMsg .xMeta{column-gap:8px}
+  #tabPage .cxMsg.you .xMeta{position:static;justify-content:flex-end;height:auto;padding-top:3px}
+  #tabPage .cxMsg.you{margin-bottom:0}
+}
+@container chat (max-width:380px){
+  #tabPage.split .cxHead:has(.cxTabs:not([hidden])){flex-wrap:wrap}
+  #tabPage.split .cxTabs:not([hidden]){order:1;flex-basis:100%;max-width:none;justify-content:center}
+  #tabPage .cxHead .cxName{min-width:3.5em}
+  #tabPage .cxHead .cxPill{padding-inline:4px}
+}
+/* Each model keeps its own controls. Short panes put the meters behind Details. */
+.cxPanes{container:replies / size;grid-auto-rows:minmax(0,1fr)}
+.cxPaneDetails{display:none;flex:none;height:28px;padding:0 8px;border-radius:var(--r,4px);cursor:pointer;
+  color:var(--cx-dim);font:600 12px var(--sans);border:1px solid var(--line)}
+.cxPaneDetails:hover,.cxPaneDetails[aria-expanded=true]{color:var(--cx-text);background:var(--cx-soft)}
+.cxPaneDetails[aria-expanded=true]{border-color:rgba(var(--acc),.55)}
+#tabPage.split .cxComposer:not(.expanded) textarea{max-height:clamp(max(56px,1lh + 17px),11vh,132px)}
+#tabPage.split .cxComposer.expanded textarea{max-height:clamp(96px,24vh,320px)}
+#tabPage.split .cxExtras{max-height:clamp(62px,13vh,160px)}
+#tabPage.split .cxComposer.expanded:has(.cxExtras>:not([hidden])) textarea{max-height:19vh}
+#tabPage .cxPaneForm textarea{box-sizing:border-box}
+#tabPage .cxPane>header small{text-overflow:ellipsis;flex:0 2 auto}
+#tabPage .cxPanePick{max-width:63%;flex:0 1 auto}
+@container replies (max-height:350px){
+  #tabPage .cxPane>header{gap:4px;padding:4px 6px}
+  #tabPage .cxPane:has(>.cxUse:not([hidden])) .cxPaneDetails{display:inline-block}
+  #tabPage .cxPane:not(.detailsOpen){grid-template-rows:auto minmax(0,1fr) auto}
+  #tabPage .cxPane:not(.detailsOpen)>.cxUse{display:none}
+  #tabPage .cxPane>.cxUse{max-height:max(46px,24cqh);overflow:auto;scrollbar-width:thin;padding:5px 9px}
+  #tabPage .cxPaneForm{align-items:center;padding:3px 5px 3px 10px;margin:0 6px 6px}
+  #tabPage .cxPaneForm textarea{max-height:max(1lh + 8px,17cqh)}
+  #tabPage .cxPaneCol{padding:8px 10px}
+}
+@container replies (max-height:215px){
+  #tabPage .cxPaneCol{gap:7px}
+  #tabPage .cxPane>.cxUse{max-height:42px}
+  #tabPage .cxPaneForm textarea{line-height:1.35}
+  #tabPage .cxPaneForm{margin-bottom:3px}
+}
+@container chat (max-width:424px){
+  #tabPage .cxBar .cxPill{font-size:12px}
+  #tabPage .cxBar .cxAdd{font-size:0}
+  #tabPage .cxBar .cxToChip>button:first-child{gap:3px}
+  #tabPage .cxBar .cxMode .chev{display:none}
+  #tabPage .cxBar .cxAdd{width:28px}
+  #tabPage .cxHead .cxName{min-width:4.5em}
+  #tabPage .cxTabs .cxGo{width:23px}
+  #tabPage .cxHead .cxTabs{gap:1px}
+}
+#tabPage .cxName:not(:focus){text-overflow:ellipsis}
+@media(max-height:680px){
+  #tabPage .cxSide .cxItem{min-height:32px}
+  #tabPage .cxSide .cxItem:has(.cxDraft,.cxExcerpt){min-height:43px}
+  #tabPage .cxSide{gap:5px}
+  #tabPage .cxMore{gap:1px;padding-top:5px}
+  #tabPage .cxMore button{height:28px}
+  #tabPage .cxBar{padding-block:4px}
+  #tabPage .cxHead{min-height:42px;padding-block:5px}
+  #tabPage.split .cxMain{row-gap:4px}
+  #app #tabPage:not(.isBusy) .cxStatus:not(:has(.cxExpand:not([hidden]))){min-height:10px;padding-block:0}
+  #tabPage .cxComposer textarea{min-height:max(44px,calc(1lh + 17px))}
+}
+/* The underline follows the selected view without moving the chat or the hit targets. */
+#app .top #viewTabs button:is([data-view=unified],[data-view=split]),#app #logDock .tabs .tab{position:relative}
+#app .top #viewTabs button:is([data-view=unified],[data-view=split])[aria-pressed=true]::after,
+#app #logDock .tabs .tab.on::after{
+  content:"";position:absolute;bottom:1px;left:calc(50% - 10px);height:2px;width:20px;
+  border-radius:1px;background:rgb(var(--acc));pointer-events:none}
+#app .top #viewTabs button[aria-pressed=true],#app #logDock .tabs .tab.on{background:rgba(var(--acc),.12)}
+@media(prefers-reduced-motion:no-preference){
+  html:not(.still,.paused) #viewTabs button[aria-pressed=true]::after{animation:cxSelect .18s cubic-bezier(.2,.7,.2,1)}
+  html:not(.still,.paused) #logDock .tabs .tab.on::after{animation:cxUnderline .15s ease-out}
+  html:not(.still,.paused) #tabPage.cxReading .cxMain{animation:fbFade .14s ease-out}
+  html:not(.still,.paused) .cxPane.detailsOpen>.cxUse{animation:fbFade .12s ease-out}
+  html:not(.still,.paused) :is(.cxComposer,.cxPaneForm){transition:border-color .15s,box-shadow .15s}
+  html:not(.still,.paused) .cxExpand svg{transition:rotate .16s ease-out}
+  html:not(.still,.paused) .cxFocus[aria-pressed=true] svg{animation:cxSettle .16s ease-out}
+  html:not(.still,.paused,.dragPane) #tabPage:not(.sideOff)>.cxSide{animation:cxListIn .16s ease-out}
+  html:not(.still,.paused,.dragPane) #tabPage:not(.logOff)>#logDock{animation:fbFade .15s ease-out}
+  html:not(.still,.paused) #tabPage .cxItem[aria-current=true]{transition:background-color .14s,box-shadow .14s}
+  html:not(.still,.paused) #tabPage .cxBar .cxSend:hover svg{translate:0 -1px}
+  html:not(.still,.paused) .cxSend svg{transition:translate .14s}
+}
+@keyframes cxListIn{from{opacity:.28;translate:-6px 0}}
+@keyframes cxSettle{from{scale:1.18}}
+@keyframes cxSelect{from{translate:var(--view-shift,0) 0;scale:.6 1}}
+@keyframes cxUnderline{from{scale:.2 1}}
+@media(forced-colors:active){
+  #app #tabPage .cxComposer textarea:focus-visible{outline:2px solid Highlight;outline-offset:-2px}
+  #tabPage .cxFocus[aria-pressed=true],#tabPage .cxItem[aria-current=true]{border:1px solid Highlight}
+}

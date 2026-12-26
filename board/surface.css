@@ -330,7 +330,6 @@ html:not(.still) #localChat .working[data-family=deepseek] b span{animation:brea
 .still #localChat article{animation:none}
 
 #localChat.connectionOnly :is(form,small,[data-clear]){display:none}
-#localChat.connectionOnly{height:auto}
 #localChat{max-height:92vh;overflow:auto}
 #localChat .lcSetup{border-block:1px solid #ffffff19;padding-block:11px;flex:none}
 #localChat .lcSetup summary{font-weight:600;font-size:14px}
@@ -577,8 +576,24 @@ dialog.tandemKeys{width:min(450px,92vw);max-height:90vh;overflow:auto}
 #localChat .gpuChoices{display:grid;gap:8px;margin-top:10px;justify-items:start}
 #localChat .gpuChoices label{display:flex;align-items:center;gap:9px;cursor:pointer}
 #localChat .gpuChoices input{width:16px;height:16px;margin:0;accent-color:rgb(var(--acc))}
-#localChat.connectionOnly:has(.lcSetup[hidden]){min-height:0;height:fit-content}
-#localChat .lcRow:has([aria-label="Saved connections"]){grid-template-columns:minmax(0,1fr) auto auto;align-items:end;margin-bottom:12px}
+#localChat.connectionOnly{min-height:0;height:fit-content}
+#localChat .lcRow:has([aria-label="Saved connections"]){margin-bottom:10px}
+#localChat .lcRow[hidden],#localChat [data-list][hidden],#localChat [data-state]:empty{display:none}
+#localChat .lcModelRow{margin-top:10px}
+#localChat [data-find]{background:rgb(var(--acc));color:#121723;font-weight:650}
+#localChat :is([data-find],[data-save-server],.lcRow button):disabled{cursor:default;opacity:.55}
+#localChat summary{font-weight:600}
+#localChat :is([data-state],label,details>p,.lcSetup summary span){font-size:13px}
+#localChat .lcRow label input{color:var(--mn-text);font-size:14px}
+#localChat .lcRow label input::placeholder{color:var(--mn-dim);opacity:1}
+#localChat .inferenceModes{margin:0;gap:6px}
+#localChat [data-state]{color:var(--mn-text)}
+@media(max-height:720px){
+  #localChat[open]{padding:14px 16px;gap:9px}
+  #localChat .inferenceModes{padding-bottom:8px}
+  #localChat :is(header,.inferenceModes,.lcRow,.lcOptions) :is(input,select,button){padding-block:7px;min-height:34px}
+  #localChat .lcSetup{padding-block:8px}
+}
 
 /* Home lettering stays inside the two free margins. */
 .homeWord{--gutter:max(6vw,calc(50vw - 540px));position:fixed;top:52px;bottom:0;width:var(--gutter);overflow:hidden;pointer-events:none;user-select:none;color:#e7ddd4}

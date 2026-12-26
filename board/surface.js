@@ -849,7 +849,7 @@
   };
   const panel=document.createElement('dialog');
   panel.id='localChat';panel.setAttribute('aria-label','Local models');
-  panel.innerHTML='<header><strong>Local models</strong><button data-close>Close</button></header><details open><summary>Server connection</summary><p>Choose Qwen or Hermes to run it on this PC. For other models, enter your local OpenAI-compatible server address.</p><div class="lcRow"><label>Server address<input type="url" data-base placeholder="localhost:port"></label><label>API key (optional)<input data-key type="password" autocomplete="off"></label><button data-find>Connect</button></div><div class="lcOptions"><label>Context budget (match server)<select data-context><option value="4096">4K</option><option value="8192" selected>8K</option><option value="16384">16K</option><option value="32768">32K</option></select></label><label>Local tools<select data-tools><option value="off">Off</option><option value="on">On - math, units, time, text, CPU, RAM</option></select></label></div></details><div class="lcRow"><label>Model ID · Filled in when you press Connect. Type it yourself only if nothing is found.<input data-id placeholder="Choose or type the exact model ID"></label><select aria-label="Detected models" data-list><option>Detected models</option></select></div><div data-state role="status"></div>';
+  panel.innerHTML='<header><strong>Local models</strong><button data-close>Close</button></header><details open><summary>Server connection</summary><p>Choose Qwen or Hermes to run it on this PC. For other models, enter your local OpenAI-compatible server address.</p><div class="lcRow"><label>Server address<input type="url" data-base placeholder="localhost:port"></label><label>API key (optional)<input data-key type="password" autocomplete="off"></label><button data-find>Connect</button></div><div class="lcOptions"><label>Context size (match server)<select data-context><option value="4096">4K</option><option value="8192" selected>8K</option><option value="16384">16K</option><option value="32768">32K</option></select></label><label>Local tools<select data-tools><option value="off">Off</option><option value="on">On - math, units, time, text, CPU, RAM</option></select></label></div><div class="lcRow lcModelRow"><label>Model ID<input data-id placeholder="Connect to fill this in or enter an ID"></label><select aria-label="Detected models" data-list hidden></select><button type="button" data-save-server>Save connection</button></div></details><div data-state role="status"></div>';
   document.body.append(panel);
   const get=s=>panel.querySelector(s),base=get('[data-base]'),model=get('[data-id]'),list=get('[data-list]'),status=get('[data-state]'),find=get('[data-find]');
   base.value=localStorage.lcBase??'http://127.0.0.1:1234/v1';model.value=localStorage.lcModel||'';
@@ -882,9 +882,16 @@
     changed();
     return {base:address,key:get('[data-key]').value,model:model.value.trim()};
   }
-  function busy(on){for(const el of panel.querySelectorAll('input,select,[data-find]'))el.disabled=on}
+  function busy(on){
+    for(const el of panel.querySelectorAll('input,select,[data-find],[data-save-server]'))el.disabled=on;
+    remove.disabled=on||picker.value==='';
+  }
   function notice(e){status.textContent=e.name==='AbortError'?'Stopped':e.message}
   let installed=new Map();
+  function showModelList(ids=[]){
+    list.hidden=ids.length<2;
+    list.replaceChildren(new Option('Choose model',''),...ids.map(id=>new Option(id,id)));
+  }
   function chooseModel(id){
     const address=installed.get(id);
     if(address&&base.value!==address){
@@ -909,9 +916,26 @@
   base.onkeydown=e=>{
     if(e.key==='Enter'&&!e.isComposing){e.preventDefault();e.stopPropagation();base.blur();find.click()}
   };
-  base.onchange=()=>{base.value=serverAddress(base.value)||base.value.trim();installed.clear();get('[data-key]').value='';model.value='';config();list.replaceChildren(new Option('Detected models',''));get('datalist').replaceChildren()};
+  base.onchange=()=>{base.value=serverAddress(base.value)||base.value.trim();installed.clear();get('[data-key]').value='';model.value='';config();showModelList();status.textContent=''};
   model.onchange=()=>chooseModel(model.value.trim());
+  // With a single detected model the text field already shows the choice.
+  // Offer it again if the user starts typing a different ID.
+  model.addEventListener('input',()=>{
+    if(list.options.length===2)list.hidden=model.value.trim()===list.options[1].value;
+  });
   list.onchange=()=>{if(list.value)chooseModel(list.value)};
+  // The chat picker only needs available IDs. Do not run the Connect action,
+  // change the saved selection or disable the connection form while it opens.
+  async function discoverModels(){
+    const address=serverAddress(base.value),key=get('[data-key]').value,policy=currentPolicy;
+    if(controller||!address||model.value.trim())return;
+    const r=await post('/local-chat',{base:address,key,action:'models',discoverOnly:true,startQwen:policy.mode!=='connection'});
+    if(!r.ok)return;
+    const data=await r.json();
+    if(controller||address!==serverAddress(base.value)||key!==get('[data-key]').value||model.value.trim()||currentPolicy!==policy)return;
+    installed=new Map((data.installed||[]).map(m=>[m.id,m.base]));
+    for(const id of data.models)if(!installed.has(id))installed.set(id,address);
+  }
   find.onclick=async()=>{
     const address=serverAddress(base.value);
     if(!address){status.textContent='Enter the HTTP address or port of an OpenAI-compatible server running on this PC.';base.focus();return}
@@ -922,8 +946,7 @@
       const data=await r.json();if(!r.ok)throw Error(data.error);
       installed=new Map((data.installed||[]).map(m=>[m.id,m.base]));
       const ids=[...new Set([...data.models,...installed.keys()])];
-      list.replaceChildren(new Option('Choose model',''),...ids.map(id=>new Option(id,id)));
-      get('datalist').replaceChildren(...ids.map(id=>new Option(id,id)));
+      showModelList(ids);
       if(ids.length&&!ids.includes(model.value.trim()))model.value=ids[0];
       if(ids.length&&currentPolicy.mode==='connection')localStorage.lcConnected=address;
       list.value=ids.includes(model.value.trim())?model.value.trim():'';config();
@@ -946,16 +969,19 @@
   get('details').before(modes);
   const profiles=document.createElement('div');
   profiles.className='lcRow';
-  profiles.innerHTML='<label>Saved connections<select aria-label="Saved connections"></select></label><button type="button">Save connection</button><button type="button">Remove</button>';
+  profiles.innerHTML='<label>Saved connections<select aria-label="Saved connections"></select></label><button type="button" aria-label="Remove saved connection">Remove</button>';
   get('details p').after(profiles);
-  const picker=profiles.querySelector('select'),[save,remove]=profiles.querySelectorAll('button');
+  const picker=profiles.querySelector('select'),save=get('[data-save-server]'),remove=profiles.querySelector('button');
   let servers=[];
   try{const items=JSON.parse(localStorage.lcProfiles||'[]');if(Array.isArray(items))servers=items.filter(x=>typeof x?.base==='string'&&typeof x.model==='string')}catch{}
   function renderProfiles(){
+    profiles.hidden=!servers.length;
     picker.replaceChildren(new Option('Choose a saved server',''),...servers.map((x,i)=>new Option(x.base+' · '+x.model,String(i))));
     remove.disabled=true;
   }
   renderProfiles();
+  function clearSelectedProfile(){picker.value='';remove.disabled=true}
+  for(const input of [base,model,list])input.addEventListener('input',clearSelectedProfile);
   save.onclick=()=>{
     if(controller)return;
     try{
@@ -978,6 +1004,7 @@
     if(controller||picker.value==='')return;
     servers.splice(Number(picker.value),1);localStorage.lcProfiles=JSON.stringify(servers);renderProfiles();
     status.textContent='Removed saved connection.';
+    (servers.length?picker:base).focus();
   };
   let currentPolicy={mode:'auto',ids:[]},policyTicket=0;
   const tip=modes.querySelector('p');
@@ -1012,7 +1039,7 @@
       const switched=(currentPolicy.mode==='connection')!==(data.policy.mode==='connection');
       paintPolicy(data.policy);
       if(switched){
-        installed.clear();list.replaceChildren(new Option('Detected models',''));get('datalist').replaceChildren();changed();
+        installed.clear();showModelList();changed();
       }
       if(value&&setup.open&&!setup.hidden)loadSetup();
     }catch(e){if(ticket===policyTicket)tip.textContent=e.message}
@@ -1159,8 +1186,7 @@
   function useLocal(m,models){
     const ready=models.filter(x=>x.installed);
     installed=new Map(ready.map(x=>[x.id,x.base]));
-    list.replaceChildren(new Option('Choose model',''),...ready.map(x=>new Option(x.id,x.id)));
-    get('datalist').replaceChildren(...ready.map(x=>new Option(x.id,x.id)));
+    showModelList(ready.map(x=>x.id));
     get('[data-key]').value='';
     chooseModel(m.id);panel.close();
   }
@@ -1294,7 +1320,7 @@
       config(id){const key=get('[data-key]').value;return {base:installed.get(id)||base.value.trim(),key,model:id}},
       cap(cfg){return Math.min(Number(budget.value),cfg.model==='Hermes-3-8B'&&cfg.base==='http://127.0.0.1:1235/v1'?8192:32768)},
       thinkable(cfg){const port={'Qwen3-4B':1234,'Qwen3-14B':1236}[cfg.model];return currentPolicy.mode!=='connection'&&!cfg.key&&!!port&&cfg.base.split('/')[2]==='127.0.0.1:'+port},
-      plan:localBudget,cost:localCost,format:formatLocal,find:()=>{if(!controller&&base.value)find.click()},settings:()=>window.openLocalLLM()}
+      plan:localBudget,cost:localCost,format:formatLocal,find:discoverModels,settings:()=>window.openLocalLLM()}
   };
 })();
 
