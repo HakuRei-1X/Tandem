@@ -25,8 +25,9 @@ try{
  await check("document.querySelector('#pane-usage').textContent.includes('25% used')&&document.querySelector('#pane-usage').textContent.includes('52% used')",'both account windows');
  await check("document.querySelector('#pane-usage').textContent.includes('USD 7.5')&&document.querySelector('#pane-usage').textContent.includes('Credits left')",'cash and credit balances');
  await check("document.querySelector('.ugTotal strong').innerText==='$2.00'",'separate input and output rates');
- await check("[...document.querySelectorAll('#pane-usage .ugName')].every(x=>x.querySelector('.ugLogo svg,.ugLetter'))&&['Codex','Claude','DeepSeek','Qwen3-4B'].every(n=>[...document.querySelectorAll('#pane-usage .ugName')].some(x=>x.textContent.startsWith(n)&&x.querySelector('svg')))",'a logo on every account and local model');
+ await check("[...document.querySelectorAll('#pane-usage .ugName')].every(x=>x.querySelector('.ugLogo svg,.ugLetter'))&&['Codex','Claude','DeepSeek','Qwen3-4B','Hermes-3-8B'].every(n=>[...document.querySelectorAll('#pane-usage .ugName')].some(x=>x.textContent.startsWith(n)&&x.querySelector('svg')))",'a logo on every account and local model');
  await new Promise(r=>setTimeout(r,310));await p.screenshot('shots/usage.png');
+ await check("tandemAI.list.every(x=>/<(path|svg)/.test(tandemAI.badge({provider:x.id==='codex'||x.id==='claude'?x.id:'cloud',model:x.id+':'})))",'every known AI has a logo');
  await p.click('.ugNav button','Local');await p.click('.ugLocal summary');
  await E("document.querySelector('.ugRates input').value='1.40';true");await p.click('.ugRates button','Apply');
  await check("document.querySelector('.ugTotal strong').innerText==='$3.00'",'rate changes only its model');
