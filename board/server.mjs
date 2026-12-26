@@ -1589,7 +1589,9 @@ function ghRefresh(force) {
   })().catch(() => {}).finally(() => { ghLook = null; });
 }
 const versions = createVersions({ run });
-const tandemHub = makeGitHub({ root: ROOT, board: HERE, run });
+// Any AI, command or job that closing Tandem would cut off.
+const working = () => localAgent.running || jobs.busy() || extrasBusy() || harness.busy() || codeRunner.busy() || shells.busy() || Object.values(agents).some(a => a.proc);
+const tandemHub = makeGitHub({ root: ROOT, board: HERE, run, working });
 const askVersion = () => { try { cp.execFile(readCfg().claude_exe, ['--version'], { windowsHide: true, timeout: 20000 }, (e, out) => { if (!e) learnClaude(out); }); } catch {} };
 setTimeout(askVersion, 300);
 const LOCAL_APPS = process.env.TANDEM_LOCAL_APPS ? JSON.parse(process.env.TANDEM_LOCAL_APPS) : [['Ollama', '11434'], ['LM Studio', '1234']];
@@ -1959,7 +1961,7 @@ async function scanLocal(){
 const body = req => new Promise(res => { let s = ''; req.setEncoding('utf8'); req.on('data', d => { if(s.length+d.length>18000000)req.destroy();else s+=d; }); req.on('end', () => { try { res(JSON.parse(s || '{}')); } catch { res({}); } }); });
 const server = http.createServer(async (req, res) => {
   let url;try{url=new URL(req.url,'http://x')}catch{res.writeHead(400);return res.end()}
-  if(req.url==='/ping' && req.method==='GET'){res.writeHead(200,{'content-type':'application/json'});return res.end('{"ok":true}')}
+  if(req.url==='/ping' && req.method==='GET'){res.writeHead(200,{'content-type':'application/json'});return res.end(JSON.stringify({ok:true,busy:!!working()}))} // Setup waits while busy.
   // The local MCP process has only the tools key. All desktop routes still require the session.
   const toolCall = req.method === 'POST' && url.pathname === '/agent-tool';
   if(toolCall ? req.headers['x-tools-key'] !== TOOLS_KEY : req.headers['x-tandem-session'] !== SESSION){
@@ -2749,6 +2751,8 @@ case '/turn-changes': {
         if (b.action === 'releases') return json(await tandemHub.releases());
         if (b.action === 'installVersion') return json(await tandemHub.install(String(b.version || ''), true));
         if (b.action === 'install') return json(await tandemHub.install(b.version));
+        if (b.action === 'apply') return json(await tandemHub.apply());
+        if (b.action === 'cancel') return json(tandemHub.cancel());
         return json({ error: 'Unknown action' }, 400);
       } catch (e) { return json({ error: e.name === 'TimeoutError' || e.message === 'fetch failed' ? 'Could not reach GitHub.' : e.message }); }
     }
@@ -2930,7 +2934,7 @@ setInterval(() => {
   const style=mtime('surface.css');if(style && style!==styleStamp){styleStamp=style;emitLocal({t:'style',version:style});}
   const u = uiVersion(); if (u !== uiStamp) { uiStamp = u; emit({ t: 'reload' }); }
   const sv = serverVersion(); if (sv !== srvStamp) { srvStamp = sv; restartPending = true; emit({ t: 'update', pending: true }); }
-  if (restartPending && !localAgent.running && !jobs.busy() && !extrasBusy() && !codeRunner.busy() && !shells.busy() && !Object.values(agents).some(a => a.proc)) selfRestart();
+  if (restartPending && !working()) selfRestart();
 }, 1500);
 setInterval(()=>{
   if(!restartPending&&server.listening)try{localAgent.tick()}catch{console.warn('Local scheduler could not advance.')}

@@ -12,13 +12,13 @@ using Microsoft.Win32;
 
 // One source, two programs: TandemSetup.exe (payload.zip embedded) installs or updates; Uninstall.exe (no payload,
 // shipped inside the app folder) is what Settings > Apps > Installed apps runs.
-// Flags: --silent (no prompts, no launch), --dir <folder> (install location), --uninstall [--delete-data], --verify (build check),
-// --links <folder> (tests: shortcuts go there and Installed apps is left alone).
+// Flags: --silent (no prompts, no launch), --update (agreed in Tandem: no questions, opens Tandem again), --dir <folder> (install location), --uninstall [--delete-data], --verify (build check),
+// --links <folder> (tests: shortcuts go there and Installed apps is left alone), --port <number> (tests).
 class Setup {
  const string Key=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Tandem", OldKey=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Orbitry";
  const string Manifest="install-files.txt";
  static string log;
- static bool silent;
+ static bool silent, agreed; // agreed: the user chose Update inside Tandem
  static void Record(string message) {
   try { File.AppendAllText(log, DateTime.Now.ToString("s")+" "+message+Environment.NewLine); }
   catch { /* Diagnostics must never block setup. */ }
@@ -148,17 +148,37 @@ class Setup {
   }
  }
 
+ // Tandem answers on this PC whether an AI is working. Versions before 1.7.12 do not say.
+ static string port="47821";
+ static bool Busy(string dir){
+  try{
+   var ask=(System.Net.HttpWebRequest)System.Net.WebRequest.Create("http://127.0.0.1:"+port+"/ping");ask.Timeout=ask.ReadWriteTimeout=3000;ask.Proxy=null;
+   using(var r=ask.GetResponse())using(var s=new StreamReader(r.GetResponseStream())){
+    return s.ReadToEnd().Contains("\"busy\":true")&&(port!="47821"||Running(dir).Length>0); // The Tandem in this folder, not another one.
+   }
+  }catch{ return false; }
+ }
+ // True when Tandem can be closed. While an AI is working the user chooses: wait, or cancel. A silent run never cuts it off.
+ static bool Free(string dir){
+  if(!Busy(dir)) return true;
+  if(silent) return false;
+  if(!agreed&&Ask("An AI is working in Tandem.\n\nThe update can wait and start by itself when it finishes. Keep using Tandem until then.","Cancel","Wait and update")=="Cancel") return false;
+  Record("Waiting for working AIs");
+  for(int calm=0;calm<4;calm=Busy(dir)?0:calm+1) System.Threading.Thread.Sleep(1000);
+  return true;
+ }
  static int Install(string dir,bool test,string here){
   string exe=Path.Combine(dir,"Tandem.exe");
   bool update=Directory.Exists(dir);
   if(update&&test){ Record("Existing folder preserved"); return 2; }
   if(update){
-   var r=Ask(Has(dir)
+   var r=agreed&&Has(dir)?"Update":Ask(Has(dir)
      ?"Tandem is already installed. Update it to this version?\n\nYour chats and settings are kept. Tandem closes if it is open.\n\n"+dir
      :"Install Tandem into this folder? Chats and settings already there are kept.\n\n"+dir,
      File.Exists(exe)?new[]{"Cancel","Open without updating","Update"}:Has(dir)?new[]{"Cancel","Update"}:new[]{"Cancel","Install"});
    if(r=="Open without updating") return Launch(dir,exe);
    if(r=="Cancel"){ Record("Cancelled"); return 1; }
+   if(!Free(dir)){ Record("An AI is working"); return 3; }
    Stop(Running(dir));
   }else if(!test&&Ask("Install Tandem for this Windows account?\n\n"+dir+"\n\nAdds Tandem to the Start menu, the desktop and Installed apps. Requires Windows 10 or 11 (x64) and Microsoft Edge WebView2.","Cancel","Install")=="Cancel"){ Record("Cancelled"); return 1; }
 
@@ -200,7 +220,7 @@ class Setup {
    else warning="\nFind it in the Start menu under All apps, or on your desktop.\n";
   }
   if(test||silent) return 0;
-  if(Ask("Tandem "+(update?"updated":"installed")+" successfully.\n\n"+dir+"\n"+warning+"\nOpen Tandem now?","Close","Open Tandem")=="Close") return 0;
+  if(!agreed&&Ask("Tandem "+(update?"updated":"installed")+" successfully.\n\n"+dir+"\n"+warning+"\nOpen Tandem now?","Close","Open Tandem")=="Close") return 0;
   return Launch(dir,exe);
  }
 
@@ -256,7 +276,7 @@ class Setup {
  [STAThread] static int Main(string[] args) {
   SetProcessDPIAware(); Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
   bool test=args.Contains("--verify"), remove=args.Contains("--uninstall");
-  silent=args.Contains("--silent"); linksIn=Arg(args,"--links");
+  silent=args.Contains("--silent"); agreed=args.Contains("--update"); linksIn=Arg(args,"--links"); port=Arg(args,"--port")??port;
   string stage=remove?"Uninstalling":"Starting setup";
   try {
    string here=AppDomain.CurrentDomain.BaseDirectory;

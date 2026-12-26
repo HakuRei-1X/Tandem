@@ -449,6 +449,8 @@ html:not(.still) .cxThinkBox{transition:grid-template-rows .18s ease-out,visibil
 html:not(.still) .chev,html:not(.still) .cxThink svg{transition:rotate .16s ease-out}
 html:not(.still) .bar>div{transition:width .35s ease-out,background-color .3s}
 html:not(.still) :is(.cxGate,.cxQueue>div,.tvThought,.tvStep,.tvFiles,.cxEvent,.cxEmpty,.cxUse,.tnNode){animation:fbIn .18s ease-out}
+/* The height rule for .cxPanes hides this row for a moment on every layout, which would play a fade again and again. */
+html:not(.still) .cxPane>.cxUse{animation:none;transition:none}
 html:not(.still) :is(.cxMsg.you,.cxMsg.live){animation:fbIn .2s ease-out}
 html:not(.still) dialog[open]{animation:fbPop .16s ease-out!important}
 html:not(.still) :is(.pop:not([hidden]),.pickMenu:not([hidden]),.appmenu:not([hidden]),.cxMenu:not([hidden])){animation:fbDrop .13s ease-out!important}
@@ -773,7 +775,6 @@ html:not(.still) .cxGate .go{animation:fbCall .5s ease-out .2s 2}
   html:not(.still,.paused) #viewTabs button[aria-pressed=true]::after{animation:cxSelect .18s cubic-bezier(.2,.7,.2,1)}
   html:not(.still,.paused) #logDock .tabs .tab.on::after{animation:cxUnderline .15s ease-out}
   html:not(.still,.paused) #tabPage.cxReading .cxMain{animation:fbFade .14s ease-out}
-  html:not(.still,.paused) .cxPane.detailsOpen>.cxUse{animation:fbFade .12s ease-out}
   html:not(.still,.paused) :is(.cxComposer,.cxPaneForm){transition:border-color .15s,box-shadow .15s}
   html:not(.still,.paused) .cxExpand svg{transition:rotate .16s ease-out}
   html:not(.still,.paused) .cxFocus[aria-pressed=true] svg{animation:cxSettle .16s ease-out}

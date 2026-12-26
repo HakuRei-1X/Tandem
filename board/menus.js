@@ -66,18 +66,31 @@
   let found=null;
   async function offer(){
     const v=found.latest;
-    if(!await askUser('Update Tandem to version '+v+'? It downloads from GitHub, then Tandem closes and setup opens. Your chats and settings are kept.'))return;
-    toast('Downloading Tandem '+v+'…');const r=await call({action:'install',version:v});toast(r.error||'Setup is opening. Tandem will close.');
+    if(!await askUser('Update Tandem to version '+v+'? It downloads from GitHub, then Tandem closes, updates and opens again. If an AI is working, the update waits until it finishes. Your chats and settings are kept.'))return;
+    toast('Downloading Tandem '+v+'…');const r=await call({action:'install',version:v});if(!r.error)return window.tandemApply(v);
+    if(await askUser(r.error+'\n\nYou can also download the installer from GitHub and run it. Your chats and settings are kept.','Tandem was not updated','Open the GitHub page'))window.open('https://github.com/'+found.repo+'/releases/latest','_blank','noreferrer');
   }
-  function note(){const n=$('#updNote');if(!found?.newer||found.source||!n.hidden)return;n.hidden=false;n.textContent='Tandem '+found.latest+' is out · click to update';n.style.cursor='pointer';n.onclick=offer}
+  // The download is ready. Setup closes Tandem, so wait until no AI is working and nobody is typing.
+  let going='',typed=0;addEventListener('keydown',()=>typed=Date.now(),true);
+  window.tandemApply=async v=>{
+    if(going)return;going=v;const n=$('#updNote'),was=[n.hidden,n.textContent,n.onclick];let calm=0,told=false;
+    try{while(going){
+      const busy=window.tandemTabs?.kit.runs.size>0||Date.now()-typed<8000;
+      calm=busy?0:calm+1;
+      if(calm>1){const r=await call({action:'apply'});if(r.ok){toast('Installing Tandem '+v+'. Tandem closes and opens again.');return}if(r.error)return toast(r.error);calm=0}
+      if(!calm&&!told){told=true;n.hidden=false;n.textContent='Tandem '+v+' is ready · installs when your AIs finish';n.style.cursor='pointer';n.onclick=async()=>{if(await askUser('Tandem '+v+' installs as soon as your AIs finish. Nothing is stopped.','Update is waiting','Cancel the update')){going='';await call({action:'cancel'});toast('Update cancelled.')}}}
+      await new Promise(ok=>setTimeout(ok,2000));
+    }}finally{going='';[n.hidden,n.textContent,n.onclick]=was}
+  };
+  function note(){const n=$('#updNote');if(going)return;if(!found?.newer||found.source||!n.hidden)return;n.hidden=false;n.textContent='Tandem '+found.latest+' is out · click to update';n.style.cursor='pointer';n.onclick=offer}
   window.tandemUpdate=async ask=>{
     const r=await call({action:'check',force:!!ask});if(r.version)window.tandemVersion=r.version;
     if(r.error){if(ask)toast(r.error);return}
-    found=r;note();if(!ask)return;
+    found=r;if(r.ready)window.tandemApply(r.ready);note();if(!ask)return;if(going)return toast('Tandem '+going+' is ready and waits until your AIs finish.');
     if(!r.newer)return toast(r.latest?'Tandem '+r.version+' is the latest version.':'No version has been published on GitHub yet.');
     r.source?toast('Tandem '+r.latest+' is on GitHub. This is the folder it is built from, so update it there.'):offer();
   };
-  setTimeout(()=>window.tandemUpdate(),8000);setInterval(()=>window.tandemUpdate(),36e5);
+  setTimeout(()=>window.tandemUpdate(),8000);setInterval(()=>window.tandemUpdate(),18e5);
 })();
 
 // What your AIs remember: the small memory every model reads. They add to it while you chat; you can add to it or remove things.
