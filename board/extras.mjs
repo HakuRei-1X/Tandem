@@ -257,7 +257,7 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
     if(cap&&!capped&&thinks(o))return;
     if(keep&&(o.type==='thread.started'||o.type==='system'&&o.subtype==='init')){const id=o.thread_id||o.session_id;if(/^[0-9a-f-]{36}$/i.test(id||'')){using.delete(keep.id);using.add(keep.id=id);send({session:id})}}
     count(o);
-    if(o.type==='system'&&o.subtype==='status'&&o.status==='compacting')send({note:'Making a fresh start…'});
+    if(o.type==='system'&&o.subtype==='status'&&o.status==='compacting')send({note:'Making a fresh start, up to a minute…'});
     if(o.type==='system'&&o.subtype==='compact_boundary')send({fresh:freshOf(o)});
     else if(o.type==='item.completed'&&/^context_?compaction$/i.test(o.item?.type||''))send({fresh:{}});
     // Writing a long edit takes a while. Say so, or it looks as if nothing happens.

@@ -900,10 +900,47 @@
       }
     }
   }
+  // ---------- a question while a team works: one member answers it on the side, looks only, and nobody stops ----------
+  // A request ("can you add…", "what about a voice") is not a question: it waits for its turn like any other message.
+  const ASKS=/^(?:why|whats?|what's|how|when|where|who|which|is|are|was|were|does|did|has|have (?:you|we|they|u)|do (?:you|u|we|i|they|these|those)|am i|bakit|ano|paano|kailan|nasaan|saan|sino|alin|ilan)\b/i,
+    WANTS=/^(?:(?:what|how) about|what if|why (?:don'?t|not)\b|(?:please|pls|make|add|use|change|fix|remove|put|create|build|stop|write|delete|replace|turn|set|try|let|do (?:it|this|that|the)|can|could|would|will|gawin|lagyan|palitan)\b)/i;
+  function asks(text){
+    const s=strip(text).split('Attached local files (paths only):')[0].replace(/^(?:\s*@\S+(?:\s+\d[\d.]*)?[\s,:]*)+/,'').trim();if(!s||s.length>500)return false;
+    const parts=s.split(/(?:[.!?]+\s+|\n+|[,;]\s+(?:but|and|so)?\s*)/).map(x=>x.trim().replace(/^(?:then|and|but|so|also|ok(?:ay)?)\s+/i,'')).filter(Boolean);
+    return !parts.some(x=>WANTS.test(x))&&(ASKS.test(parts[0])||s.endsWith('?')&&ASKS.test(parts.at(-1)));
+  }
+  // Codex and Claude as an agent have one conversation that the team may be using, so their model answers instead.
+  function sideWho(t,r,want){
+    const twin=m=>{
+      if(m.kind!=='agent')return m;const a=S.agents[m.provider],all=(S.models?.[m.provider]||[]).filter(x=>!String(x.id).startsWith('local:')),named=/\((.+)\)/.exec(all.find(x=>!x.id)?.label||'')?.[1]; // On Default the list names the model behind it.
+      const model=a?.model||a?.liveModel||all.find(x=>x.id&&x.label===named)?.id||all.find(x=>x.id)?.id;return model?{id:m.provider+'|'+model,kind:'model',provider:m.provider,model,label:m.label}:null};
+    if(want?.length)return want.map(twin).filter(Boolean);
+    const list=members(t),lead=list.find(m=>m.id===r.live.setup.planner),one=[lead,...list.filter(m=>m!==lead)].filter(m=>m&&!tired(r,m)).map(twin).find(Boolean);return one?[one]:[];
+  }
+  function teamNow(t){
+    const p=t.pipe,live=t.msgs.filter(m=>m.streaming&&!m.side).map(m=>'- '+m.label+(m.role?' ('+m.role+')':'')+(m.task?.title?': '+m.task.title:'')+(m.steps?.length?'. Last step: '+String(m.steps.at(-1).text||m.steps.at(-1).tool).slice(0,160):''));
+    return (p?.goal?'Goal: '+p.goal.slice(0,1500)+'\n':'')+(p?.tasks||[]).map((x,i)=>'- Task '+(i+1)+', '+({ok:'done',now:'being built',todo:'waiting',held:'stopped',failed:'failed',skip:'skipped'}[x.state]||x.state)+': '+x.title).join('\n')+(live.length?'\nWorking right now:\n'+live.join('\n'):'')+(r=>r?.gate?'\nThe plan waits for the user to approve it.':'')(runs.get(t.id));
+  }
+  function sideAsk(t,r,text,want,pics){
+    const who=sideWho(t,r,want);if(!who.length)return false;
+    const you={id:uid('m'),time:Date.now(),who:'you',label:'You',text,to:who.map(m=>m.id),...(pics?.length?{pics,shots:pics.map(p=>({thumb:p.thumb,...(p.still?{still:true}:{})}))}:{})};t.msgs.push(you);persist(t);
+    for(const m of who){const q={ask:you.id,text,to:plain(m),turns:[],...(pics?.length&&JSON.stringify(pics).length<1.5e6?{pics}:{})};(r.live.side||=[]).push(q);sideGo(t,r,q)}
+    saveLive();if(T.active===t.id)paintPage();toast(names(who.map(m=>m.label))+(who.length>1?' answer':' answers')+' you. The team keeps working.');return true;
+  }
+  // Its own small run inside the team's: Stop ends it too, but ending or failing here never touches the team. One at a time.
+  function sideGo(t,r,q){
+    const s=Object.create(r);s.live=q;s.count={};s.stopped=false;
+    r.asking=(r.asking||Promise.resolve()).then(async()=>{
+      if(r.stopped||leaving)return;
+      q.prompt||=q.text+'\n\n[The user asks this while the team is working. Where the team is]\n'+teamNow(t)+'\n\n[Answer the question, short and in plain words. Look things up in the files if you need to. Do not edit files, do not start or repeat the work, and do not hand out tasks: the team goes on by itself. If the answer means that something should change, say what, and that the user can send it as a message.]';
+      await turn(t,q.to,q.prompt,s,null,{ask:q.ask,look:true,side:true,...(q.pics?{pics:q.pics}:{})});
+    }).catch(()=>{}).then(()=>{if(!leaving){q.done=true;delete q.pics;saveLive()}});
+  }
   // targets: a pane's own composer passes its member; otherwise @mentions, else the chosen chips.
   function send(t,text,force,targets,pics,job){
     if(!t.cwd&&!runs.has(t.id)&&home())setFolder(t,home()); // Chats from before the shared folder.
     const r=runs.get(t.id);
+    if(r?.live?.setup&&!r.stopped&&asks(text)&&sideAsk(t,r,text,targets||mentioned(t,text),pics))return;
     // While a plan waits, a message is about the plan unless it @mentions somebody besides the planner. That one is queued.
     let other;
     if(r?.gate&&!force&&!targets){
@@ -932,11 +969,11 @@
   // Stop one reply. When it is the only one running, the whole turn ends.
   function stopOne(t,m){
     const r=runs.get(t.id);if(!r)return;const ctl=r.by.get(m.id);
-    if(!ctl||r.by.size<2)return r.stop(true);ctl.one=true;ctl.abort();
+    if(!ctl||!m.side&&t.msgs.filter(x=>!x.side&&r.by.has(x.id)).length<2)return r.stop(true);ctl.one=true;ctl.abort();
   }
   // Steer: the message reaches the models that are answering right now instead of waiting for them.
   async function steer(t,text,targets){
-    const r=runs.get(t.id),live=t.msgs.filter(m=>m.streaming&&r?.by.has(m.id)&&(!targets||targets.some(x=>x.id===m.who)));
+    const r=runs.get(t.id),live=t.msgs.filter(m=>m.streaming&&!m.side&&r?.by.has(m.id)&&(!targets||targets.some(x=>x.id===m.who)));
     if(!r||r.gate||!live.length)return send(t,text,false,targets);
     const all=[...new Set(live.map(m=>m.who))];
     t.msgs.push({id:uid('m'),time:Date.now(),who:'you',label:'You',text,to:all.length<members(t).length?all:undefined});persist(t);
@@ -983,13 +1020,14 @@
   function paintQueue(){
     paintResume();
     const t=cur(),list=t?.queue||[];queueBox.hidden=!list.length;if(!list.length)return queueBox.replaceChildren();
-    queueBox.innerHTML='<header><b>'+(t.held?'On hold':'Up next')+'</b><small>'+list.length+(list.length===1?' message':' messages')+'</small><span class="sp"></span><button type="button" data-q="hold">'+(t.held?'Resume':'Pause')+'</button></header>'+list.map(q=>'<div data-id="'+q.id+'"><span></span><button type="button" data-q="now" title="Stop the current turn and send this">Send now</button><button type="button" data-q="edit">Edit</button><button type="button" data-q="drop">Remove</button></div>').join('');
+    queueBox.innerHTML='<header><b>'+(t.held?'On hold':'Up next')+'</b><small>'+list.length+(list.length===1?' message':' messages')+'</small><span class="sp"></span><button type="button" data-q="hold">'+(t.held?'Resume':'Pause')+'</button></header>'+list.map(q=>'<div data-id="'+q.id+'"><span></span>'+(runs.get(t.id)?.live?.setup?'<button type="button" data-q="ask" title="Get an answer now. The team keeps working">Ask now</button>':'')+'<button type="button" data-q="now" title="Stops the current work, then sends this">Send now</button><button type="button" data-q="edit">Edit</button><button type="button" data-q="drop">Remove</button></div>').join('');
     $$('div>span',queueBox).forEach((el,i)=>{const q=list[i],n=q.pics?.length;const to=q.to?.length&&names(members(t).filter(m=>q.to.includes(m.id)).map(m=>m.label));el.textContent=(to?'To '+to+': ':'')+strip(q.text).slice(0,160)+(n?' · '+n+(n===1?' picture':' pictures'):'');el.title=q.text});
   }
   queueBox.onclick=e=>{
     const a=e.target.closest('[data-q]')?.dataset.q,t=cur();if(!a||!t)return;
     if(a==='hold'){t.held=!t.held;persist(t);return t.held?paintQueue():pump(t)}
     const q=t.queue?.find(x=>x.id===e.target.closest('[data-id]').dataset.id);if(!q)return;
+    if(a==='ask'){const r=runs.get(t.id);if(!r?.live?.setup||r.stopped)return paintQueue();const to=members(t).filter(m=>q.to?.includes(m.id));if(!sideAsk(t,r,q.text,to.length?to:undefined,q.pics))return toast('Nobody is free to answer now. It stays in line.')}
     if(a==='now')return sendQueued(t,q,true);
     if(a==='edit'){if(box.value.trim())return toast('Send or clear what you are typing first.');box.value=q.text;grow();if(q.pics)attach({pics:q.pics});box.focus()}
     t.queue=t.queue.filter(x=>x!==q);if(!t.queue.length)t.held=false;persist(t);paintQueue();setStatus();
@@ -1077,10 +1115,11 @@
     // Pictures go along when they are small enough to keep.
     r.live=live||(job.win?null:{job:{text:job.text,targets:job.targets.map(m=>m.id),rounds:job.rounds,team:job.team,tasks:job.tasks,goal:job.goal,again:job.again,pc:job.pc,...(job.pics&&JSON.stringify(job.pics).length<1.5e6?{pics:job.pics}:{})},members:members(t).map(plain),setup:job.team?structuredClone(t.team):undefined,last:t.msgs.at(-1)?.id,at:Date.now(),turns:[],api:[],gates:[],give:{},skip:{}});
     r.count={};r.apis=r.gates=0;saveLive();paintSide();paintPage();
+    for(const q of live?.side||[])if(!q.done)sideGo(t,r,q); // Questions that were being answered when the page reloaded.
     (async()=>{
       try{
         if(job.team&&r.live.setup?.flow?.on)await flowRun(t,job.goal||job.text,r,job.pics,job.again);
-        else if(job.team){await teamRun(t,job.goal||job.text,r,job.pics,job.tasks);if(!t.pipe&&!r.stopped&&t.type==='group')await answerMentions(t,r,old)}
+        else if(job.team){await teamRun(t,job.goal||job.text,r,job.pics,job.tasks);if((!t.pipe||r.told)&&!r.stopped&&t.type==='group')await answerMentions(t,r,old)}
         else if(job.text&&!job.pc&&saving(t,job.targets)){await saverRun(t,job.text,r,add)}
         else if(job.text){
           if(t.mode==='turns'||job.targets.length<2){for(const m of job.targets){if(r.stopped)return;await turn(t,m,job.text,r,null,add)}}
@@ -1091,7 +1130,9 @@
         if(t.type==='group'&&!r.stopped&&(!job.team||(r.live?.setup?.flow?.on?t.flow:t.pipe)?.stage==='done'))await recap(t,r,old);
       }catch(e){t.msgs.push({id:uid('m'),time:Date.now(),who:'tandem',label:'Team',provider:'local',model:'',text:'',error:e.message});if(t.pipe)t.pipe.stage='failed'}
       finally{
-        if(r.stopped&&t.pipe&&!['done','failed'].includes(t.pipe.stage))t.pipe.stage='stopped';if(t.flow?.stage==='run')t.flow.stage=r.stopped?'stopped':'failed';
+        while(r.asking&&!r.stopped){const a=r.asking;await a;if(a===r.asking)break}
+        // When you sent something new that stopped this, the board may already belong to the next run.
+        if(runs.get(t.id)===r||!runs.get(t.id)?.live?.setup){if(r.stopped&&t.pipe&&!['done','failed'].includes(t.pipe.stage))t.pipe.stage='stopped';if(t.flow?.stage==='run')t.flow.stage=r.stopped?'stopped':'failed'}
         if(runs.get(t.id)===r)runs.delete(t.id);saveLive();
         if(!r.stopped)await showApp(t,old).catch(()=>{});
         if(T.active!==t.id)unread.add(t.id);if(away()){const l=t.msgs.findLast(m=>m.who!=='you'&&m.who!=='tandem');if(l?.error!=='Stopped')ended.set(t.id,{state:l?.error?'failed':'done',at:Date.now(),who:l?.label||''})}
@@ -1185,6 +1226,8 @@
       return cards(list,round).map((x,i)=>gone(i)?{...x,state:'skip'}:x)};
     // Checkpoints, changes and your answers are remembered, so after a reload nothing is done or asked twice.
     const api=async b=>{const i=r.apis++;if(i in L.api)return L.api[i];const d=await teamApi(b);if(leaving)return new Promise(()=>{});L.api[i]={...d,...(d.patch?{patch:d.patch.slice(0,20000)}:{})};saveLive();return d};
+    // Unfinished work stays: when the planner only answers you, its board and Continue come back.
+    const was=t.pipe?.goal&&t.pipe.at!==L.at&&t.pipe.stage!=='done'?{...t.pipe,hold:false,stage:t.pipe.stage==='failed'?'failed':'stopped',tasks:(t.pipe.tasks||[]).map(x=>x.state==='now'?{...x,state:'todo'}:x)}:null;
     t.pipe=null;stage(boss?'plan':'build',{at:L.at,goal:goal.slice(0,12000),skip:{plan:!boss,audit:!audit}});
     const res=await teamApi({action:'roles'});if(!res.roles)throw Error(res.error||'Could not load the team roles.');
     // Skills for one role: the ones you ticked in the Work tab, then the ones that fit the work.
@@ -1237,7 +1280,7 @@
         if(r.stopped)return;if(m.error)return stage('failed');tasks=deal(V.parseTasks(m.text));
       }
       plan=m.text.slice(0,8000);found(m.text,tasks);remembers(t,'planner',m.text);
-      if(!tasks.length){m.dir='You';t.pipe=null;return}
+      if(!tasks.length){m.dir='You';t.pipe=was;r.told=true;return}
       stage(team.approve?'wait':'build',{tasks:plan0(tasks,0)});
       if(!team.approve)break;
       const gi=r.gates++,g=L.gates[gi]||await new Promise(done=>{r.gate={id:m.id,done};paintPage()});r.gate=null;
@@ -1609,13 +1652,13 @@
   async function askHarness(t,mem,m,ctl){
     const mode=m.look||m.role&&looksOnly(mem)?'read':m.role?m.role==='builder'?'edit':'check':toolMode(t,mem),all=past(t,m),last=all.findLastIndex(x=>x.who===mem.id),since=all.length-1-last,old=t.work?.[mem.id];
     m.note='Starting…';draw(m);
-    const res=await ask(m,'/harness',{...pcBody(m),...recalls(t,m),subs:localStorage.tandemSubagents==='on'||undefined,think:thinkLimit(m),provider:mem.provider,model:String(mem.model).replace(/^local:/,''),mode,effort:effortOf(mem,roleLevel(t,mem,m)),chat:t.id,session:last>=0?old:undefined,limit:mem.provider==='cloud'?tokenLimit():0,text:persona(mem,pins(t,m)+(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),name:mem.label,character:profileText(P.get(mem.id))||undefined,cwd:t.cwd||undefined,folders:t.folders,all:chatFor(t,mem,m),max:mem.max||undefined,fresh:freshAt(mem)||undefined,transcript:since>0?transcript(t,m,since):[],...group(t,mem)},ctl);
+    const res=await ask(m,'/harness',{...pcBody(m),...recalls(t,m),subs:localStorage.tandemSubagents==='on'||undefined,think:thinkLimit(m),provider:mem.provider,model:String(mem.model).replace(/^local:/,''),mode,effort:effortOf(mem,roleLevel(t,mem,m)),chat:t.id,session:last>=0&&!m.side?old:undefined,limit:mem.provider==='cloud'?tokenLimit():0,text:persona(mem,pins(t,m)+(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),name:mem.label,character:profileText(P.get(mem.id))||undefined,cwd:t.cwd||undefined,folders:t.folders,all:chatFor(t,mem,m),max:mem.max||undefined,fresh:freshAt(mem)||undefined,transcript:since>0?transcript(t,m,since):[],...group(t,mem)},ctl);
     if(!res.ok||!res.headers.get('content-type')?.includes('event-stream')){const d=await res.json().catch(()=>({}));throw Error(d.error||'Restart Tandem to use tools.')}
     const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf='',run='',base='',wrote=false;m.asks=[];
     const refresh=()=>{if(T.active===t.id)paintPage()};
     try{for(;;){const {value,done}=await reader.read();if(done)break;buf+=value;const parts=buf.split('\n\n');buf=parts.pop();
       for(const part of parts){if(!part.trim())continue;const d=JSON.parse(part.replace(/^data:\s*/,''));
-        if(d.run){run=d.run;base=d.before||''}else if(d.session){t.work={...t.work,[mem.id]:d.session};persist(t)}
+        if(d.run){run=d.run;base=d.before||''}else if(d.session){if(!m.side){t.work={...t.work,[mem.id]:d.session};persist(t)}}
         else if(d.step){m.note='';if(/^(bash|edit|write)$/i.test(d.step.tool)||d.step.add||d.step.del)wrote=true;m.steps.push(d.step);if(m.steps.length>60)m.steps.shift();draw(m)}
         else if(d.stepDone){const x=m.steps.find(x=>x.id===d.stepDone.id);if(x)Object.assign(x,d.stepDone);draw(m)}
         else if(d.shot){m.shots=[...(m.shots||[]),d.shot].slice(-3);refresh()}
@@ -2531,7 +2574,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     const e=els.get('log|'+m.id);if(!e?.isConnected)return;feed.stick=false;e.scrollIntoView({block:'center'});e.classList.add('cxFound');setTimeout(()=>e.classList.remove('cxFound'),2500);
   };
   const recalled=d=>{const t=tab(d.chat),m=t?.msgs.find(x=>x.id===d.msg);if(!m)return;m.recall=d.from.join(', ').slice(0,200);draw(m)};
-  window.tandemTabs={recalled,kit:{home,room:roomFor,mode:toolMode,send,turn,newRun,runs,stopOne,doing,edit:workEdit,repaint:paintPage,past:goOn,members,openMenu,choices,plain,haiku,takeFiles,jumpTo,setFolder,agentMember,feed,jump,addText,unread,mark:id=>{if(tab(id)){unread.add(id);paintSide()}},side:paintSide,closeChat,drop,redraw:()=>{els.clear();paneEls.clear();col.replaceChildren();paintPage()}},hue,doing,permits,attach,computer,box,showPanel:()=>{if(panelOff('cxLog'))setPanel('cxLog',true)},working:k=>[...runs.keys()].some(id=>tab(id)&&members(tab(id)).some(m=>m.provider===k&&m.kind==='agent')),get cwd(){return cur()?.cwd||''},get waiting(){return [...clips.values()].some(a=>a.pics.length||a.files.length||a.texts.length||a.wait)},has:k=>!!cur()&&members(cur()).some(m=>m.kind==='agent'&&m.provider===k),invite:k=>{const t=cur();if(t&&!busyChat(t))addModel(t,agentMember(k))},newChat,setMembers,persist,paint:paintPage,uses:paintUses,get unified(){return cxView()==='unified'},find:tab,open,enter,older,get active(){return showing()?T.active:''},tabs:()=>T.tabs,create,combine,flush,markdown};
+  window.tandemTabs={recalled,kit:{asks,home,room:roomFor,mode:toolMode,send,turn,newRun,runs,stopOne,doing,edit:workEdit,repaint:paintPage,past:goOn,members,openMenu,choices,plain,haiku,takeFiles,jumpTo,setFolder,agentMember,feed,jump,addText,unread,mark:id=>{if(tab(id)){unread.add(id);paintSide()}},side:paintSide,closeChat,drop,redraw:()=>{els.clear();paneEls.clear();col.replaceChildren();paintPage()}},hue,doing,permits,attach,computer,box,showPanel:()=>{if(panelOff('cxLog'))setPanel('cxLog',true)},working:k=>[...runs.keys()].some(id=>tab(id)&&members(tab(id)).some(m=>m.provider===k&&m.kind==='agent')),get cwd(){return cur()?.cwd||''},get waiting(){return [...clips.values()].some(a=>a.pics.length||a.files.length||a.texts.length||a.wait)},has:k=>!!cur()&&members(cur()).some(m=>m.kind==='agent'&&m.provider===k),invite:k=>{const t=cur();if(t&&!busyChat(t))addModel(t,agentMember(k))},newChat,setMembers,persist,paint:paintPage,uses:paintUses,get unified(){return cxView()==='unified'},find:tab,open,enter,older,get active(){return showing()?T.active:''},tabs:()=>T.tabs,create,combine,flush,markdown};
 
   // Opens the chat used last (or a new one). Never closes the main menu if that is showing.
   const begin=()=>{const id=[T.active,saved.active].find(x=>x&&tab(x))||sorted().find(t=>!t.closed)?.id;if(id)open(id);else newChat()};

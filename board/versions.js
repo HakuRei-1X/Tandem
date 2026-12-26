@@ -13,7 +13,7 @@
     b.title=!s?.repo?'Save versions of this project, go back to one, or fork it':s.dirty?s.dirty+(s.dirty===1?' file':' files')+' changed since the last version':'Everything is saved in versions';b.classList.toggle('open',!!s?.dirty);
   }
   async function refresh(b,cwd,force){
-    if(!cwd)return label(b,cwd);const s=known.get(cwd);label(b,cwd);if(!force&&s&&Date.now()-s.at<15000)return;
+    if(!cwd)return label(b,cwd);const s=known.get(cwd);label(b,cwd);if(!TOKEN||!force&&s&&Date.now()-s.at<15000)return;
     known.set(cwd,{...s,at:Date.now()});const r=await post('/versions',{action:'status',cwd}).then(r=>r.json()).catch(()=>({}));known.set(cwd,{...r,at:Date.now()});if(b.dataset.cwd===cwd)label(b,cwd);
   }
   async function open(o){
