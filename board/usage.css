@@ -26,3 +26,6 @@
 #pane-usage :focus-visible{outline:2px solid rgb(var(--acc));outline-offset:1px}
 @media(prefers-reduced-motion:no-preference){html:not(.still,.paused) #pane-usage.on .ugBody{animation:fbFade .14s ease-out}}
 @container(min-width:436px){#app #logDock .tabs{grid-template-columns:repeat(5,minmax(0,1fr)) 21px}#app #logDock .tabs>#foldLog{grid-column:6}}
+#pane-usage .ugLogo{display:inline-grid;place-items:center;width:20px;height:20px;margin-right:8px;vertical-align:-4px}
+#pane-usage .ugName .ugLogo svg{width:19px;height:19px}
+#pane-usage .ugLetter{border:1px solid var(--line2);border-radius:4px;box-sizing:border-box;font-size:12px;font-weight:700;color:var(--dim)}

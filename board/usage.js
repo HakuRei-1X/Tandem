@@ -50,6 +50,12 @@
   const make=(parent,tag,cls,text)=>{
     const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;parent.append(e);return e;
   };
+  // The same marks as in chats. A model without its own mark gets its first letter.
+  const logo=(line,m,name)=>{
+    const first=line.firstChild,s=document.createElement('span');s.className='ugLogo';s.ariaHidden='true';
+    const art=window.tandemAI?.badge(m);if(art)s.innerHTML=art;else{s.textContent=(name.match(/[a-z0-9]/i)?.[0]||'?').toUpperCase();s.classList.add('ugLetter')}
+    first.prepend(s);
+  };
   const button=(p,label,fn)=>{const b=make(p,'button','',label);b.type='button';b.onclick=fn;return b};
   const pair=(p,label,value,cls='')=>{const line=make(p,'div','ugPair '+cls);make(line,'span','',label);make(line,'b','',value);return line};
   const title=make(pane,'header','ugPair');make(title,'h2','','Usage');
@@ -67,7 +73,9 @@
     return !min?fallback:min===10080?'Weekly':min%1440===0?min/1440+' days':min%60===0?min/60+' hours':min+' min';
   }
   function account(group,u,credit,models){
-    const card=make(body,'section','ugCard');pair(card,group,u.plan||'','ugName');
+    const card=make(body,'section','ugCard'),of=r=>({provider:group==='Codex'||group==='Claude'?group.toLowerCase():'cloud',model:r?.id||''});
+    // An account shows its own mark; a connection's is known from its id, before the model's name.
+    logo(pair(card,group,u.plan||'','ugName'),group==='Codex'||group==='Claude'?of():{provider:'cloud',model:(models[0]?.id||'').split(':')[0]+':'},group);
     let have=false;
     for(const [k,l] of [['five','5 hours'],['week','Weekly']]){
       if(u[k]==null||!Number.isFinite(+u[k]))continue;
@@ -93,12 +101,12 @@
     if(models.length){
       const details=make(card,'details');details.dataset.group=group;
       make(details,'summary','',models.length+' model'+(models.length===1?'':'s')+' · saved chats');
-      for(const r of models)pair(details,r.name,total(r)?(r.about?'≈ ':'')+fmt(total(r))+' tokens':r.count?fmt(r.count)+' replies':'No replies');
+      for(const r of models)logo(pair(details,r.name,total(r)?(r.about?'≈ ':'')+fmt(total(r))+' tokens':r.count?fmt(r.count)+' replies':'No replies'),of(r),r.name);
     }
   }
   function localCard(r){
     const card=make(body,'section','ugCard ugLocal');
-    pair(card,r.name,r.input+r.output?usd(cost(r)):'No split','ugName');
+    logo(pair(card,r.name,r.input+r.output?usd(cost(r)):'No split','ugName'),{provider:'local',model:r.id},r.name);
     if(total(r))pair(card,(r.about?'Approx. ':'')+'Tokens',fmt(total(r)));
     if(r.input+r.output)make(card,'small','',fmt(r.input)+' in · '+fmt(r.output)+' out');
     if(r.other||!total(r))make(card,'small','',r.other?fmt(r.other)+' tokens without a split excluded from savings.':'No token counts recorded.');
