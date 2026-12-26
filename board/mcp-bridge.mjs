@@ -6,7 +6,7 @@ const out=o=>process.stdout.write(JSON.stringify({jsonrpc:'2.0',...o})+'\n');
 // No time limit here: the user may take a while to answer.
 const ask=(path,body)=>new Promise((ok,no)=>{const s=JSON.stringify(body||{}),r=http.request(URL0+path,{method:'POST',headers:{'content-type':'application/json','content-length':Buffer.byteLength(s),authorization:'Bearer '+KEY}},res=>{let t='';res.setEncoding('utf8');res.on('data',d=>t+=d);res.on('end',()=>{try{ok(JSON.parse(t))}catch{no(Error('Tandem did not answer.'))}})});r.on('error',()=>no(Error('Tandem did not answer.')));r.end(s)});
 async function handle(m){
-  if(m.method==='initialize')return {protocolVersion:m.params?.protocolVersion||'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'tandem-connectors',version:'1.0.0'},instructions:'Tools the user connected in Tandem. The user may be asked before each call.'};
+  if(m.method==='initialize')return {protocolVersion:m.params?.protocolVersion||'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'tandem-connectors',version:'1.0.0'},instructions:'Tools the user connected in Tandem. The user may be asked before each call. save_media puts a file that a plugin made online into the project.'};
   if(m.method==='ping')return {};
   if(m.method==='tools/list')return {tools:(await ask('/link/list')).tools||[]};
   if(m.method==='tools/call'){const r=await ask('/link/call',{tool:String(m.params?.name||''),input:m.params?.arguments||{}});return {content:[{type:'text',text:String(r.text??r.error?.message??'No answer.')}],...(r.bad||r.error?{isError:true}:{})}}

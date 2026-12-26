@@ -1,7 +1,7 @@
 // A question while a team works is answered on the side, and a wish joins the running work: nobody stops, and unfinished work is never lost.
 import {start} from './launch.mjs';import {open} from './page.mjs';
 let good=0,bad=0;const ok=(x,w,i)=>{x?good++:bad++;console.log((x?'PASS ':'FAIL ')+w+(x?'':' '+JSON.stringify(i)?.slice(0,900)))},sl=ms=>new Promise(r=>setTimeout(r,ms)),cur="tandemTabs.find(tandemTabs.active)",running="tandemTabs.kit.runs.has(tandemTabs.active)";
-const YES=['Why is there no photo in filee always','what is it doing now','how long will this take?','@Opus 5.6 why did you pick this','do we need a voice','The site looks empty. Why?','bakit ang tagal'],NO=['what about a voice  and subltle sound effects','can you make it blue?','Make it blue, ok?','why is it red? make it blue','Is it red? then change it to blue','continue','why dont you add music','use real photos'];
+const YES=['Why is there no photo in filee always','what is it doing now','how long will this take?','@Opus 5.6 why did you pick this','do we need a voice','how do i add the audio','The site looks empty. Why?','bakit ang tagal'],NO=['what about a voice  and subltle sound effects','can you make it blue?','Make it blue, ok?','why is it red? make it blue','Is it red? then change it to blue','continue','why dont you add music','use real photos'];
 const t=await start({port:+process.argv[2]}),p=await open(t),show=()=>p.eval(cur+".msgs.map(m=>[m.who,m.role||'',m.side||'',m.error,m.streaming||'',(m.text||'').slice(0,40)])").catch(()=>'');
 try{await p.waitFor("window.tandemTabs&&tandemTabs.active&&TOKEN");await sl(900);
  const PICK="{id:'claude|claude-opus-5-6',kind:'model',provider:'claude',model:'claude-opus-5-6',label:'Opus'}",AGENT="{id:'agent:claude',kind:'agent',provider:'claude',model:'claude',label:'Claude'}";
@@ -44,6 +44,11 @@ try{await p.waitFor("window.tandemTabs&&tandemTabs.active&&TOKEN");await sl(900)
   ok(c.some(x=>/You are the auditor|\[Team audit/.test(x.prompt)&&/It counts over the goal/.test(x.prompt)&&/George/.test(x.prompt)),name+': the check knows about the changes');
  }
  if(part==='all'||part==='late'){
+  for(const approve of [true,false]){
+   await p.eval("(()=>{tandemTabs.newChat();const t="+cur+",G="+PICK+";tandemTabs.setMembers(t,[G]);t.cwd="+JSON.stringify(t.project)+";t.mode='team';t.team={planner:G.id,builders:[G.id],auditor:G.id,fixes:0,approve:"+approve+"};tandemTabs.persist(t);tandemTabs.paint()})()");const n=t.calls().length;
+   await say('how do i add the audio');await p.waitFor(cur+'.msgs.length>1&&!'+running,30000);await sl(300);const c=t.calls().slice(n).filter(x=>x.prompt),v=await p.eval(cur);
+   ok(c.length===1&&!v.msgs.some(m=>m.role==='builder')&&!v.pipe&&/You press the button/.test(v.msgs.at(-1).text)&&!/```/.test(v.msgs.at(-1).text)&&!await p.eval('!!'+gate),'a question to an idle team only gets an answer: no plan, no tasks, no files'+(approve?'':', also when plans are not shown first'),[c.length,await show()]);
+  }
   // While the plan is being written it goes into the plan; while the last check runs it is still done.
   await p.eval("(()=>{tandemTabs.newChat();const t="+cur+",G="+PICK+";tandemTabs.setMembers(t,[G]);t.cwd="+JSON.stringify(t.project)+";t.mode='team';t.team={planner:G.id,builders:[G.id],auditor:G.id,fixes:0,approve:true};tandemTabs.persist(t);tandemTabs.paint()})()");
   await say('ALLPASS SLOW make it');await p.waitFor(cur+".pipe?.stage==='plan'&&"+cur+".msgs.some(m=>m.streaming)",20000);const n=t.calls().length;await say('use real photos');await p.waitFor('!!'+gate,40000);

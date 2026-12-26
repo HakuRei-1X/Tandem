@@ -916,7 +916,7 @@
     if(want?.length)return want.map(twin).filter(Boolean);
     const list=members(t),lead=list.find(m=>m.id===r.live.setup.planner),one=[lead,...list.filter(m=>m!==lead)].filter(m=>m&&!tired(r,m)).map(twin).find(Boolean);return one?[one]:[];
   }
-  const told=r=>r.live.setup.flow?.on;
+  const told=r=>r.live.setup.flow?.on,noTasks=s=>String(s||'').replace(/\n*```tasks[\s\S]*?(?:```|$)/g,'').trimEnd();
   function teamNow(t){
     const p=t.pipe,live=t.msgs.filter(m=>m.streaming&&!m.side).map(m=>'- '+m.label+(m.role?' ('+m.role+')':'')+(m.task?.title?': '+m.task.title:'')+(m.steps?.length?'. Last step: '+String(m.steps.at(-1).text||m.steps.at(-1).tool).slice(0,160):''));
     return (p?.goal?'Goal: '+p.goal.slice(0,1500)+'\n':'')+(p?.tasks||[]).map((x,i)=>'- Task '+(i+1)+', '+({ok:'done',now:'being built',todo:'waiting',held:'stopped',failed:'failed',skip:'skipped'}[x.state]||x.state)+': '+x.title+(x.state==='todo'&&x.details?' ('+x.details.replace(/\s+/g,' ').slice(0,240)+')':'')).join('\n')+(live.length?'\nWorking right now:\n'+live.join('\n'):'')+(r=>r?.gate?'\nThe plan waits for the user to approve it.':'')(runs.get(t.id));
@@ -947,9 +947,11 @@
     r.asking=(r.asking||Promise.resolve()).then(async()=>{
       if(r.stopped||leaving)return;
       const flow=told(r),crew=(r.live.setup.builders||[]).map(id=>members(t).find(m=>m.id===id)?.label).filter(Boolean).join(', ');
-      q.prompt||=q.text+'\n\n[The user sends this while the team is working. Where the team is]\n'+teamNow(t)+'\n\n[Reply to the user now, short and in plain words. The team goes on by itself and nobody is stopped. Look things up in the files if you need to, but do not edit files.\nA question: just answer it, with no tasks block.\nA wish, a change or a correction: say in one or two sentences what will change. '+(flow?'Tandem gives it to the team right after this run.':'Then end with the tasks block for only that extra work. Tandem adds it to the running work by itself, after the tasks being built now, so it may have to redo part of what they make. Workers: '+crew+'. When a waiting task only has to know about it, end with an empty list: every task that has not started gets the user\'s words.')+' Never ask the user to confirm it, to send it again or to copy something.]'+(flow?'':'\n\n'+TASKS);
+      const kit=q.prompt?'':await gear(t,(r.live.setup.builders||[]).map(id=>members(t).find(m=>m.id===id)).filter(Boolean));
+      q.prompt||=q.text+kit+'\n\n[The user sends this while the team is working. Where the team is]\n'+teamNow(t)+'\n\n[Reply to the user now, short and in plain words. The team goes on by itself and nobody is stopped. Look things up in the files if you need to, but do not edit files.\n'+(asks(q.text)?'This is a question: only answer it. Do not write a tasks block or announce new work.':'It is a wish, a change or a correction: say in one or two sentences what will change. '+(flow?'Tandem gives it to the team right after this run.':'Then end with the tasks block for only that extra work. Tandem adds it to the running work by itself, after the tasks being built now, so it may have to redo part of what they make. Workers: '+crew+'. When a waiting task only has to know about it, end with an empty list: every task that has not started gets the user\'s words.'))+' Never ask the user to confirm it, to send it again or to copy something.]'+(flow||asks(q.text)?'':'\n\n'+TASKS);
       const m=await turn(t,q.to,q.prompt,s,null,{ask:q.ask,look:true,side:true,...(q.pics?{pics:q.pics}:{})});if(leaving||extra&&!m.text)return;
-      const list=told(r)?[]:window.teamView.parseTasks(m.text||''),wish=list.length||!asks(q.text);if(!wish||m.error==='Stopped')return;
+      if(asks(q.text)){m.text=noTasks(m.text);persist(t);return}
+      const list=told(r)?[]:window.teamView.parseTasks(m.text||'');if(m.error==='Stopped')return;
       if(!list.length&&!told(r)&&/```tasks/.test(m.text||''))(r.live.inbox||=[]).push({text:q.text,tasks:[]});else if(!extra||list.length)joinWork(t,r,q.text,list);
     }).catch(()=>{}).then(()=>{if(!leaving){q.done=true;delete q.pics;saveLive()}});
   }
@@ -1177,6 +1179,14 @@
   }
   // ---------- team: plan, build, audit ----------
   const teamApi=b=>post('/team',b).then(r=>r.json());
+  // Which plugins and connectors the workers have, so sound, documents and the like go to somebody who can make them.
+  async function gear(t,list){
+    const late=new Promise(ok=>setTimeout(ok,2500)),seen=new Set(),short=s=>String(s||'').replace(/\s+/g,' ').slice(0,60);
+    const [who,links]=await Promise.all([Promise.race([window.tandemPlugs?.of(list).catch(()=>[]),late]),Promise.race([post('/connectors',{action:'gear',cwd:t.cwd}).then(r=>r.json()).catch(()=>({})),late])]);
+    const rows=(who||[]).filter(x=>x.has.length&&!seen.has(x.m.id)&&seen.add(x.m.id)),same=new Map();for(const x of rows){const k=x.has.map(i=>i.title+' ('+short(i.description)+')').join('; ');same.set(k,[...(same.get(k)||[]),x.m.label])}
+    const all=(links?.list||[]).map(x=>x.name+' ('+x.tools.join(', ')+')').join('; ');if(!same.size&&!all)return '';
+    return '\n\n[Extra tools in this team]\n'+[...same].map(([k,l])=>l.join(', ')+' has the plugins: '+k+'. Nobody else has them.').join('\n')+(all?(same.size?'\n':'')+'Every worker that can edit has the connectors: '+all+'.':'')+'\nWhen the work needs one of these, give that task to a worker who has it and name the tool in its details. Do not leave it to the user. Making sound, pictures or video can cost the user credits, so make each thing once.';
+  }
   const TASKS='End with exactly one fenced block labelled tasks that holds a JSON array, like this:\n```tasks\n[{"title":"Short name","details":"Exactly what to change and how to tell it worked","files":["path/file.js"]}]\n```\nUse 1 to 8 tasks. Tasks with different files are built at the same time by different workers, so split the work that way: list every file a task creates or changes in "files", and never list a file in two tasks. Only when a task really needs another one finished first, add "after":[1] with that task\'s number. A builder sees only its own task and the goal, so make each one complete. To choose who does a task, add "worker":"name" as listed under Builders. Give a small model only what fits it, and never a task that needs commands when it cannot run them.';
   function note(t,text){t.msgs.push({id:uid('m'),time:Date.now(),who:'tandem',label:'Team',provider:'local',model:'',text})}
   // The copy of the project before somebody edits it. Without one the work still goes on, and the chat says that there is no Undo.
@@ -1260,6 +1270,7 @@
     const found=(text,list=[])=>{for(const l of [...String(text||'').replace(/```tasks[\s\S]*?```/g,'').split('\n'),...list.flatMap(x=>x.details.split(/\n|(?<=[.;])\s/))]){const p=spot.exec(l)?.[1];if(p&&!places.has(p)&&places.size<40)places.set(p,l.replace(/^[\s*#>-]+/,'').trim().slice(0,220))}};
     const where=()=>places.size?'\n\n[Where things are, found by the others. Go straight there instead of searching. Lines may have moved a little]\n'+[...places.values()].join('\n').slice(0,4000):'';
     const SPOTS='\n\nName each place that matters as path:line with a few words, so nobody has to look for it again. ';
+    const kit=await gear(t,crew);
     for(const b of [lead,...crew,audit].filter(Boolean))warm(b);const skill=k=>res.roles[k].text;let tasks=[],feedback='',plan='',said='',edits={patch:'',n:0};
     // The roles you added yourself. Each gets the goal, what was done so far and what the other added roles said.
     const extras=async(when,done='')=>{
@@ -1298,17 +1309,20 @@
     if(own)tasks=own.map(x=>({title:x.title.slice(0,200),details:x.details||x.title,files:x.files||[],...(x.after?{after:x.after}:{}),...(x.who&&by(x.who)?{give:by(x.who)}:{})}));
     else if(!lead)tasks=[{title:goal.replace(/\s+/g,' ').slice(0,120),details:goal,files:[]}];
     if(!boss)stage('build',{tasks:plan0(tasks,0)});
+    // A question only gets its answer: no plan, no tasks, nothing to approve.
+    let query=boss&&asks(goal);
     for(;boss;){
-      let m=await relay(t,r,crowd,lead,skill('planner')+await useSkills('planner',goal)+'\n\n[Team planning. Builders: '+able+'. Auditor: '+checker+'. Do not edit files.]\n'+(feedback?'The user wants the plan changed: '+feedback+'\n\nCurrent plan:\n'+plan+'\n\n':'')+'Goal from the user:\n'+goal+notes()+where()+'\n\nAnswer questions and simple actions (such as opening an app) yourself, with no tasks. Look up only what the plan needs, with few and exact searches. If nothing needs to be built, just answer the user. Otherwise write a short plan. '+(team.approve?'The user approves it with a button that Tandem shows once your reply ends with the tasks block, and nothing is built before that. So always end with that block, also when the user wants to see or approve the plan first, and do not ask for it yourself. ':'')+'Put the path:line of every place you found into the details of the task that needs it. '+TASKS,{role:'planner',dir:names,pics});
+      let m=await relay(t,r,crowd,lead,skill('planner')+await useSkills('planner',goal)+'\n\n[Team planning. Builders: '+able+'. Auditor: '+checker+'. Do not edit files.]'+kit+'\n'+(feedback?'The user wants the plan changed: '+feedback+'\n\nCurrent plan:\n'+plan+'\n\n':'')+'Goal from the user:\n'+goal+notes()+where()+(query?'\n\n[This is a question, not a job]\nAnswer it, short and in plain words. Look things up in the files if you need to. Do not plan, do not write a tasks block, and do not announce new work or files: the team does nothing after this. Say what the user can do with what exists now. If something should be changed first, say so in one sentence, and the user decides.':'\n\nAnswer questions and simple actions (such as opening an app) yourself, with no tasks. Look up only what the plan needs, with few and exact searches. If nothing needs to be built, just answer the user. Otherwise write a short plan. '+(team.approve?'The user approves it with a button that Tandem shows once your reply ends with the tasks block, and nothing is built before that. So always end with that block, also when the user wants to see or approve the plan first, and do not ask for it yourself. ':'')+'Put the path:line of every place you found into the details of the task that needs it. '+TASKS),{role:'planner',dir:query?'You':names,pics});
       if(r.stopped)return;if(m.error)return stage('failed');
+      if(query)m.text=noTasks(m.text);
       tasks=deal(V.parseTasks(m.text));
       // A plan without its tasks would end here, with nothing to press. It is asked for them once.
-      if(!tasks.length&&!/```tasks/.test(m.text)&&/\b(plan|propos\w*|approv\w*)\b/i.test(m.text)&&/\b(plan|approv\w*|build|make|create|write|add|change|implement|fix|redesign|rewrite)\b/i.test(goal)){
+      if(!query&&!tasks.length&&!/```tasks/.test(m.text)&&/\b(plan|propos\w*|approv\w*)\b/i.test(m.text)&&/\b(plan|approv\w*|build|make|create|write|add|change|implement|fix|redesign|rewrite)\b/i.test(goal)){
         m=await turn(t,by(m.who)||lead,m.prompt+'\n\n[Your plan]\n'+m.text.slice(0,8000)+'\n\n[It has no tasks block, so nobody can approve or build it]\nIf something is to be built, write the same plan again in short and end with the tasks block. If nothing is to be built, just give your answer again.',r,null,{role:'planner',dir:names});
         if(r.stopped)return;if(m.error)return stage('failed');tasks=deal(V.parseTasks(m.text));
       }
       plan=m.text.slice(0,8000);found(m.text,tasks);remembers(t,'planner',m.text);
-      const more=await sync(true);if(r.stopped)return;if(more.got.length){feedback=more.got.map(x=>x.text).join('\n');continue}
+      const more=await sync(true);if(r.stopped)return;if(more.got.length){feedback=more.got.map(x=>x.text).join('\n');query=false;continue}
       if(!tasks.length){m.dir='You';t.pipe=was;r.told=true;return}
       stage(team.approve?'wait':'build',{tasks:plan0(tasks,0)});
       if(!team.approve)break;
@@ -1406,6 +1420,7 @@
     const settle=id=>{for(const l of G.next(id))open.set(l.a+l.b,st[id]==='ok'&&(l.when==='ok'||l.when===verdict[id]))};
     for(const n of f.nodes){const d=again?.[n.id];st[n.id]=d?'ok':'todo';if(d){said[n.id]=d.text;verdict[n.id]=d.verdict}}for(const n of f.nodes)if(st[n.id]==='ok')settle(n.id);
     const beside=n=>f.nodes.filter(x=>x.id!==n.id&&!G.after(n.id).has(x.id)&&!G.after(x.id).has(n.id));
+    let kit;
     async function work(n){
       const c=count[n.id]=(count[n.id]||0)+1,k=n.id+'.'+c,b=by(n.who),near=beside(n),before=G.ins(n.id).filter(l=>open.get(l.a+l.b)).map(l=>f.nodes.find(x=>x.id===l.a));let extra='',m;warm(b);
       for(let tries=0;;tries++){
@@ -1413,7 +1428,7 @@
         const from=before.map(x=>x.name+':\n'+String(said[x.id]||'').slice(0,Math.max(2500,Math.floor(14000/before.length)))).join('\n\n'),text='[Your role in this team: '+n.name+']\n'+(n.text||'Do what your role says.')+await skillText(team.skills?.['s:'+n.id])+memoryText(team,'s:'+n.id)+'\n\n[Goal from the user]\n'+goal.slice(0,6000)+(from?'\n\n[What the roles before you said]\n'+from:'')
           +(near.length?'\n\n[Working at the same time as you: '+near.map(x=>x.name).join(', ')+'. '+(n.edit?'Do only your own part, and do not touch files that belong to theirs.':'')+']':'')
           +(fix[n.id]?'\n\n[Your earlier work came back with this. Fix it, and keep what was good]\n'+fix[n.id].slice(0,6000):'')+(n.check&&patches.length?'\n\n[Changes so far]\n'+patches.join('\n').slice(-10000)+(await once(k+'p'+tries,async()=>({say:await eyes(t,t.msgs.filter(x=>x.time>=L.at).flatMap(x=>(x.files||[]).map(f=>f.path)))}))).say:'')+extra
-          +(n.edit?'':'\n\nDo not edit files.')+(n.check?'\n\nWrite a line with VERDICT: PASS or VERDICT: FIX. For FIX, say exactly what must change. Ask for a fix only when something is broken or the goal is not met.':'')+'\nName places that matter as path:line. Reply in under 20 lines.';
+          +(n.edit||n.check?'':kit??=await gear(t,f.nodes.filter(x=>x.edit).map(x=>by(x.who)).filter(Boolean)))+(n.edit?'':'\n\nDo not edit files.')+(n.check?'\n\nWrite a line with VERDICT: PASS or VERDICT: FIX. For FIX, say exactly what must change. Ask for a fix only when something is broken or the goal is not met.':'')+'\nName places that matter as path:line. Reply in under 20 lines.';
         const mine={role:n.edit?'builder':'auditor',step:{id:n.id,name:n.name},dir:G.next(n.id).map(l=>f.nodes.find(x=>x.id===l.b).name).join(', ')||'You',cwd:t.cwd,...(snap?.hash?{before:snap.hash}:{}),...(pics&&!before.length?{pics}:{})};
         sent.push({n:n.id,from:Date.now()});const me=sent.at(-1);m=await relay(t,r,crowd,b,text,mine,{edit:!!n.edit});me.to=Date.now();
         if(snap?.hash){
@@ -2214,7 +2229,7 @@
   // ---------- rendering: rows are built once and patched; streaming text renders at most every 90 ms ----------
   const memberOf=(t,m)=>members(t).find(x=>x.id===m.who)||m;
   // One element per message per view: the shared log ('log') and each member's pane ('p:<id>').
-  const PRE=m=>{let s=String(m.text||'').replace(SHOWN,'');if(s.includes('BUTTON:'))s=window.tandemGo.strip(s);if(m.side){const l=m.streaming?[]:window.teamView.parseTasks(s);s=s.replace(/\n*```tasks[\s\S]*?(?:```|$)/g,'').trimEnd();return l.length?s+'\n\n*Added to the work: '+l.map(x=>x.title.replace(/[*`_]/g,'')).join(', ')+'*':s}return m.role?window.teamView.pretty(s,!m.streaming):s};
+  const PRE=m=>{let s=String(m.text||'').replace(SHOWN,'');if(s.includes('BUTTON:'))s=window.tandemGo.strip(s);if(m.side){const l=m.streaming?[]:window.teamView.parseTasks(s);s=noTasks(s);return l.length?s+'\n\n*Added to the work: '+l.map(x=>x.title.replace(/[*`_]/g,'')).join(', ')+'*':s}return m.role?window.teamView.pretty(s,!m.streaming):s};
   function row(t,m,view='log'){
     const key=view+'|'+m.id;let el=els.get(key);
     if(!el){el=document.createElement('article');el.className='cxMsg';el.key=key;els.set(key,el)}

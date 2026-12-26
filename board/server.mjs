@@ -46,6 +46,7 @@ import {createLab} from './lab.mjs';import {createStudio} from './studio-desk.mj
 import {createDesk} from './desk.mjs';import {createWork,createShells} from './work.mjs';import {createMcp} from './mcp.mjs';import {createPc,PC_NOTE} from './pc.mjs';
 import {nda} from './nda.mjs';
 import {capOf} from './think.mjs';
+import {makesMedia} from './save-media.mjs';
 import { closeAfterExit, cliEnv, dpapi, runPolicy, clean, discordRoute, suggestReply, DISCORD_MODELS } from './runtime.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -138,7 +139,7 @@ const endTree=p=>{try{spawnSync('taskkill',['/PID',String(p.pid),'/T','/F'],{win
 const shells=createShells({spawn,kill:endTree,env:cliEnv,emit:e=>emitLocal(e),folder:project.folder});
 const pcControl=createPc({here:HERE,spawn});
 const mcp=createMcp({file:path.join(HERE,'connectors.json'),dpapi,spawn,kill:endTree,env:cliEnv});
-if(mcp.names().length)harness.share.up().catch(()=>{}); // So that Codex can use them from its first turn.
+if(mcp.names().length||makesMedia())harness.share.up().catch(()=>{}); // So that Codex can use them from its first turn.
 const work=createWork({run:(...x)=>run(...x),gh:(args,cwd)=>run('gh',args,cwd),folder:project.folder});
 // More folders for one message: {path,edit}. A folder under NDA only joins a chat whose project is under NDA too.
 function moreFolders(list,cwd){const out=[];for(const f of (Array.isArray(list)?list:[]).slice(0,5)){if(typeof f?.path!=='string')continue;let p;try{p=project.folder(f.path)}catch{continue}if(!nda.find(cwd)&&nda.find(p)||closed(p,{search:true,strict:true}))continue;out.push({path:p,edit:f.edit===true})}return out}
@@ -744,7 +745,7 @@ function start(a, job, kind = 'chat', pcOnce = false) {
   // Ask/plan/to-do cards: only for desktop chat turns where the user is at the screen.
   if (kind==='chat' && !policy.chat && !policy.discord && source==='desktop')
     policy.tools = { mcp: path.join(HERE, 'tandem-tools.mjs'), url: `http://127.0.0.1:${PORT}/agent-tool`, key: TOOLS_KEY, agent: a.key, noPlan: !!job.team }; // A team has its own question about the plan. Two would look as if it got stuck.
-  if(kind==='chat'&&!policy.chat&&!policy.discord&&source==='desktop'){policy.more=moreFolders(job.folders,cwd);if(!isCodex&&!nda.find(cwd))policy.links=mcp.claude();else if(isCodex){policy.link=harness.share.bridgeNow(cwd);if(policy.link)policy.link.permit=(t,input)=>new Promise(yes=>{if(a.run?.policy!==policy)return yes({allow:false,reason:'This turn has ended.'});requestApproval(a,'link'+crypto.randomUUID(),t.id,JSON.stringify(input,null,2).slice(0,6000),ok=>yes({allow:ok}))})}}
+  if(kind==='chat'&&!policy.chat&&!policy.discord&&source==='desktop'){policy.more=moreFolders(job.folders,cwd);if(!isCodex&&!nda.find(cwd))policy.links=mcp.claude();else if(isCodex){policy.link=harness.share.bridgeNow(cwd,{save:!policy.guide&&!policy.local});if(policy.link)policy.link.permit=(t,input)=>new Promise(yes=>{if(a.run?.policy!==policy)return yes({allow:false,reason:'This turn has ended.'});requestApproval(a,'link'+crypto.randomUUID(),t.id,JSON.stringify(input,null,2).slice(0,6000),ok=>yes({allow:ok}))})}}
   const options={policy,cwd,images:kind==='chat'?job.images||[]:[],session:isolated ? null : a.sessionId,autoCompact:a.autoCompact,trim:trimOn,kind,extra:splitArgs(cfg.claude_args),shared:named(typed)};
   const memDir=path.dirname(memPath());
   if (!isolated && memDir===path.join(HERE,'memory')) {
@@ -2141,7 +2142,7 @@ const server = http.createServer(async (req, res) => {
       try{fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(f,r.data,{flag:'wx'})}catch{return json({error:'Could not save the picture in '+dir+'.'})}return json({path:f,src:'data:image/'+(r.ext==='jpg'?'jpeg':r.ext)+';base64,'+r.data.toString('base64')});
     }
     case '/shell': {if(!local)return json({error:'Desktop only'},403);return json(await shells.handle(b))}
-    case '/connectors': {if(!local)return json({error:'Desktop only'},403);const r=await mcp.handle(b);if(mcp.names().length)await harness.share.up().catch(()=>{});return json(r)}
+    case '/connectors': {if(!local)return json({error:'Desktop only'},403);if(b.action==='gear')return json({list:nda.find(String(b.cwd||''))?[]:mcp.gear()});const r=await mcp.handle(b);if(mcp.names().length)await harness.share.up().catch(()=>{});return json(r)}
     case '/desk': {
       if(!local)return json({error:'Desktop only'},403);
       return json(await desk.handle(b));
@@ -2188,7 +2189,7 @@ const server = http.createServer(async (req, res) => {
       b.more=b.cwd&&!b.aside?moreFolders(b.folders,folder):[];b.mcp=!b.aside&&!nda.find(folder)?()=>mcp.claude():null;
       {const links=b.provider==='codex'&&!b.aside&&!!b.cwd&&(b.role?b.look!==true:['edit','ask','check'].includes(b.tools)||b.links===true);
       b.kids=b.subs===true&&b.provider==='codex'&&!b.aside&&b.cwd&&(b.role||b.tools)?createKids({name:String(b.name||b.model).slice(0,40),show:showSub,start:async(k,res,json)=>{const link=links?await harness.share.bridge(folder):null;if(link){res.once('close',link.done);res.once('finish',link.done)}return extraTurn({provider:'codex',model:b.model,effort:b.effort,tools:b.role?(b.look===true?'read':b.role==='builder'?'edit':'read'):b.tools,more:b.more,trim:b.trim,fresh:b.fresh,cwd:b.cwd,chat:b.chat,notes:b.notes,link,kid:true,...k},res,json,{share:{...harness.share,helper:showSub},spawn,kill:killTree,cfg:readCfg(),env:cliEnv(),cwd:folder,local:'',pictures:[]})}}):null;
-      b.link=links||b.kids?await harness.share.bridge(folder,{kids:b.kids,links}):null;}if(b.link)res.once('close',b.link.done);
+      b.link=links||b.kids?await harness.share.bridge(folder,{kids:b.kids,links,save:links&&(b.role?b.role==='builder':['edit','ask'].includes(b.tools))}):null;}if(b.link)res.once('close',b.link.done);
       {const no=usePc(b,res,!!ls);if(no)return json({error:no},409)}
       {const r=await remember(b,folder,ls?'local':b.provider);b.notes=r.notes;b.known=r.known;b.older=r.older}
       // Without a team role it works like the connected models: only with a project folder, and after a checkpoint.

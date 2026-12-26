@@ -5,7 +5,7 @@ import {qwenThink} from './local-chat.mjs';
 import {editDiff,stuckWatch,STUCK,failWatch,FAILED,ENOUGH} from './extras.mjs';
 import {closed,closedCommand,closedCall} from './private.mjs';
 import {trimOld,sweep} from './trim.mjs';
-import {PC,isPc,pcStep,pictures} from './pc.mjs';import {SUB,SUB_TOOL,isSub,subStep} from './kids.mjs';
+import {PC,isPc,pcStep,pictures} from './pc.mjs';import {SUB,SUB_TOOL,isSub,subStep} from './kids.mjs';import {SAVE,SAVE_TOOL,makesMedia,saveMedia} from './save-media.mjs';
 import fs from 'node:fs';import path from 'node:path';import http from 'node:http';import readline from 'node:readline';import {randomBytes,createHash} from 'node:crypto';import {Readable,Transform} from 'node:stream';import {nda,SENDS} from './nda.mjs';import {capOf,capThinking} from './think.mjs';import {pipeline} from 'node:stream/promises';
 export const MODES=['read','check','edit','ask']; // look only · look and run commands · change files, ask before commands · ask before every change
 const TOOLS={read:'read',grep:'read',glob:'read',edit:'edit',write:'edit',bash:'run'};
@@ -60,6 +60,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
           if(req.url==='/link/list')return send(200,{tools:link.tools.map(t=>({name:t.id.slice(5),description:t.about,inputSchema:t.input}))});
           const b=JSON.parse(await text(req,4<<20)||'{}'),t=link.tools.find(t=>t.id==='mcp__'+b.tool);if(!t)return send(200,{bad:true,text:'That connector is not available.'});
           if(t.link===SUB)return send(200,{text:await link.kids.run(b.input)});
+          if(t.link===SAVE)try{return send(200,{text:nda.find(link.cwd)?'This project is under NDA, so nothing is downloaded into it.':await saveMedia(link.cwd,b.input)})}catch(e){return send(200,{bad:true,text:'Error: '+e.message})}
           const g=nda.find(link.cwd)?{allow:false,reason:'This project is under NDA, so connectors are off here.'}:await link.permit(t,b.input||{});if(!g.allow||!bridges.has(key))return send(200,{bad:true,text:g.reason||'The user said no to this. Do not try it another way. Ask what they want instead.'});
           try{return send(200,await connectors.use(t.link,t.tool,b.input))}catch(e){return send(200,{bad:true,text:'Error: '+e.message})}
         }
@@ -80,9 +81,9 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
   }
   // Connectors for a program that brings its own tools (Codex, OpenCode): it starts mcp-bridge.mjs, which asks here.
   const bridge=async(cwd,o)=>{await up();return bridgeNow(cwd,o)};
-  function bridgeNow(cwd,{kids=null,links=true}={}){
-    const tools=[...(links&&!nda.find(cwd)?connectors.tools?.()||[]:[]),...(kids?[SUB_TOOL]:[])];if(!tools.length||!origin)return null;
-    const url=origin,key=randomBytes(24).toString('hex'),b={tools,kids,cwd,names:[...new Set(tools.map(t=>t.link))],permit:async()=>({allow:false}),command:process.execPath,args:[path.join(path.dirname(guard),'mcp-bridge.mjs')],env:{TANDEM_LINK_URL:url,TANDEM_LINK_KEY:key},done(){bridges.delete(key)},
+  function bridgeNow(cwd,{kids=null,links=true,save=false}={}){
+    const tools=[...(links&&!nda.find(cwd)?connectors.tools?.()||[]:[]),...(kids?[SUB_TOOL]:[]),...(save&&!nda.find(cwd)&&makesMedia()?[SAVE_TOOL]:[])];if(!tools.length||!origin)return null;
+    const url=origin,key=randomBytes(24).toString('hex'),b={tools,kids,cwd,saves:tools.includes(SAVE_TOOL),names:[...new Set(tools.map(t=>t.link))],permit:async()=>({allow:false}),command:process.execPath,args:[path.join(path.dirname(guard),'mcp-bridge.mjs')],env:{TANDEM_LINK_URL:url,TANDEM_LINK_KEY:key},done(){bridges.delete(key)},
       // Asked with the same card as every other model's.
       gated(run){Object.assign(run,{links:tools,linked:new Set(),mcp:new Set(b.names)});run.yes||=new Set();run.diffs||=new Map();b.permit=async(t,input)=>{const id='link'+randomBytes(6).toString('hex');let g;do g=await gate(run,{id,tool:t.id,input});while(g.wait&&!run.over);return g}}};
     bridges.set(key,b);return b;

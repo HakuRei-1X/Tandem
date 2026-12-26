@@ -166,8 +166,22 @@
     box.animate?.([{background:'rgba(var(--acc),.16)'},{background:'transparent'}],700);
   }
   const showFolder=i=>post('/library',{reveal:keyOf(i)}).then(r=>r.json()).then(r=>r.ok||toast('It is not there any more.')).catch(()=>toast('Could not open the folder.'));
-  const usePlug=i=>{window.tandemStars.used('plugins',keyOf(i));putInChat('Use the '+i.name+' '+i.kind.toLowerCase()+' if available. ')};
-  const useCommand=(i,c)=>{window.tandemStars.used('plugins',keyOf(i));putInChat('Use the '+c.name+' command from the '+i.name+' plugin if available. ')};
+  // A plugin works in the program it was added to: Codex models have the Codex ones, the Claude Code agent has its own.
+  const can=(m,i)=>!i.off&&!String(m?.model||'').startsWith('local:')&&(m?.provider==='codex'&&i.agents.includes('codex')||m?.provider==='claude'&&m.kind==='agent'&&i.agents.includes('claude'));
+  async function toUser(i,say){
+    window.tandemStars.used('plugins',keyOf(i));const T=window.tandemTabs,t=T.find(T.active),K=T.kit;if(i.off)return toast(i.title+' is switched off in Codex. Switch it on there first.');if(!t)return putInChat(say);
+    const now=()=>K.members(t).filter(Boolean);let one=now().filter(m=>can(m,i));const first=one.find(m=>t.mode==='team'&&t.team?.builders?.includes(m.id))||one[0];
+    if(first)return putInChat((one.length<now().length?'@'+first.label+' ':'')+say);
+    const k=i.agents[0],name=NAMES[k]||k,none=now().length?'Nobody in this chat can use '+i.title+'. ':'';
+    if(K.runs.has(t.id))return toast(none+'Add '+name+' when they are done.');
+    if(!await askUser(none+i.title+' works in '+name+'. Add '+name+' to this chat?','Use '+i.title,'Add '+name)||T.find(t.id)!==t||K.runs.has(t.id))return;
+    const m=K.agentMember(k);T.setMembers(t,[...now(),m]);T.persist(t);T.paint();if(now().some(x=>x.id===m.id))putInChat((now().length>1?'@'+m.label+' ':'')+say);
+  }
+  const usePlug=i=>toUser(i,'Use the '+i.name+' '+i.kind.toLowerCase()+'. ');
+  const useCommand=(i,c)=>toUser(i,'Use the '+c.name+' command from the '+i.name+' plugin. ');
+  // What the team is told about each other. Left out: plugins that only drive Codex itself or the screen, which Tandem decides about.
+  const SELF=/^(codex-app-tools|plugin-management|work-pets|plan|browser|computer-use|unified-computer-use|openai-templates)$/;
+  window.tandemPlugs={can,async of(list){if(!plugAt)await loadPlugs();return list.map(m=>({m,has:plugs.filter(i=>i.kind==='Plugin'&&!SELF.test(i.name)&&can(m,i)).slice(0,14)}))}};
   const art=i=>'<span class="pgArt'+(i.image?' pic':'')+'">'+(i.kind==='Plugin'?I.archive:I.document)+(i.image?'<img alt="" loading="lazy" decoding="async" src="'+esc(i.image)+'">':'')+'</span>';
   const node=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
   const press=(cls,text,fn)=>{const b=node('button',cls,text);b.type='button';b.onclick=fn;return b};

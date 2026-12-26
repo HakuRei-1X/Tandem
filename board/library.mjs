@@ -38,6 +38,8 @@ async function scan(home){
       add({kind:'Skill',name,title:field(ui,'display_name')||name,description:field(ui,'short_description')||field(meta,'description'),publisher:parent.publisher||'',plugin:parent.name||'',folder:dir,image:await art(dir,field(ui,'icon_large'))||parent.image||''},agent);
     }));
   }
+  // Codex plugins that were switched off in its settings.
+  const conf=String(await fs.readFile(path.join(home,'.codex/config.toml'),'utf8').catch(()=>'')),off=new Set([...conf.matchAll(/^\[plugins\."([^"@]+)@[^"]*"\]\s*\r?\n((?:(?!\[).*(?:\r?\n|$))*)/gm)].filter(m=>/^\s*enabled\s*=\s*false/m.test(m[2])).map(m=>m[1]));
   for(const agent of ['codex','claude']){
     const root=path.join(home,'.'+agent),plugs=(await Promise.all((await kids(path.join(root,'plugins/cache'))).map(m=>kids(m)))).flat();
     await Promise.all(plugs.map(async plug=>{
@@ -47,7 +49,7 @@ async function scan(home){
         const ui=m.interface||{};
         const commands=await Promise.all((await kids(path.join(dir,'commands'),'file')).filter(f=>f.endsWith('.md')).slice(0,40).map(async f=>({name:path.basename(f,'.md'),text:field(front((await read(dir,path.relative(dir,f)))?.toString('utf8')||''),'description')})));
         let tools=[];try{const j=JSON.parse(await read(dir,'.mcp.json'));tools=Object.keys(j.mcpServers||j).slice(0,20).map(x=>clean(x,60))}catch{}
-        const item={kind:'Plugin',name:clean(m.name),title:clean(ui.displayName)||clean(m.name),publisher:clean(ui.developerName)||clean(m.author?.name),description:clean(ui.shortDescription,700)||clean(m.description,700),version:clean(m.version,40),folder:dir,commands,tools,image:await art(dir,ui.logo)||await art(dir,ui.composerIcon)};
+        const item={kind:'Plugin',name:clean(m.name),title:clean(ui.displayName)||clean(m.name),publisher:clean(ui.developerName)||clean(m.author?.name),description:clean(ui.shortDescription,700)||clean(m.description,700),version:clean(m.version,40),folder:dir,commands,tools,...(agent==='codex'&&off.has(m.name)?{off:true}:{}),image:await art(dir,ui.logo)||await art(dir,ui.composerIcon)};
         add(item,agent);await skills(path.join(dir,'skills'),agent,item);break;
       }
     }));
