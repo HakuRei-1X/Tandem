@@ -38,6 +38,15 @@ powershell -ExecutionPolicy Bypass -File MakePrivate.ps1
 
 The installer appears in `PrivateSetup\<time>\TandemSetup.exe`.
 
+## Credits
+
+Tandem runs these tools and does not include them. They belong to their authors.
+
+- [Oh My Pi (omp)](https://github.com/can1357/oh-my-pi) by Can Bölük, Mario Zechner and Stencil Labs (MIT): gives local and connected models their tools for files and commands.
+- [OpenCode](https://github.com/anomalyco/opencode) (MIT): runs the OpenCode models.
+- Codex by OpenAI and Claude Code by Anthropic: run the Codex and Claude chats.
+- [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT): the AI logos, included in Tandem.
+
 ## License
 
 Tandem is open source under the [Apache License 2.0](LICENSE). You can use, change, share and sell it, but you must credit the author: keep the license and the [NOTICE](NOTICE) file, which names **HakuRei-1X** and links here, in every copy and in anything you build from it.

@@ -138,7 +138,7 @@
     if(p.showPopover){p.popover='manual';p.showPopover()}shut=close;return {p,put,close};
   }
   const make=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(tag==='button')n.type='button';if(text!==undefined)n.textContent=text;return n};
-  const SVG=d=>'<svg viewBox="0 0 16 16" aria-hidden="true">'+d+'</svg>',DIR=SVG('<path d="M1.800 4.500v7.700a.8.8 0 0 0 .8.8h10.800a.8.8 0 0 0 .8-.8V5.300a.8.8 0 0 0-.8-.8H8L6.500 3H2.600a.8.8 0 0 0-.8.8z"/>'),DRIVE=SVG('<rect x="1.800" y="5" width="12.400" height="6" rx="1"/><path d="M11 8h1"/>'),UP=SVG('<path d="M8 13V3.500M4 7.500l4-4 4 4"/>');
+  const SVG=d=>'<svg viewBox="0 0 16 16" aria-hidden="true">'+d+'</svg>',DIR=SVG('<path d="M1.800 4.500v7.700a.8.8 0 0 0 .8.8h10.800a.8.8 0 0 0 .8-.8V5.300a.8.8 0 0 0-.8-.8H8L6.500 3H2.600a.8.8 0 0 0-.8.8z"/>'),DRIVE=SVG('<rect x="1.800" y="5" width="12.400" height="6" rx="1"/><path d="M11 8h1"/>'),UP=SVG('<path d="M8 13V3.500M4 7.500l4-4 4 4"/>'),CLOUD=SVG('<path d="M4.500 12.500a2.800 2.800 0 0 1-.2-5.600 3.900 3.900 0 0 1 7.500.7 2.500 2.500 0 0 1-.3 4.900z"/>');
 
   // When Tandem's server is just starting again, wait for it instead of giving up.
   async function askServer(b,p,say){
@@ -202,9 +202,9 @@
       last=f;count();
     }
     function file(f){
-      const pic=PIC.test(extOf(f.name))&&f.size<12e6,b=row(f.name,pic?'<img alt="" loading="lazy" decoding="async">':FILE,sizeOf(f.size)+' · '+dayOf(f.time),e=>{if(e.detail<2)choose(f,e)});
+      const pic=!f.away&&PIC.test(extOf(f.name))&&f.size<12e6,b=row(f.name,pic?'<img alt="" loading="lazy" decoding="async">':f.away?CLOUD:FILE,f.away?'Online only':sizeOf(f.size)+' · '+dayOf(f.time),e=>{if(e.detail<2)choose(f,e)});
       if(pic){const i=b.firstChild;i.onerror=()=>{const t=document.createElement('template');t.innerHTML=FILE;i.replaceWith(t.content)};i.src=fileSrc(f.path)}
-      b.dataset.file=f.path;b.ondblclick=()=>finish([f]);return b;
+      if(f.away)b.title=f.name+'\nStored online only. Windows downloads it when you choose it.';b.dataset.file=f.path;b.ondblclick=()=>finish([f]);return b;
     }
     let dirs=[],more='';
     function draw(){
@@ -230,7 +230,8 @@
     count();w.put();(async()=>{if(!await show(localStorage.lastFiles||'')&&p.isConnected)await show('');if(p.isConnected)(list.querySelector('.tdRow')||path).focus({preventScroll:true})})();
   })}
   const MIMES={ttf:'font/ttf',otf:'font/otf',woff:'font/woff',woff2:'font/woff2',jfif:'image/jpeg',zip:'application/zip'};
-  async function read(f){const r=await fetch(fileSrc(f.path));if(!r.ok)throw Error('Could not read '+f.name);const b=await r.blob();return new File([b],f.name,{type:MIMES[extOf(f.name)]||(b.type||'').split(';')[0]})}
+  async function read(f){let b;try{const r=await fetch(fileSrc(f.path));if(!r.ok)throw 0;b=await r.blob()}catch{throw Error(f.away?'Windows could not download '+f.name+'. Open OneDrive, check that you are signed in, then try again.':'Could not read '+f.name+'.')}
+    return new File([b],f.name,{type:MIMES[extOf(f.name)]||(b.type||'').split(';')[0]})}
   window.tandemFiles={pick:pickFiles,read};
   // Every file button opens this window instead of the one from Windows.
   document.addEventListener('click',async e=>{

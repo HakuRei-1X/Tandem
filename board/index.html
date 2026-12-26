@@ -1836,7 +1836,7 @@ dlg.setAttribute('aria-label','Profile and settings');
    [['You',[['stats','Activity','<path d="M3 13V8M8 13V3M13 13V6"/>'],['photo','Picture and banner','<circle cx="8" cy="6" r="2.6"/><path d="M3 13.500c.7-2.700 2.600-4 5-4s4.300 1.300 5 4"/>'],['projects','Projects','<path d="M1.800 3.500h4.400l1.500 1.800h6.500v7.700H1.800z"/>']]],
     ['Appearance',[['colors','Accent and colors','<path d="M8 2.200S3.500 7 3.500 9.800a4.500 4.500 0 0 0 9 0C12.500 7 8 2.200 8 2.200z"/>'],['fonts','Fonts','<path d="M3 13 7.200 3h1.600L13 13M4.700 9.300h6.600"/>'],['style','Wallpaper and cursor','<path d="M2 3h12v10H2zM2 11l3.500-3.500L8 10l2-2 4 4"/>']]],
     ['App settings',[['mini','Corner window','<path d="M2 3h12v10H2zM8.500 8.500h4v3h-4z"/>'],['browser','Browser','<circle cx="8" cy="8" r="5.600"/><path d="M2.400 8h11.200M8 2.400c3 3.400 3 7.800 0 11.200M8 2.400c-3 3.400-3 7.800 0 11.200"/>']]]]
-   .map(([t,l])=>'<h4>'+t+'</h4>'+l.map(([k,n,d])=>'<button type="button" data-view="'+k+'"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>'+n+'</button>').join('')).join('')+
+   .map(([t,l])=>'<h4>'+t+'</h4>'+l.map(([k,n,d])=>'<button type="button" title="'+n+'" data-view="'+k+'"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>'+n+'</button>').join('')).join('')+
    '</nav></aside><section class="pfBody"><header><div><h2></h2><p></p></div><button type="button" data-close aria-label="Close profile" title="Close"><svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></header><main tabindex="-1"></main></section>';
  const TITLES={stats:['Activity','Your chats and model usage.'],photo:['Picture and banner','Shown in Tandem only. Saved on this PC.'],projects:['Projects','Organize chats by project name without moving any files.'],colors:['Accent and colors','Color changes apply immediately.'],fonts:['Fonts','Preview and choose fonts for messages and code. Changes apply immediately.'],style:['Wallpaper and cursor','Customize the background and pointer on this PC.'],mini:['Corner window','Choose what appears when you minimize Tandem.'],browser:['Browser','Choose where links from Tandem open.']};
  const main=dlg.querySelector('main'),el=(p,t,s='')=>{const n=document.createElement(t);n.textContent=s;p.append(n);return n};
@@ -1936,10 +1936,11 @@ dlg.setAttribute('aria-label','Profile and settings');
    el(hero,'h2',name);if(handle)el(hero,'span','@'+handle);
    return hero;
  }
+ let unsaved=null; // Picture page changes that are not saved yet. They wait here when you look at another page.
  async function editImages(){
    const id=ticket;await picturesReady;if(ticket!==id||!dlg.open)return;
    const draft={},urls={},targets={},controls={};
-   let active='photo',pending=0;
+   let active='photo',pending=0,ready=false;
    const preview=identity(main,preferredName||'Your profile',' ',true);
    preview.classList.add('pfPreview');
    const hint=el(main,'p','Select the picture or banner to edit its crop.');
@@ -1980,12 +1981,20 @@ dlg.setAttribute('aria-label','Profile and settings');
      d.onclose=()=>{observer.disconnect();URL.revokeObjectURL(url);d.remove()};
      d.showModal();stage.focus();observer.observe(stage);draw();
    }
-   const handle=el(el(main,'label','Profile handle'),'input');handle.maxLength=32;handle.placeholder='Optional';handle.value=prefs.handle||'';
-   handle.oninput=()=>preview.querySelector('span').textContent=handle.value.trim().replace(/^@*/,'@').replace(/^@$/,'');
-   handle.oninput();
+   const keep=unsaved,first={...images},myName=el(el(main,'label','Name'),'input');myName.maxLength=48;myName.placeholder='Your name';myName.autocomplete='nickname';myName.value=keep?.name??preferredName;
+   const handle=el(el(main,'label','Profile handle'),'input');handle.maxLength=32;handle.placeholder='Optional';handle.value=keep?.handle??(prefs.handle||'');
+   const tidy=v=>v.trim().replace(/^@+/,''),same=(a,b)=>!a&&!b||!!a&&!!b&&a.file===b.file&&a.x===b.x&&a.y===b.y&&a.zoom===b.zoom;
+   // Save is only on when there is something to save.
+   function touched(){
+     const dirty=myName.value.trim()!==preferredName||tidy(handle.value)!==(prefs.handle||'')||['photo','banner'].some(k=>!same(draft[k],first[k]));
+     unsaved=dirty?{draft,name:myName.value,handle:handle.value}:null;save.disabled=!dirty||pending>0;cancel.disabled=!dirty;
+     hint.textContent=dirty?'Not saved yet.':'Select the picture or banner to edit its crop.';
+   }
+   handle.oninput=()=>{const v=tidy(handle.value);preview.querySelector('span').textContent=v?'@'+v:'';touched()};
+   myName.oninput=()=>{const v=myName.value.trim()||'Your profile';preview.querySelector('h2').textContent=v;preview.querySelector('.pfAvatar').textContent=v.split(/\s+/).slice(0,2).map(w=>Array.from(w)[0]).join('').toUpperCase();touched()};
+   myName.onkeydown=handle.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();save.click()}};
    const buttons=el(main,'div');buttons.className='imageActions';
-   el(buttons,'button','Edit name').onclick=()=>{dlg.close();editProfile()};
-   el(buttons,'button','Cancel').onclick=()=>showProfile();
+   const cancel=el(buttons,'button','Undo changes');cancel.onclick=()=>{unsaved=null;showProfile('photo')};
    const save=el(buttons,'button','Save changes');save.className='saveImages';
    releasePreview=()=>{for(const url of Object.values(urls))if(url)URL.revokeObjectURL(url)};
    function paint(key){
@@ -2003,7 +2012,7 @@ dlg.setAttribute('aria-label','Profile and settings');
    function change(key,item){
      if(urls[key])URL.revokeObjectURL(urls[key]);
      draft[key]=item;urls[key]=item?URL.createObjectURL(item.file):'';
-     paint(key);
+     paint(key);if(ready)touched();
    }
    for(const [key,title] of [['photo','Picture'],['banner','Banner']]){
      const node=targets[key]=preview.querySelector(key==='photo'?'.pfAvatar':'.pfBanner');
@@ -2012,32 +2021,35 @@ dlg.setAttribute('aria-label','Profile and settings');
      el(actions,'button','Choose '+title.toLowerCase()).onclick=()=>input.click();
      input.onchange=async()=>{
        const file=input.files[0];input.value='';if(!file)return;
-       pending++;save.disabled=true;
+       pending++;touched();let bad=false;
        try{
          const item=await decode(file);if(id!==ticket||!dlg.open)return;
          crop(key,item);
-       }catch{hint.textContent='Choose a readable GIF, PNG, JPEG, WebP or BMP.'}
-       finally{save.disabled=!!(--pending)}
+       }catch{bad=true}
+       finally{pending--;touched();if(bad)hint.textContent='That file is not a picture Tandem can read. Choose a GIF, PNG, JPEG, WebP or BMP.'}
      };
-     change(key,images[key]?{...images[key]}:null);
+     const now=keep?keep.draft[key]:images[key];change(key,now?{...now}:null);
      node.onclick=()=>{select(key);if(draft[key])crop(key,draft[key]);else input.click()};
      node.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();node.click()}};
    }
-   el(actions,'button','Use GitHub picture').onclick=async e=>{const b=e.currentTarget;b.disabled=true;if(await window.githubPhoto(false)&&ticket===id&&dlg.open)showProfile('photo');else b.disabled=false};
+   el(actions,'button','Use GitHub picture').onclick=async e=>{const b=e.currentTarget;b.disabled=true;const had=prefs.handle||'';if(await window.githubPhoto(false)&&ticket===id&&dlg.open){if(tidy(handle.value)===had)handle.value=prefs.handle||'';first.photo=images.photo;handle.oninput();change('photo',{...images.photo});select('photo')}b.disabled=false};
    actions.append(remove);
    select(draft.photo?'photo':draft.banner?'banner':'photo');
+   ready=true;handle.oninput();myName.oninput();
    remove.onclick=()=>{change(active,null);select(active==='photo'?'banner':'photo')};
    save.onclick=async()=>{
-     if(pending)return;
+     if(pending||save.disabled)return;
      main.inert=true;
      try{
+       const called=myName.value.trim();
+       if(called!==preferredName){const r=await(await post('/profile',{name:called})).json();if(!r.ok)throw Error(r.error);preferredName=r.displayName;window.refreshHomeIdentity?.();window.paintMe?.()}
        const tx=(await db).transaction('media','readwrite'),store=tx.objectStore('media');
        store.put(draft,'profileImages');store.delete('photo');
        await new Promise((ok,no)=>{tx.oncomplete=ok;tx.onabort=no});
        if(draft.photo)delete prefs.githubPhoto;else prefs.githubPhoto=false;
-       installImages(draft);prefs.handle=handle.value.trim().replace(/^@+/,'');apply();
-       if(ticket===id&&dlg.open)showProfile();
-     }catch{hint.textContent='Could not save. Try a smaller image or check available storage.'}
+       installImages({...draft});prefs.handle=tidy(handle.value);unsaved=null;apply();toast('Saved');
+       if(ticket===id&&dlg.open)showProfile('photo');
+     }catch(e){hint.textContent=e?.message?'Could not save: '+e.message:'Could not save. Try a smaller image or check available storage.'}
      finally{main.inert=false}
    };
  }
@@ -2104,7 +2116,7 @@ dlg.setAttribute('aria-label','Profile and settings');
    await drawCursor(cur);setWall(localStorage.wallpaper?null:bg);
  }).catch(()=>toast('Could not restore custom images.'));
  function control(name,key,type,def,min,max,step){
-   const label=el(main,'label',name),field=el(label,Array.isArray(type)?'select':'input');
+   const label=el(main,'label',name),field=el(label,Array.isArray(type)?'select':'input');label.dataset.key=key;
    if(Array.isArray(type))type.forEach(v=>field.add(new Option(v,v)));
    else{field.type=type;if(type==='range')Object.assign(field,{min,max,step})}
    field.value=prefs[key]??def;
@@ -2117,10 +2129,10 @@ dlg.setAttribute('aria-label','Profile and settings');
    };
  }
  function upload(name,key){
-   const label=el(main,'label',name),input=el(label,'input');
-   input.type='file';input.accept='image/png,image/webp,image/jpeg,image/bmp';
+   const label=el(main,'label',name),input=el(label,'input'),b=el(label,'button',(key==='wall'?wall:cursor)?'Replace':'Choose file');b.type='button';b.onclick=()=>input.click();
+   input.hidden=true;input.dataset.image=key;input.type='file';input.accept='image/png,image/webp,image/jpeg,image/bmp';
    input.onchange=async()=>{
-     const f=input.files[0];if(!f)return;
+     const f=input.files[0];input.value='';if(!f)return;
      try{
        if(!input.accept.split(',').includes(f.type))throw Error();
        if(key==='cursor')await drawCursor(f);else (await createImageBitmap(f)).close();
@@ -2214,11 +2226,17 @@ dlg.setAttribute('aria-label','Profile and settings');
    el(main,'h3','Cursor');
    control('Style','shape',['System','Arrow','Ring','Upload'],'System');
    upload('Upload cursor image','cursor');
+   const shape=main.querySelector('label.pf-select select'),change=shape.oninput;
+   // 'Upload' without a picture does nothing, so ask for the picture instead.
+   shape.oninput=async()=>{if(shape.value==='Upload'&&!cursor){shape.value=prefs.shape||'System';main.querySelector('input[data-image=cursor]').click();return}await change();fits()};
    if(cursor){const img=el(main,'img');img.src=cursor;img.alt='Uploaded cursor';img.className='cursorSample'}
    control('Pointer color · Arrow and Ring','pointer','color',themeHex());
    control('Size (px)','width','range',32,16,72,2);
    control('Click point from left (%)','x','range',0,0,100,1);
    control('Click point from top (%)','y','range',0,0,100,1);
+   // Only the settings that the chosen pointer uses are on.
+   function fits(){const s=prefs.shape||'System',on={pointer:s==='Arrow'||s==='Ring',width:s!=='System',x:s==='Upload',y:s==='Upload'};for(const l of main.querySelectorAll('label[data-key]'))if(l.dataset.key in on){l.classList.toggle('off',!on[l.dataset.key]);l.lastChild.previousSibling.disabled=!on[l.dataset.key]}}
+   fits();
    el(main,'p','Click points apply to uploaded cursors. Use a transparent PNG for a cutout.');
    reset(['shape','width','x','y','pointer','dim'],view);
  }
@@ -2406,9 +2424,11 @@ dlg.setAttribute('aria-label','Profile and settings');
      if(view==='projects')await projectView(data);else stats(data.rows,data.archive);
    }catch{main.replaceChildren();el(main,'p','Could not load activity. Restart Tandem to load the updated backend.')}
  };
- dlg.onclose=()=>{releasePreview?.();releasePreview=null};
+ dlg.onclose=()=>{releasePreview?.();releasePreview=null;if(unsaved)toast('Your profile changes are not saved yet. Open Picture and banner to save them.')};
  dlg.querySelector('[data-close]').onclick=()=>dlg.close();
- dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
+ // Only a click that also began outside closes it: not selecting text past the edge, and not closing a menu or file window.
+ let outside=false;dlg.addEventListener('pointerdown',e=>outside=e.target===dlg&&!dlg.querySelector('.tdPop,.pickMenu'),true);
+ dlg.addEventListener('click',e=>{if(e.target===dlg&&outside)dlg.close()});
  dlg.querySelectorAll('nav button,.pfMe').forEach(b=>b.onclick=()=>showProfile(b.dataset.view));
  document.getElementById('usageBtn').onclick=()=>showProfile();
 })();

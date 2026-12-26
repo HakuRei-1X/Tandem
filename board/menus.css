@@ -62,8 +62,8 @@ select.pickOpen{border-color:rgb(var(--acc))!important}
 #profileDlg legend{padding:0 0 6px}
 #profileDlg :is(input,select,textarea){width:100%;box-sizing:border-box;padding:9px 11px;border-radius:var(--r,4px);border:1px solid var(--mn-line);background-color:#101013;color:inherit;font:400 14px/1.5 var(--sans)}
 #profileDlg textarea{resize:vertical}
-#profileDlg button{height:34px;padding:0 14px;border-radius:var(--r,4px);border:1px solid var(--mn-line);color:inherit;font:600 13px var(--sans);cursor:pointer}
-#profileDlg button:hover{background:var(--mn-hover)}
+#profileDlg button:where(:not(.tdPop *,.pickMenu *)){height:34px;padding:0 14px;border-radius:var(--r,4px);border:1px solid var(--mn-line);color:inherit;font:600 13px var(--sans);cursor:pointer}
+#profileDlg button:where(:not(.tdPop *,.pickMenu *)):hover{background:var(--mn-hover)}
 #profileDlg .prSeg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
 #profileDlg .prSeg button[aria-pressed=true]{border-color:rgb(var(--acc));background:rgba(var(--acc),.14)}
 #profileDlg .prCardRow{display:flex;gap:8px}

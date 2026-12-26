@@ -63,7 +63,7 @@ async function folders(p,env){
   const dirs=(await Promise.all(list.filter(e=>!/^\$|^System Volume Information$/i.test(e.name)).map(async e=>e.isDirectory()||e.isSymbolicLink()&&await within(isDir(path.join(p,e.name)),1500)?e.name:''))).filter(Boolean).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
   const up=path.dirname(p);return {path:p,parent:up===p?'':up,more:dirs.length>1000,dirs:dirs.slice(0,1000).map(name=>({name,path:path.join(p,name)}))};
 }
-// The same for files. ext: which endings to show, or none for all. Newest first.
+// The same for files. away: only in the cloud (OneDrive), nothing of it is on this PC. ext: which endings to show, or none for all. Newest first.
 async function files(p,ext,env){
   const typed=String(p||'').trim().replace(/^"|"$/g,'');
   if(/^[a-z]:[\\/]./i.test(typed)){const s=await within(fs.promises.stat(typed),1500);if(s?.isFile())return {file:{name:path.basename(typed),path:path.resolve(typed),size:s.size}}}
@@ -71,7 +71,7 @@ async function files(p,ext,env){
   const want=new Set((Array.isArray(ext)?ext:[]).map(x=>String(x).toLowerCase())),out=[];
   let list=[];try{list=await fs.promises.readdir(d.path,{withFileTypes:true})}catch{}
   await Promise.all(list.filter(e=>!e.isDirectory()&&!/^(?:desktop\.ini|thumbs\.db|ntuser\.)/i.test(e.name)&&(!want.size||want.has(path.extname(e.name).slice(1).toLowerCase()))).slice(0,5000).map(async e=>{
-    const f=path.join(d.path,e.name),s=await within(fs.promises.stat(f),1500);if(s?.isFile())out.push({name:e.name,path:f,size:s.size,time:s.mtimeMs})}));
+    const f=path.join(d.path,e.name),s=await within(fs.promises.stat(f),1500);if(s?.isFile())out.push({name:e.name,path:f,size:s.size,time:s.mtimeMs,...(s.size>4096&&s.blocks===0?{away:true}:{})})}));
   out.sort((a,b)=>b.time-a.time);return {...d,moreFiles:out.length>500,files:out.slice(0,500)};
 }
 async function newFolder(p,name){
