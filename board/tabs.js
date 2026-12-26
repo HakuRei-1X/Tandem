@@ -1969,6 +1969,12 @@
     if(!mem.max)return transcript(t,m);const all=transcript(t,m,2000,200000);let left=Math.max(6000,(mem.max-(mem.provider==='claude'||mem.provider==='codex'||isLocalAgent(mem)?16000:4000))*3-m.prompt.length),i=all.length;
     while(i>0&&(left-=all[i-1].text.length+20)>=0)i--;return all.slice(Math.min(i,Math.max(0,all.length-1)));
   }
+  // Your profile counts Codex and Claude from their own history, and plain local chats in askLocal. This adds connected AIs and local models that worked with tools.
+  function countTokens(t,mem,m,worked){
+    if(t.temp||mem.kind==='agent'||mem.provider!=='cloud'&&!(mem.provider==='local'&&worked))return;
+    const u=m.use,known=!!(u&&(u.in||u.out));if(!known&&!m.text&&!m.ctx?.used)return;
+    post('/activity',{action:'record',agent:mem.provider,msg:m.id,project:t.cwd?folderName(t.cwd):'',inputTokens:known?u.in:undefined,outputTokens:known?u.out:undefined,estimated:!known||!!u.about,effort:'',duration:m.end-m.time,chat:t.id,model:String(mem.model).replace(/^local:/,''),length:(m.prompt||'').length||1,output:(m.text||'').length,tokens:known?u.in+u.out:m.ctx?.used||0}).catch(()=>{});
+  }
   async function turn(t,mem,text,r,m,extra){
     // Only team roles get the reminder; steer and retry turns keep the one they already have.
     const pr=P.get(mem.id);
@@ -1986,13 +1992,14 @@
     Object.assign(m,{time:j?.time||Date.now(),prompt:text,text:'',error:'',stats:'',note:'',steps:[],asks:[],ctx:undefined,use:undefined,fresh:undefined,cut:undefined,capped:undefined,subs:undefined,think:'',thinkMs:0,thinkEnd:0,thinks:[],heard:Date.now(),streaming:true},extra?.role?{}:{files:undefined,before:undefined,after:undefined,undone:undefined},extra||{});
     const ctl=new AbortController();r.ctls.add(ctl);r.by.set(m.id,ctl);const t0=performance.now()-(Date.now()-m.time);
     if(T.active===t.id)paintPage();
+    let worked=false;
     try{for(let tries=0;;)try{
       if(mem.kind!=='agent'&&!aside(m))await readFiles(t);
       m.kit=m.role||m.step||aside(m)?'':await roleKit(t,mem,m.prompt);Object.defineProperty(m,'plugs',{value:aside(m)?undefined:await window.tandemPlugs?.keys(mem,m.prompt),writable:true,configurable:true,enumerable:false});
       if(m.pc&&!pcReady(mem)){await loadKit();if(!pcReady(mem))throw Error(mem.label+" can't use the PC because omp wasn't found. Add it in Set up Tandem, then try again.")}
       if(m.role==='builder'&&!looksOnly(mem)&&mem.kind!=='agent'&&(mem.provider==='cloud'||mem.provider==='local')&&!isLocalAgent(mem)&&!kitFor(mem)){await loadKit();if(!kitFor(mem))throw Error(mem.label+" can't use tools because omp wasn't found. Add it in Set up Tandem, then send again.")}
       if(mem.kind==='agent')await askAgent(t,mem,m,ctl);
-      else if(works(t,mem,m))await askHarness(t,mem,m,ctl);
+      else if(works(t,mem,m)){worked=true;await askHarness(t,mem,m,ctl)}
       else if(mem.provider==='cloud'||(mem.provider==='local'&&!isLocalAgent(mem)))await askLocal(t,mem,m,ctl);
       else await askExtra(t,mem,m,ctl);
       break;
@@ -2005,7 +2012,7 @@
       m.stats=((performance.now()-t0)/1000).toFixed(1)+'s'+(m.ctx?' · context '+ctxText(m.ctx):'');
     }catch(e){if(leaving)return new Promise(()=>{}); // The page is going away; the next one carries on.
       m.error=ctl.sick||(e.name==='AbortError'||ctl.signal.aborted?'Stopped':e.message);if(ctl.steer){m.error='';m.stats='redirected'}else if(m.error==='Stopped'&&!ctl.one)r.stopped=true}
-    finally{r.ctls.delete(ctl);r.by.delete(m.id);if(!leaving){m.streaming=false;m.end=Date.now();m.note='';if(j){j.done=true;j.error=m.error;delete j.job}persist(t);saveLive();window.tandemPlus?.done(t,m);if(T.active===t.id){paintPage()}}}
+    finally{r.ctls.delete(ctl);r.by.delete(m.id);if(!leaving){m.streaming=false;m.end=Date.now();m.note='';if(j){j.done=true;j.error=m.error;delete j.job}countTokens(t,mem,m,worked);persist(t);saveLive();window.tandemPlus?.done(t,m);if(T.active===t.id){paintPage()}}}
     if(ctl.steer&&!r.stopped){
       const part=m.text;if(!part&&!m.steps.length)t.msgs.splice(t.msgs.indexOf(m),1);
       const next=text+(part?'\n\n[You had started to answer]\n'+part.slice(-3000):'')+'\n\n[The user added this while you were working. Follow it]\n'+ctl.steer;if(j){j.steer=next;saveLive()}

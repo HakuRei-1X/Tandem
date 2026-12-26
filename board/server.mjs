@@ -218,6 +218,19 @@ function saveActivity(){
   try{fs.writeFileSync(statsPath+'.tmp',JSON.stringify(activity));fs.renameSync(statsPath+'.tmp',statsPath)}
   catch(e){console.warn('Profile save failed',e.code)}
 }
+// Replies of connected AIs from before 1.7.13 were not counted. Their numbers are in the saved chats. Looked at once per start.
+let oldCloud=false;
+function countOldCloud(){
+  if(oldCloud)return;oldCloud=true;const have=new Set(activity.map(r=>r.msg).filter(Boolean)),limit=cutoff();let n=0;
+  for(const c of chatLog.list())for(const m of c.temp?[]:c.msgs||[]){
+    if(m.provider!=='cloud'||!m.id||have.has(m.id)||m.streaming||!(m.time>=limit))continue;
+    const used=(+m.use?.in||0)+(+m.use?.out||0)||+m.ctx?.used||0;if(!used&&!m.text)continue;
+    const row=usageEntry('cloud',String(m.model||''),c.id,c.cwd?path.basename(c.cwd):'',m.time,m.prompt,m.text,used);
+    row.msg=m.id;row.meter=2;row.estimated||=!m.use||!!m.use.about;if(m.use){row.inputTokens=+m.use.in||0;row.outputTokens=+m.use.out||0}
+    have.add(m.id);activity.push(row);n++;
+  }
+  if(n)saveActivity();
+}
 function usageEntry(agent,model,chat,project,time,prompt,answer,tokens){
   return {agent,model,chat,project,time,duration:0,length:String(prompt||'').length,
     tokens:tokens||Math.ceil((String(prompt||'').length+String(answer||'').length)/4),estimated:!tokens};
@@ -2649,7 +2662,7 @@ case '/turn-changes': {
       }
       if(b.action==='record'){
         const count=n=>Number.isSafeInteger(n)&&n>=0&&n<100000000?n:0;
-        const row=usageEntry('local',String(b.model||'').slice(0,300),String(b.chat||'').slice(0,64),'',Date.now(),'','',count(b.tokens));
+        const row=usageEntry(b.agent==='cloud'?'cloud':'local',String(b.model||'').slice(0,300),String(b.chat||'').slice(0,64),String(b.project||'').slice(0,120),Date.now(),'','',count(b.tokens));if(b.msg)row.msg=String(b.msg).slice(0,64);
         row.length=count(b.length);row.duration=count(b.duration);row.effort=['think','fast'].includes(b.effort)?b.effort:'';
         if(!row.length)return json({error:'Missing prompt length'},400);
         if(row.estimated)row.tokens=Math.ceil((row.length+count(b.output))/4);
@@ -2659,7 +2672,7 @@ case '/turn-changes': {
         }
         activity.push(row);saveActivity();return json({ok:true});
       }
-      await Promise.all(usageHistory.map(h=>h.sync()));const all=usageHistory.reduce((rows,h)=>h.merge(rows),activity);
+      countOldCloud();await Promise.all(usageHistory.map(h=>h.sync()));const all=usageHistory.reduce((rows,h)=>h.merge(rows),activity);
       return json({rows:all.filter(x=>!x.daily&&x.time>=cutoff()),archive:all.filter(x=>x.daily||x.time<cutoff()).map(({time,tokens,duration,estimated})=>({time,tokens,duration,estimated})),chats:localHistory.handle({action:'list'}).chats});
     }
     case '/profile': {

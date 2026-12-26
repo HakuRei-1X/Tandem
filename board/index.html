@@ -2255,7 +2255,9 @@ dlg.setAttribute('aria-label','Profile and settings');
    reset(['shape','width','x','y','pointer','dim'],view);
  }
  const fmt=n=>n.toLocaleString(),label=a=>({codex:'Codex',claude:'Claude',local:'Local'})[a]||a;
- function paint(a){return a==='codex'?'#c9ccd4':a==='claude'?'#ff996b':a.includes('Qwen')?'#b19aff':a.includes('Hermes')?'#efd174':'rgb(var(--acc))'}
+ // A connected AI goes by the name of its connection, such as DeepSeek or OpenRouter.
+ const tints=new Map(),cloudName=r=>{const via=r.model.split(':')[0],own=window.tandemConnect?.name(r.model)||'',ai=window.tandemAI?.list.find(x=>x.id===via),n=via==='opencode'?'OpenCode':ai?.name||own||'Connected AI';if(!tints.has(n))tints.set(n,'rgb('+(ai?.rgb||window.tandemAI?.of({provider:'cloud',model:r.model})?.rgb||'140,190,170')+')');return n};
+ function paint(a){return tints.has(a)?tints.get(a):a==='codex'?'#c9ccd4':a==='claude'?'#ff996b':a.includes('Qwen')?'#b19aff':a.includes('Hermes')?'#efd174':'rgb(var(--acc))'}
  function stats(rows,archive=[]){
    const dayId=t=>{const d=new Date(t);return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000};
    const today=dayId(Date.now()),start=today-89;
@@ -2289,12 +2291,12 @@ dlg.setAttribute('aria-label','Profile and settings');
      const names=[...counts].filter(([,n])=>n===max).map(([k])=>k==='think'?'Thinking':k[0].toUpperCase()+k.slice(1));
      return 'Top effort · '+(names.join(' / ')||'Unrecorded');
    }
-   const cardOf=r=>label(r.agent)+(r.agent==='local'&&r.model?' · '+r.model:'');
+   const cardOf=r=>r.agent==='cloud'?cloudName(r):label(r.agent)+(r.agent==='local'&&r.model?' · '+r.model:'');
    let largest,total=0;
    for(const r of rows){
-     const ai=r.agent==='local'?r.model||'Local':r.agent;
+     const ai=r.agent==='cloud'?cloudName(r):r.agent==='local'?r.model||'Local':r.agent;
      const map=daily[dayId(r.time)-start];map.set(ai,(map.get(ai)||0)+r.tokens);
-     const id=cardOf(r),m=models.get(id)||{ai,agent:r.agent,count:0,tokens:0,used:new Map()};m.count++;if(r.agent!=='local'){const v=r.model||'Model not recorded';m.used.set(v,(m.used.get(v)||0)+1)}m.tokens+=r.tokens;models.set(id,m);
+     const id=cardOf(r),m=models.get(id)||{ai,agent:r.agent,model:r.model,count:0,tokens:0,used:new Map()};m.count++;if(r.agent!=='local'){const v=(r.agent==='cloud'?r.model.slice(r.model.indexOf(':')+1):r.model)||'Model not recorded';m.used.set(v,(m.used.get(v)||0)+1)}m.tokens+=r.tokens;models.set(id,m);
      total+=r.tokens;if(!largest||largest.length<r.length)largest=r;
      const p=chatProject(r.agent,r.chat)||r.project;
      if(p){if(!rank.has(p))rank.set(p,[]);rank.get(p).push(r)}
@@ -2375,7 +2377,7 @@ dlg.setAttribute('aria-label','Profile and settings');
    const cards=section('div','pfModelCards');
    for(const [name,m] of [...models].sort((a,b)=>b[1].count-a[1].count)){
      const card=section('div','pfModelCard',cards);const line=section('div','usageLine',card);line.style.color=paint(m.ai);
-     const mark=el(line,'span');if(m.agent==='local')mark.textContent='✦';else mark.innerHTML=icon(m.agent);
+     const mark=el(line,'span');if(m.agent==='local')mark.textContent='✦';else mark.innerHTML=m.agent==='cloud'?window.tandemAI?.badge({provider:'cloud',model:m.model})||'✦':icon(m.agent);
 
      const modelRows=rows.filter(r=>cardOf(r)===name);
      el(line,'strong',name);el(line,'span',fmt(m.count)+(m.count===1?' prompt':' prompts')+' · '+(modelRows.some(r=>r.estimated)?'≈ ':'')+fmt(m.tokens)+' tokens');
@@ -2397,11 +2399,11 @@ dlg.setAttribute('aria-label','Profile and settings');
      });
    }
    if(!models.size)el(main,'p','Send a message to start tracking activity.');
-   if(largest)el(main,'p','Longest prompt · '+fmt(largest.length)+' characters · '+label(largest.agent)+' · '+new Date(largest.time).toLocaleDateString());
+   if(largest)el(main,'p','Longest prompt · '+fmt(largest.length)+' characters · '+cardOf(largest)+' · '+new Date(largest.time).toLocaleDateString());
    const approx=rows.filter(r=>r.estimated);
    const how=el(main,'details');how.className='pfHow';el(how,'summary','How this is counted');
    el(how,'p',fmt(rows.length-approx.length)+' metered entries · '+fmt(approx.length)+' estimated · '+fmt(approx.reduce((n,r)=>n+r.tokens,0))+' estimated tokens');
-   el(how,'p','Claude and Codex are counted from their own history on this PC, so their own apps are included too. Counts include repeated context, cached input and output across model calls. They do not represent cost. Lifetime starts with available history. Older Local chats use their last update date.');
+   el(how,'p','Claude and Codex are counted from their own history on this PC, so their own apps are included too. Connected AIs are counted from their replies in Tandem. Counts include repeated context, cached input and output across model calls. They do not represent cost. Lifetime starts with available history. Older Local chats use their last update date.');
  }
  async function projectView(data){
    const agents=await fetch('/history').then(r=>r.json());
