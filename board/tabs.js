@@ -2209,12 +2209,12 @@
   // Text typed but not sent survives a reload.
   addEventListener('pagehide',()=>{if(box.value)sessionStorage.cxDraft=box.value;else delete sessionStorage.cxDraft});
   if(sessionStorage.cxDraft){box.value=sessionStorage.cxDraft;delete sessionStorage.cxDraft;requestAnimationFrame(grow)}
-  Ghost.bind(box,'sandbox',()=>{const t=cur();return (t?.msgs||[]).slice(-24).filter(m=>m.text&&!m.streaming&&!m.event).map(m=>({role:m.who==='you'?'user':'agent',text:m.text,time:m.time}))});
+  Ghost.bind(box,'sandbox',()=>{const t=cur();return (t?.msgs||[]).slice(-24).filter(m=>m.text&&!m.streaming&&!m.event).map(m=>({role:m.who==='you'?'user':'agent',text:m.text,time:m.time}))},()=>!!T.active&&runs.has(T.active));
 
   // ---------- rendering: rows are built once and patched; streaming text renders at most every 90 ms ----------
   const memberOf=(t,m)=>members(t).find(x=>x.id===m.who)||m;
   // One element per message per view: the shared log ('log') and each member's pane ('p:<id>').
-  const PRE=m=>{let s=String(m.text||'').replace(SHOWN,'');if(s.includes('BUTTON:'))s=window.tandemGo.strip(s);return m.role?window.teamView.pretty(s,!m.streaming):s};
+  const PRE=m=>{let s=String(m.text||'').replace(SHOWN,'');if(s.includes('BUTTON:'))s=window.tandemGo.strip(s);if(m.side){const l=m.streaming?[]:window.teamView.parseTasks(s);s=s.replace(/\n*```tasks[\s\S]*?(?:```|$)/g,'').trimEnd();return l.length?s+'\n\n*Added to the work: '+l.map(x=>x.title.replace(/[*`_]/g,'')).join(', ')+'*':s}return m.role?window.teamView.pretty(s,!m.streaming):s};
   function row(t,m,view='log'){
     const key=view+'|'+m.id;let el=els.get(key);
     if(!el){el=document.createElement('article');el.className='cxMsg';el.key=key;els.set(key,el)}

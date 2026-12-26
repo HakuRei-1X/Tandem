@@ -1171,7 +1171,7 @@ const Ghost=(()=>{
       .filter(m=>!m.queued&&!m.cancelled&&m.text&&(m.role==='agent'||m.role==='user'))
       .sort((a,b)=>b.time-a.time).slice(0,6);
     const partial=input.slice(-32).match(/[a-z][\w.-]{2,}$/i)?.[0];
-    let word='',topic='',phraseTail='',best=0;
+    let word='',phraseTail='',best=0;
     const typed=input.slice(-100).match(/(?:^|\s)([a-z-]{2,}(?: +[a-z-]+){0,2} +[a-z-]*)$/i)?.[1];
     for(const m of turns){
       const text=m.text.slice(-1200).replace(/```[\s\S]*?(?:```|$)|\S*(?:@|:\/\/|[\\/]|=)\S*|[A-Za-z0-9_-]{24,}/g,' ');
@@ -1192,27 +1192,20 @@ const Ghost=(()=>{
         const match=text.match(/\b[a-z][a-z.-]{3,30}\b/gi)?.find(w=>w.toLowerCase().startsWith(partial)&&w.length>partial.length&&!w.endsWith('.'));
         if(match)word=match.slice(partial.length);
       }
-      if(!topic&&m.role==='user'){
-        const phrase=text.match(/\b(?:the|my|this|improve|fix|add|update|redesign|check|test)\s+(?:the |a |an )?([a-z][a-z-]*(?: +[a-z][a-z-]*){0,4})/i)?.[1];
-        const subject=phrase?.split(/\b(?:and|or|to|so|for|in|on|of|from|is|are|it|that|when|with|but|can|please|i|you|still|also)\b/i)[0].trim();
-        if(subject?.length>=3)topic=subject;
-      }
     }
-    return {topic,word,phraseTail};
+    return {word,phraseTail};
   }
   function complete(f) {
     const {ta,k}=f;
     const last=f.turns().filter(m=>m.role==='agent').at(-1);const x=last?.text.trim().slice(-1700)||'';
     sug[k]=!x?'':/failed|blocked|couldn['’]t|permission|unavailable|can['’]t|unable to/i.test(x)?common[4]:/\?\s*$/.test(x)?'Go ahead and verify the result':/\b(?:passed|verified|tested|checks? pass)\b/i.test(x)?common[3]:/\b(?:wrote|created|built|implemented|saved|updated|fixed|added|changed)\b/i.test(x)?common[2]:common[0];
     if(f.composing||f.dismissed||!sug[k] && !ta.value||ta.selectionStart!==ta.value.length||ta.selectionEnd!==ta.selectionStart||ta.value.includes('\n'))return '';
-    const {topic,word,phraseTail}=contextual(ta.value.toLowerCase(),f.turns);
-    const follow=topic?['Test the '+topic,'Show me what changed in the '+topic,'Check the '+topic+' for errors','Improve the '+topic,'Fix the '+topic]:[];
-    const hint=follow.length&&sug[k]===common[2]?follow[0]:
-      follow.length&&sug[k]===common[3]?follow[1]:sug[k];
-    if(!ta.value)return hint;
+    // Never your own words handed back to you, and nothing in an empty box while they work.
+    const {word,phraseTail}=contextual(ta.value.toLowerCase(),f.turns),hint=sug[k];
+    if(!ta.value)return f.busy?.()?'':hint;
     if(ta.value.trim().length<2&&!sug[k])return '';
     const t=ta.value.toLowerCase();
-    const candidates=[hint,...follow,...common];
+    const candidates=[hint,...common];
     const result=candidates.find(x=>x&&x.toLowerCase().startsWith(t)&&x.length>t.length);
     return phraseTail||(result?result.slice(t.length):word);
   }
@@ -1242,13 +1235,13 @@ const Ghost=(()=>{
     ta.dispatchEvent(new Event('input',{bubbles:true}));ta.focus();
     return true;
   }
-  function bind(ta,k,turns) {
+  function bind(ta,k,turns,busy) {
     const wrap=document.createElement('div'),ghost=document.createElement('div'),hint=document.createElement('button');
     wrap.className='predict';ghost.className='prediction';ghost.ariaHidden='true';
     hint.type='button';hint.className='tabHint';hint.tabIndex=-1;hint.textContent='Tab';
     hint.setAttribute('aria-label','Insert suggested text');
     ta.before(wrap);wrap.append(ghost,ta,hint);
-    const f={ta,k,ghost,hint,turns};fields.push(f);
+    const f={ta,k,ghost,hint,turns,busy};fields.push(f);
     hint.onmousedown=e=>e.preventDefault();hint.onclick=()=>accept(f);
     // Keep history matching off the typing path. Tab still completes synchronously.
     ta.addEventListener('input',()=>{

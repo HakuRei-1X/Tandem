@@ -34,9 +34,12 @@ try{await p.waitFor("window.tandemTabs&&tandemTabs.active&&TOKEN");await sl(900)
   const first=await p.eval(cur+".msgs.find(m=>m.role==='builder'&&m.streaming).id");
   await say('Use George for the voice, not Brian');ok(await p.eval(building)&&!await p.eval("("+cur+".queue||[]).length"),name+': a change stops nobody and waits in no line',await show());
   ok(!await p.eval("[...document.querySelectorAll('.cxComposer button')].filter(b=>b.getClientRects().length&&/^(Steer|Ask now|Send now|Pause)$/.test(b.textContent)).length"),name+': there is nothing to choose');
+  ok(await p.eval("document.querySelector('.cxComposer .tabHint').hidden"),name+': nothing is suggested in the box while they work');
   await say('PLAINWISH make it blue');
   await p.waitFor('!'+running,100000);const v=await p.eval(cur+".pipe"),c=t.calls().slice(n);
   ok(v.stage==='done'&&v.tasks.some(x=>/George/.test(x.title)&&x.state==='ok')&&v.tasks.some(x=>/make it blue/.test(x.title)&&x.state==='ok'),name+': both changes became tasks and were built',[v.stage,v.tasks.map(x=>[x.title,x.state]),await show()]);
+  const seen=await p.eval("document.querySelector('#tabPage').innerText");ok(/Added to the work: Extra Use George/.test(seen)&&!/\[\s*\{/.test(seen),name+': the added task is one plain line, no code',seen.slice(-1500));
+  ok(!/George|Brian|blue/i.test(await p.eval("document.querySelector('.cxComposer .prediction').textContent")),name+': your own words are not offered back');
   ok(await p.eval(cur+".msgs.find(m=>m.id==="+JSON.stringify(first)+").error")===''&&!await p.eval(cur+".msgs.some(m=>m.error)"),name+': the running worker was never cut off',await show());
   ok(c.some(x=>/You are the auditor|\[Team audit/.test(x.prompt)&&/It counts over the goal/.test(x.prompt)&&/George/.test(x.prompt)),name+': the check knows about the changes');
  }
