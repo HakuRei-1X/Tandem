@@ -536,3 +536,13 @@ html:not(.still) .cxGate .go{animation:fbCall .5s ease-out .2s 2}
 @container(min-width:400px) and (max-width:435px){#app .tabs:has(>[data-tab=shared]:not([hidden])){grid-template-columns:repeat(5,minmax(0,1fr)) 21px}#app .tabs:has(>[data-tab=shared]:not([hidden]))>#foldLog{grid-column:6}}
 @container(min-width:436px){#app .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) 21px;padding-block:5px}#app .tabs:has(>[data-tab=shared]:not([hidden])){grid-template-columns:repeat(5,minmax(0,1fr)) 21px}#app .tabs .tab{justify-content:center;padding-inline:2px;height:26px}#app .tabs>#foldLog{grid-column:-2;grid-row:1}}
 #tabPage.split .cxBar .cxToChip{max-width:200px}#tabPage .cxMain>.cxUseBar .cxUse .meters{margin-right:10px}
+
+/* Plugins in a message: a small picture and the name, in the box and in the chat. */
+.cxPlug{display:inline-flex;align-items:center;gap:5px;padding:1px 7px 1px 4px;border-radius:4px;background:rgba(var(--acc),.15);font-weight:600;vertical-align:-3px;line-height:1.4;white-space:nowrap}
+.cxPlugArt{display:grid;place-items:center;flex:none;width:18px;height:18px;overflow:hidden;border-radius:4px;background:rgba(var(--acc),.18);color:rgb(var(--acc))}
+.cxPlugArt img{width:100%;height:100%;object-fit:contain;background:#efeff2}.cxPlugArt svg{width:12px;height:12px}
+.cxAtMenu .cxPlugArt{width:20px;height:20px}
+.cxHi{position:relative;height:0;z-index:0;pointer-events:none}.cxHi>div{position:absolute;inset:0 auto auto 0;box-sizing:border-box;overflow:hidden;padding:13px 16px 4px;font:15px/1.5 var(--sans);color:var(--cx-text);white-space:pre-wrap;overflow-wrap:break-word;display:none}
+.cxComposer.hi .cxHi>div{display:block}.cxComposer.hi textarea{position:relative;z-index:1;color:transparent;caret-color:var(--cx-text)}.cxComposer.hi textarea::selection{color:transparent;background:rgba(var(--acc),.35)}
+.cxHi mark{border-radius:4px;color:inherit;background:rgba(var(--acc),.18);box-shadow:0 0 0 2px rgba(var(--acc),.18)}
+.cxHi i{position:relative;font-style:normal}.cxHi i:has(img){color:transparent}.cxHi img{position:absolute;left:50%;top:50%;width:14px;height:14px;translate:-50% -50%;object-fit:contain;border-radius:3px}

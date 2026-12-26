@@ -53,6 +53,13 @@ function askTandem(){const e=toolsEnv(),data=JSON.stringify({agent:e.TANDEM_TOOL
 const append=(f,o)=>{fs.mkdirSync(path.dirname(f),{recursive:true});fs.appendFileSync(f,JSON.stringify({timestamp:new Date().toISOString(),...o})+'\n')};
 
 {const q=args.join(' ');if(q==='login status'||q==='auth status'){const yes=!fs.existsSync(path.join(STATE,'signedout-'+who));if(who==='claude')console.log(JSON.stringify({loggedIn:yes,email:'secret@example.com'}));else console.error(yes?'Logged in using ChatGPT':'Not logged in');process.exit(yes?0:1)}}
+if(who==='claude'&&args[0]==='plugin'){
+  const st=path.join(os.homedir(),'.claude','settings.json'),root=path.join(os.homedir(),'.claude','plugins','cache','claude-plugins-official');log({plugin:args});
+  if(args[1]==='list')console.log(JSON.stringify({installed:[],available:[{pluginId:'tidy-code@claude-plugins-official',name:'tidy-code',description:'Cleans up code',marketplaceName:'claude-plugins-official',source:{url:'https://github.com/a/tidy.git'},installCount:1200},{pluginId:'bad id@x',name:'bad'}]}));
+  if(args[1]==='install'){const d=path.join(root,'tidy-code','1.0.0','.claude-plugin');fs.mkdirSync(d,{recursive:true});fs.writeFileSync(path.join(d,'plugin.json'),JSON.stringify({name:'tidy-code',version:'1.0.0',description:'Cleans up code'}))}
+  if(args[1]==='uninstall')fs.rmSync(path.join(root,'tidy-code'),{recursive:true,force:true});
+  if(args[1]==='disable'||args[1]==='enable'){let j={};try{j=JSON.parse(fs.readFileSync(st,'utf8'))}catch{}j.enabledPlugins={...j.enabledPlugins,[args[2]]:args[1]==='enable'};fs.writeFileSync(st,JSON.stringify(j))}
+  process.exit(0)}
 if(args.includes('--version')){console.log((who==='claude'?'2.1.999':'0.0.0')+' (fake '+who+')');process.exit(0)}
 const subStops=new Map();let cuts=false;const hooks=new Map();
 if(who==='claude'){
@@ -119,6 +126,14 @@ if(who==='claude'){
     if(m.method==='thread/start'||m.method==='thread/resume'){opts=x;id=x.threadId||crypto.randomUUID();eph=!!x.ephemeral;file=fileFor();codexTools=x.config?.mcp_servers?.tandem?.env||null;
       if(!eph&&!fs.existsSync(file))append(file,{type:'session_meta',payload:{id,cwd:x.cwd,source:'app'}});return ok({thread:{id},model:x.model||'codex-default'})}
     if(m.method==='turn/steer')return ok({});if(m.method==='turn/interrupt'){subStops.get(x.threadId+x.turnId)?.();return ok({})}
+    if(m.method?.startsWith('plugin/')||m.method==='config/value/write'){
+      const home=path.join(os.homedir(),'.codex'),dir=path.join(home,'plugins','cache','store','motion','1.0.0','.codex-plugin'),conf=path.join(home,'config.toml');log({plugin:m.method,x});
+      const one={id:'motion@store',name:'motion',installed:fs.existsSync(dir),enabled:true,installPolicy:'AVAILABLE',availability:'AVAILABLE',source:{type:'local',path:home},interface:{displayName:'Motion',shortDescription:'Make videos',developerName:'Motion Co',category:'Creativity'}};
+      if(m.method==='plugin/list')return ok({marketplaces:[{name:'store',path:path.join(home,'market.json'),interface:{displayName:'Store'},plugins:[one]}]});
+      if(m.method==='plugin/installed')return ok({marketplaces:[{name:'shop',plugins:[{...one,id:'app-6a8d784b60cc81919aeafbfaeda5fbcf@shop',installed:true,interface:{displayName:'ElevenLabs'}}]}]});
+      if(m.method==='plugin/install'){fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,'plugin.json'),JSON.stringify({name:'motion',version:'1.0.0',interface:one.interface}));return ok({authPolicy:'ON_INSTALL',appsNeedingAuth:[]})}
+      if(m.method==='plugin/uninstall'){fs.rmSync(path.join(home,'plugins','cache','store','motion'),{recursive:true,force:true});return ok({})}
+      fs.appendFileSync(conf,'\n['+x.keyPath.replace(/\.enabled$/,'')+']\nenabled = '+x.value+'\n');return ok({status:'ok'})}
     if(m.method!=='turn/start')return m.id!=null&&ok({});
     const prompt=x.input.filter(i=>i.type==='text').map(i=>i.text).join('\n'),turnId='turn_'+Date.now();
     log({prompt,session:id,opts});ok({turn:{id:turnId}});note('turn/started',{turn:{id:turnId}});

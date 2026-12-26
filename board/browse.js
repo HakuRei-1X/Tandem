@@ -44,13 +44,13 @@
     const inTab=(i,k)=>k==='star'?starred(i):o.tabs.find(t=>t[0]===k)[2]?.(i)??true;
     function paint(){
       const words=q.value.trim().toLowerCase().split(/\s+/).filter(Boolean),hit=i=>words.every(w=>(i._w||=o.words(i).toLowerCase()).includes(w));
-      const found=items.filter(hit);
+      const found=items.filter(hit);for(const f of o.filters)if(f.on&&!f.on.includes(tab))picked[f.key]='';
       tabs.innerHTML=o.tabs.map(([k,l])=>`<button type="button" role="tab" data-k="${k}" aria-selected="${k===tab}">${k==='star'?window.tandemStars.icon:''}${esc(l)}<small>${found.filter(i=>passes(i)&&inTab(i,k)).length}</small></button>`).join('');
       // A filter only offers what is there, with how many.
       o.filters.forEach((f,n)=>{
         const s=selects[n],from=found.filter(i=>inTab(i,tab)&&passes(i,f)),opts=f.options(items).map(([v,l,m])=>[v,l,m,from.filter(i=>f.test(i,v)).length]);
         s.replaceChildren(new Option(f.all,''));for(const [v,l,m,c] of opts){const e=new Option(l,v);e.dataset.hint=c;if(m)e.dataset.icon=m;s.append(e)}
-        s.value=opts.some(x=>x[0]===picked[f.key])?picked[f.key]:'';picked[f.key]=s.value;s.classList.toggle('on',!!s.value);s.hidden=opts.length<2&&!s.value;
+        s.value=opts.some(x=>x[0]===picked[f.key])?picked[f.key]:'';picked[f.key]=s.value;s.classList.toggle('on',!!s.value);s.hidden=opts.length<2&&!s.value||!!f.on&&!f.on.includes(tab);
       });
       const by=o.sorts.find(s=>s[0]===sort);shown=found.filter(i=>passes(i)&&inTab(i,tab)).sort((a,b)=>by[2](a,b)||String(o.card(a).title).localeCompare(String(o.card(b).title),undefined,{numeric:true}));
       const n=shown.length;count.textContent=n+' '+(n===1?o.one:o.many);list.replaceChildren();drawn=0;lastHead='';list.scrollTop=0;
@@ -73,13 +73,13 @@
       e.innerHTML='<span class="brArt"></span><div class="brMain"><b></b><p></p></div><span class="brWho"></span><span class="brActs"><button type="button" class="brIcon brStar" aria-pressed="'+on+'">'+window.tandemStars.icon+'</button>'+(o.menu?'<button type="button" class="brIcon brMore" aria-haspopup="menu" aria-label="More" title="More">'+I.more+'</button>':'')+'<button type="button" class="brBtn brUse"></button></span>';
       $('.brArt',e).innerHTML=c.icon;if(c.image){const im=new Image();im.loading='lazy';im.decoding='async';im.alt='';im.onload=()=>e.classList.add('hasPic');im.onerror=()=>im.remove();im.src=c.image;if(c.logo)im.className='logo';$('.brArt',e).append(im)}
       $('b',e).textContent=c.title;$('b',e).title=c.tip||c.title;$('p',e).textContent=c.text;$('p',e).title=c.text;if(c.foot){const f=document.createElement('small');f.textContent=c.foot;$('.brMain',e).append(f)}$('.brWho',e).innerHTML=(c.by||[]).slice(0,4).map(m=>'<span title="'+esc(m.label)+'">'+mark(m)+'</span>').join('');$('.brWho',e).setAttribute('aria-label',(c.by||[]).map(m=>m.label).join(', '));
-      const st=$('.brStar',e);st.title=on?'Remove star':'Star';st.setAttribute('aria-label',st.title);const u=$('.brUse',e);u.textContent=o.use;return e;
+      const st=$('.brStar',e);st.title=on?'Remove star':'Star';st.setAttribute('aria-label',st.title);const u=$('.brUse',e);u.textContent=c.use||o.use;if(c.use)u.classList.add('add');if(c.off)e.classList.add('off');return e;
     }
     const act=async(e,row)=>{
       const i=row.item;
       if(e.target.closest('.brStar')){const on=window.tandemStars.toggle(o.star,o.key(i)),b=$('.brStar',row);b.setAttribute('aria-pressed',on);b.title=on?'Remove star':'Star';b.setAttribute('aria-label',b.title);const n=$('[data-k=star] small',tabs);if(n)n.textContent=+n.textContent+(on?1:-1);if(!on&&tab==='star')paint();return}
       const m=e.target.closest('.brMore');if(m){const r=m.getBoundingClientRect();return menu(r.right-210,r.bottom+4,o.menu(i),m)}
-      if(e.target.closest('.brUse')){window.tandemStars.used(o.star,o.key(i));const b=$('.brUse',row);if(await o.pick(i,dlg)!==false){b.textContent='Added';setTimeout(()=>b.textContent=o.use,1600)}return}
+      if(e.target.closest('.brUse')){window.tandemStars.used(o.star,o.key(i));const b=$('.brUse',row);if(await o.pick(i,dlg)!==false){b.textContent='Added';setTimeout(()=>b.textContent=o.card(i).use||o.use,1600)}return}
       if(o.details){for(const r of $$('.brRow.on',list))r.classList.remove('on');row.classList.add('on');return side(i)}
       if(o.open){window.tandemStars.used(o.star,o.key(i));dlg.close();o.open(i)}
     };
@@ -88,7 +88,7 @@
     function side(i){
       aside.hidden=!i;dlg.classList.toggle('hasSide',!!i);aside.replaceChildren();if(!i)return;
       const x=document.createElement('button');x.type='button';x.className='brIcon brSideX';x.title='Close details';x.setAttribute('aria-label',x.title);x.innerHTML=I.x;x.onclick=()=>{side(null);for(const r of $$('.brRow.on',list)){r.classList.remove('on');r.focus()}};
-      aside.append(x,o.details(i,items,dlg,side));aside.scrollTop=0;
+      aside._key=o.key(i);aside.append(x,o.details(i,items,dlg,side));aside.scrollTop=0;
     }
     dlg.addEventListener('cancel',e=>{if(!aside.hidden){e.preventDefault();$('.brSideX',aside).click()}});
     list.onclick=e=>{const h=e.target.closest('.brHead');if(h){const k=h.dataset.h;shut.has(k)?shut.delete(k):shut.add(k);remember();const top=list.scrollTop;paint();while(drawn<shown.length&&list.scrollHeight<top+list.clientHeight){const was=drawn;list.scrollTop=1e9;more();if(was===drawn)break}list.scrollTop=top;return $('[data-h="'+CSS.escape(k)+'"]',list)?.focus({preventScroll:true})}
@@ -102,12 +102,15 @@
     tabs.onkeydown=e=>{const d=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;if(!d)return;e.preventDefault();const k=o.tabs.findIndex(t=>t[0]===tab);$$('button',tabs)[(k+d+o.tabs.length)%o.tabs.length].click()};
     dlg.addEventListener('click',e=>{if(e.target===dlg||e.target.closest('[data-close]'))dlg.close()});
     dlg.addEventListener('close',()=>{shutMenu();ticket++;side(null)});
-    return async()=>{
-      if(dlg.open)return;q.value='';dlg.showModal();q.focus();const mine=++ticket;
+    const show=async to=>{
+      if(dlg.open)return;if(to)tab=to;q.value='';dlg.showModal();q.focus();const mine=++ticket;
       // What was there last time shows at once. It is only drawn again when something changed.
       if(items.length)paint();else{count.textContent='Loading…';list.innerHTML='<div class="brRow brWait"><span class="brArt"></span><div class="brMain"><b></b><p></p></div></div>'.repeat(8)}
       try{const got=await o.load(),sig=JSON.stringify(got.map(i=>[o.key(i),i.uses,i.modified,i.version,i.time]));if(mine!==ticket)return;if(sig!==was||!items.length){was=sig;const top=list.scrollTop;items=got;paint();list.scrollTop=top;more()}}catch{if(mine===ticket&&!items.length){count.textContent='';list.innerHTML='<div class="brNone"><p>This could not be loaded. Close it and try again.</p></div>'}}
     };
+    // Something was added, removed or arrived late: draw again where you were, with the same thing open.
+    show.redo=(got,pick)=>{items=got;was='';if(!dlg.open)return;const top=list.scrollTop,at=aside.hidden?'':aside._key;paint();list.scrollTop=top;more();if(at||pick){const i=items.find(x=>o.key(x)===(pick||at));side(i||null);for(const r of $$('.brRow',list))r.classList.toggle('on',r.item===i)}};
+    return show;
   }
 
   // A small menu inside the window it belongs to.
@@ -147,14 +150,18 @@
   });
 
   // ---------- Plugins and skills ----------
-  const who=k=>({provider:k,label:NAMES[k],model:k}),keyOf=i=>i.kind+':'+i.name;
+  const who=k=>({provider:k,label:NAMES[k],model:k}),keyOf=i=>i.avail?'more:'+i.agents[0]+':'+i.id:i.kind+':'+i.name;
   const popular=i=>i.uses+window.tandemStars.count('plugins',keyOf(i))*3,lastUse=i=>Math.max(i.last,window.tandemStars.last('plugins',keyOf(i)));
   let plugs=[],plugAt=0,titles=new Map();
   async function loadPlugs(fresh){
     const r=await post('/library',fresh?{fresh:true}:{});if(!r.ok)throw 0;
-    plugs=(await r.json()).filter(i=>!claudeOff()||i.agents.includes('codex')).map(i=>({uses:0,last:0,commands:[],tools:[],...i}));
-    titles=new Map(plugs.filter(i=>i.kind==='Plugin').map(i=>[i.name,i.title]));plugAt=Date.now();return plugs;
+    const fresh0=!plugAt;plugs=(await r.json()).filter(i=>!claudeOff()||i.agents.includes('codex')).map(i=>({uses:0,last:0,commands:[],tools:[],...i}));
+    titles=new Map(plugs.filter(i=>i.kind==='Plugin').map(i=>[i.name,i.title]));handles=null;plugAt=Date.now();if(fresh0)window.dispatchEvent(new Event('tandem-plugins'));return plugs;
   }
+  // Plugins you could add, from Codex and Claude Code themselves. Asked for when you look, then kept.
+  let extra=[],extraAt=0,extraSay='';
+  async function loadMore(fresh){if(!fresh&&extraAt&&Date.now()-extraAt<3600000)return;extraSay='';const d=await(await post('/plugins',{action:'more',fresh:!!fresh})).json().catch(()=>({error:'This could not be loaded.'}));extra=(d.list||[]).map(i=>({kind:'Plugin',avail:true,uses:0,last:0,commands:[],tools:[],...i})).filter(i=>!claudeOff()||i.agents[0]==='codex');extraSay=d.error||(d.fails||[]).join(' ');if(extra.length)extraAt=Date.now()}
+  const everything=()=>{const have=new Set(plugs.filter(i=>i.kind==='Plugin').flatMap(i=>i.agents.map(a=>a+':'+i.name)));return [...plugs,...extra.filter(i=>!have.has(i.agents[0]+':'+i.name))]};
   const OWN='Your own skills',folderOf=i=>i.kind==='Plugin'?i.title:titles.get(i.plugin)||i.plugin||OWN;
   const inside=(i,all=plugs)=>all.filter(s=>s.kind==='Skill'&&s.plugin===i.name);
   const count=(n,a,b=a+'s')=>n+' '+(n===1?a:b);
@@ -167,33 +174,67 @@
   }
   const showFolder=i=>post('/library',{reveal:keyOf(i)}).then(r=>r.json()).then(r=>r.ok||toast('It is not there any more.')).catch(()=>toast('Could not open the folder.'));
   // A plugin works in the program it was added to: Codex models have the Codex ones, the Claude Code agent has its own.
-  const can=(m,i)=>!i.off&&!String(m?.model||'').startsWith('local:')&&(m?.provider==='codex'&&i.agents.includes('codex')||m?.provider==='claude'&&m.kind==='agent'&&i.agents.includes('claude'));
+  const isOff=(i,a)=>!!i.off?.includes(a),allOff=i=>i.agents.every(a=>isOff(i,a));
+  const can=(m,i)=>!isOff(i,m?.provider)&&!String(m?.model||'').startsWith('local:')&&(m?.provider==='codex'&&i.agents.includes('codex')||m?.provider==='claude'&&m.kind==='agent'&&i.agents.includes('claude'));
   async function toUser(i,say){
-    window.tandemStars.used('plugins',keyOf(i));const T=window.tandemTabs,t=T.find(T.active),K=T.kit;if(i.off)return toast(i.title+' is switched off in Codex. Switch it on there first.');if(!t)return putInChat(say);
+    window.tandemStars.used('plugins',keyOf(i));const T=window.tandemTabs,t=T.find(T.active),K=T.kit;if(allOff(i))return toast(i.title+' is switched off. Switch it on in Plugins first.');if(!t)return putInChat(say);
     const now=()=>K.members(t).filter(Boolean);let one=now().filter(m=>can(m,i));const first=one.find(m=>t.mode==='team'&&t.team?.builders?.includes(m.id))||one[0];
     if(first)return putInChat((one.length<now().length?'@'+first.label+' ':'')+say);
-    const k=i.agents[0],name=NAMES[k]||k,none=now().length?'Nobody in this chat can use '+i.title+'. ':'';
+    const k=i.agents.find(a=>!isOff(i,a)),name=NAMES[k]||k,none=now().length?'Nobody in this chat can use '+i.title+'. ':'';
     if(K.runs.has(t.id))return toast(none+'Add '+name+' when they are done.');
     if(!await askUser(none+i.title+' works in '+name+'. Add '+name+' to this chat?','Use '+i.title,'Add '+name)||T.find(t.id)!==t||K.runs.has(t.id))return;
     const m=K.agentMember(k);T.setMembers(t,[...now(),m]);T.persist(t);T.paint();if(now().some(x=>x.id===m.id))putInChat((now().length>1?'@'+m.label+' ':'')+say);
   }
-  const usePlug=i=>toUser(i,'Use the '+i.name+' '+i.kind.toLowerCase()+'. ');
-  const useCommand=(i,c)=>toUser(i,'Use the '+c.name+' command from the '+i.name+' plugin. ');
+  // In a message a plugin is written the way Codex and Claude do it: @ElevenLabs, or @Design:ux-copy for one skill of it.
+  let handles=null;const handle=i=>i.kind==='Plugin'?i.title:(i.plugin?(titles.get(i.plugin)||i.plugin)+':':'')+i.name;
+  const calls=()=>handles||=[...plugs].sort((a,b)=>(a.kind==='Skill')-(b.kind==='Skill')).map(i=>[handle(i).toLowerCase(),i]).sort((a,b)=>b[0].length-a[0].length);
+  const usePlug=(i,say='')=>toUser(i,'@'+handle(i)+' '+say);
+  const useCommand=(i,c)=>toUser(i,'@'+handle(i)+' Use the '+c.name+' command. ');
   // What the team is told about each other. Left out: plugins that only drive Codex itself or the screen, which Tandem decides about.
   const SELF=/^(codex-app-tools|plugin-management|work-pets|plan|browser|computer-use|unified-computer-use|openai-templates)$/;
-  window.tandemPlugs={can,async of(list){if(!plugAt)await loadPlugs();return list.map(m=>({m,has:plugs.filter(i=>i.kind==='Plugin'&&!SELF.test(i.name)&&can(m,i)).slice(0,14)}))}};
+  const at=rest=>{const s=rest.toLowerCase(),x=plugAt&&calls().find(([n])=>s.startsWith(n)&&!/^(?:[\w\/]|[.:-]\w)/.test(s.slice(n.length)));return x?{i:x[1],n:x[0].length}:null};
+  const named=text=>{const out=[],src=String(text||'').replace(/(`{3,})[\s\S]*?(?:\1|$)/g,' ').replace(/`[^`\n]*`/g,' ');for(const x of src.matchAll(/(?:^|[^\w@\/.])@(?=\w)/g)){const h=at(src.slice(x.index+x[0].length));if(h&&!out.includes(h.i))out.push(h.i)}return out};
+  const ready=()=>plugAt?Promise.resolve(plugs):quiet||=post('/library',{light:true}).then(r=>r.json()).then(l=>{quiet=null;if(!plugAt)take(l)}).catch(()=>{quiet=null});let quiet=null;
+  const take=l=>{plugs=l.filter(i=>!claudeOff()||i.agents.includes('codex')).map(i=>({uses:0,last:0,commands:[],tools:[],...i}));titles=new Map(plugs.filter(i=>i.kind==='Plugin').map(i=>[i.name,i.title]));handles=null;plugAt=1;window.dispatchEvent(new Event('tandem-plugins'))};
+  const chip=(i,text)=>'<b class="cxPlug" title="'+esc(i.description||i.title)+'"><span class="cxPlugArt">'+(i.image?'<img alt="" src="'+esc(i.image)+'">':I.archive)+'</span>'+text+'</b>';
+  setTimeout(()=>(window.requestIdleCallback||setTimeout)(()=>ready()),2500);
+  window.tandemPlugs={can,at,named,ready,chip,handle,byName:n=>plugs.find(i=>i.kind==='Plugin'&&i.name===n),
+    // Which of them this model really gets with this message.
+    async keys(m,text){if(!String(text).includes('@'))return;await Promise.race([ready(),new Promise(r=>setTimeout(r,2500))]);const l=named(text).filter(i=>can(m,i)).map(keyOf);return l.length?l:undefined},
+    // For the @ list: what somebody in this chat can use, best match first.
+    list(q,list){const w=q.toLowerCase();return plugs.filter(i=>(i.kind==='Plugin'?!SELF.test(i.name)||w&&i.title.toLowerCase().startsWith(w):w.length>1)&&list.some(m=>can(m,i))).map(i=>{const h=handle(i).toLowerCase();return [h.startsWith(w)?3:h.split(/[\s:-]+/).some(x=>x.startsWith(w))?2:0,i]}).filter(x=>x[0]).sort((a,b)=>b[0]-a[0]||(a[1].kind==='Skill')-(b[1].kind==='Skill')||popular(b[1])-popular(a[1])||a[1].title.localeCompare(b[1].title)).slice(0,6).map(x=>x[1])},
+    used:l=>{for(const i of l)window.tandemStars.used('plugins',keyOf(i))},
+    // Named, but nobody here has it: offer to add who does. True means the message waits.
+    async missing(t,text){const K=window.tandemTabs.kit,l=K.members(t).filter(Boolean),i=named(text).find(i=>!l.some(m=>can(m,i)));if(!i)return false;if(allOff(i)){toast(i.title+' is switched off. Switch it on in Plugins first.');return true}
+      const k=i.agents.find(a=>!isOff(i,a)),name=NAMES[k]||k;if(!await askUser('Nobody in this chat can use '+i.title+'. It works in '+name+'. Add '+name+' to this chat? Your message stays here until you send it.','Use '+i.title,'Add '+name)||K.runs.has(t.id))return true;window.tandemTabs.setMembers(t,[...l,K.agentMember(k)]);window.tandemTabs.persist(t);window.tandemTabs.paint();return true},
+    async of(list){if(!plugAt)await loadPlugs();return list.map(m=>({m,has:plugs.filter(i=>i.kind==='Plugin'&&!SELF.test(i.name)&&can(m,i)).slice(0,14)}))}};
   const art=i=>'<span class="pgArt'+(i.image?' pic':'')+'">'+(i.kind==='Plugin'?I.archive:I.document)+(i.image?'<img alt="" loading="lazy" decoding="async" src="'+esc(i.image)+'">':'')+'</span>';
   const node=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
   const press=(cls,text,fn)=>{const b=node('button',cls,text);b.type='button';b.onclick=fn;return b};
+  // Adding, switching and removing are done by Codex or Claude Code. Tandem only asks them to.
+  const web=target=>post('/openext',{target,browser:window.externalBrowser?.()});
+  async function change(b,x,done){if(b){b.disabled=true;b._was=b.textContent;b.textContent='Working…'}const d=await(await post('/plugins',x)).json().catch(()=>({error:'It did not work.'}));if(b?.isConnected){b.disabled=false;b.textContent=b._was}if(d.error){toast(d.error);return null}await loadPlugs(true);showPlugins.redo(everything(),done?.());return d}
+  async function addPlug(i,b){
+    const a=i.agents[0];if(!await askUser('Add '+i.title+' to '+NAMES[a]+'? '+(i.source?'It comes from '+i.source.replace(/^https:\/\/|\.git$/g,'')+'. ':i.publisher?'It is made by '+i.publisher+'. ':'')+'Plugins can bring instructions, tools and programs that your AI uses, so only add ones you trust.','Add '+i.title,'Add'))return;
+    const d=await change(b,{action:'add',agent:a,id:i.id},()=>'Plugin:'+i.name);if(!d)return;
+    if(d.open?.length&&await askUser(i.title+' is added. To work, it needs you to sign in to '+d.open.map(x=>x.name).join(', ')+' once, in your browser.','Finish '+i.title,'Sign in'))for(const x of d.open)web(x.url);else if(!d.open?.length)toast(i.title+' is added. Models use it from your next message.');
+  }
+  function power(i){return i.agents.filter(a=>i.ids?.[a]).map(a=>{const r=node('div','pgPower'),l=node('label'),c=node('input');c.type='checkbox';c.checked=!isOff(i,a);l.append(c,node('span','','On in '+NAMES[a]));r.append(l);
+      if(a==='claude'&&i.account){c.disabled=true;r.append(node('small','','From your Claude account'));return r}
+      c.onchange=async()=>{c.disabled=true;if(!await change(null,{action:'power',agent:a,id:i.ids[a],on:c.checked})){c.checked=!c.checked;c.disabled=false}};
+      r.append(press('pgLink','Remove',async e=>{const b=e.currentTarget;if(await askUser('Remove '+i.title+' from '+NAMES[a]+'? You can add it again later.','Remove '+i.title,'Remove')&&await change(b,{action:'remove',agent:a,id:i.ids[a]}))toast(i.title+' is removed.')}));return r})}
   // Everything about one plugin or skill, with each part ready to use.
   function plugDetails(i,items,dlg,go){
     const out=node('div','pgInfo'),head=node('header');head.innerHTML=art(i)+'<div><h3></h3><small></small></div>';
-    $('h3',head).textContent=i.title;$('small',head).textContent=[i.kind,i.publisher&&'by '+i.publisher,i.version&&'v'+i.version].filter(Boolean).join(' · ');
+    $('h3',head).textContent=i.title;$('small',head).textContent=[i.avail?'Not added yet':i.kind,i.publisher&&'by '+i.publisher,i.version&&'v'+i.version].filter(Boolean).join(' · ');
     const acts=node('div','pgActs'),star=press('brBtn pgStar','',()=>{const on=window.tandemStars.toggle('plugins',keyOf(i));paintStar(on)}),paintStar=on=>{star.innerHTML=window.tandemStars.icon+(on?'Starred':'Star');star.setAttribute('aria-pressed',on)};paintStar(window.tandemStars.has('plugins',keyOf(i)));
-    acts.append(press('brBtn pgGo','Use in chat',()=>{dlg.close();usePlug(i)}),star);out.append(head,acts,node('p','pgText',i.description||'No description.'));
+    if(i.avail)acts.append(press('brBtn pgGo','Add to '+NAMES[i.agents[0]],e=>addPlug(i,e.currentTarget)));else acts.append(press('brBtn pgGo','Try in chat',()=>{dlg.close();usePlug(i)}),star);
+    out.append(head,acts,node('p','pgText',i.long||i.description||'No description.'));if(i.kind==='Plugin'&&!i.avail)out.append(...power(i));
+    if(i.try?.length){const s=node('section','pgTry');s.append(node('h4','','Try asking'));for(const x of i.try)s.append(press('pgAsk',x,()=>{dlg.close();usePlug(i,x)}));out.append(s)}
     const facts=node('dl');const fact=(k,html)=>{const d=node('dt','',k),v=node('dd');typeof html==='string'?v.textContent=html:v.append(html);facts.append(d,v)};
     const by=node('span','pgBy');by.innerHTML=i.agents.map(a=>'<span>'+mark(who(a))+esc(NAMES[a])+'</span>').join('');fact('Works with',by);
-    fact('Used',popular(i)?count(i.uses+window.tandemStars.count('plugins',keyOf(i)),'time')+(lastUse(i)?', last '+ago(lastUse(i)):''):'Not yet');
+    if(i.category)fact('Category',i.category);if(i.installs)fact('Added by',i.installs.toLocaleString()+' people');if(i.avail)fact('From',i.from);if(i.source)fact('Source',i.source.replace(/^https:\/\/|\.git$/g,''));
+    if(!i.avail)fact('Used',popular(i)?count(i.uses+window.tandemStars.count('plugins',keyOf(i)),'time')+(lastUse(i)?', last '+ago(lastUse(i)):''):'Not yet');
     if(i.kind==='Skill'&&i.plugin){const p=items.find(x=>x.kind==='Plugin'&&x.name===i.plugin);fact('Part of',p?press('pgLink',p.title,()=>go(p)):i.plugin)}
     out.append(facts);
     const part=(title,list,make)=>{if(!list.length)return;const s=node('section');s.append(node('h4','',title+' '+list.length));for(const x of list)s.append(make(x));out.append(s)};
@@ -203,32 +244,32 @@
       part('Commands',i.commands,c=>line('/'+c.name,c.text,()=>{dlg.close();useCommand(i,c)}));
       part('Tool servers',i.tools,t=>line(t,''));
     }
-    const foot=node('div','pgFoot');foot.append(press('pgLink','Copy name',()=>copy(i.name)));if(i.folder)foot.append(press('pgLink','Show in its folder',()=>showFolder(i)));out.append(foot);return out;
+    const foot=node('div','pgFoot');if(i.site)foot.append(press('pgLink','Website',()=>web(i.site)));foot.append(press('pgLink','Copy name',()=>copy(i.name)));if(i.folder)foot.append(press('pgLink','Show in its folder',()=>showFolder(i)));out.append(foot);return out;
   }
-  const showPlugins=makeBrowser({id:'pluginLibrary',title:'Plugins and skills',star:'plugins',search:'Search plugins and skills',one:'result',many:'results',use:'Use in chat',grid:true,
-    empty:'No plugins or skills yet. Add them in Codex or Claude Code and they show up here.',note:'Select an item for details. “Use in chat” fills in a draft for you to review.',
-    tabs:[['plugin','Plugins',i=>i.kind==='Plugin'],['skill','Skills',i=>i.kind==='Skill'],['star','Starred'],['all','All']],
+  const showPlugins=makeBrowser({id:'pluginLibrary',title:'Plugins and skills',star:'plugins',search:'Search plugins and skills',one:'result',many:'results',use:'Try in chat',grid:true,
+    empty:'No plugins or skills yet.',note:'Type @ in the message box to use a plugin. Codex and Claude Code each have their own.',
+    tabs:[['plugin','Installed',i=>i.kind==='Plugin'&&!i.avail],['more','Add more',i=>!!i.avail],['skill','Skills',i=>i.kind==='Skill'],['star','Starred'],['all','All']],
     filters:[{key:'agent',label:'Works with',all:'Any model',options:()=>[['codex','Codex',icon('codex')],['claude','Claude',icon('claude')],['both','Both']].slice(claudeOff()?3:0),test:(i,v)=>v==='both'?i.agents.length>1:i.agents.includes(v)},
-      {key:'from',label:'From',all:'Any plugin',options:l=>tally(l,i=>[[folderOf(i),folderOf(i)]]),test:(i,v)=>folderOf(i)===v}],
-    sorts:[['folder','By plugin',(a,b)=>(folderOf(a)===OWN)-(folderOf(b)===OWN)||folderOf(a).localeCompare(folderOf(b),undefined,{numeric:true})||(a.kind==='Skill')-(b.kind==='Skill'),(i,tab)=>tab==='plugin'?'':folderOf(i)],['used','Most used',(a,b)=>popular(b)-popular(a)],['recent','Used last',(a,b)=>lastUse(b)-lastUse(a)],['name','Name',()=>0]],
+      {key:'cat',on:['plugin','more'],label:'Category',all:'Any category',options:l=>tally(l,i=>i.category?[[i.category,i.category]]:[]),test:(i,v)=>i.category===v},{key:'from',on:['skill'],label:'From',all:'Any plugin',options:l=>tally(l.filter(i=>i.kind==='Skill'),i=>[[folderOf(i),folderOf(i)]]),test:(i,v)=>folderOf(i)===v}],
+    sorts:[['folder','By plugin',(a,b)=>(!!a.avail-!!b.avail)||(a.avail?(a.agents[0]==='claude')-(b.agents[0]==='claude')||(b.installs||0)-(a.installs||0)||a.title.localeCompare(b.title):0)||(folderOf(a)===OWN)-(folderOf(b)===OWN)||folderOf(a).localeCompare(folderOf(b),undefined,{numeric:true})||(a.kind==='Skill')-(b.kind==='Skill'),(i,tab)=>tab==='plugin'||i.avail?'':folderOf(i)],['used','Most used',(a,b)=>popular(b)-popular(a)||(b.installs||0)-(a.installs||0)],['recent','Used last',(a,b)=>lastUse(b)-lastUse(a)],['name','Name',()=>0]],
     key:keyOf,words:i=>[i.name,i.title,i.description,folderOf(i),i.publisher,...i.commands.map(c=>c.name)].join(' '),
-    card:i=>({icon:i.kind==='Plugin'?I.archive:I.document,image:i.image,logo:true,title:i.title,tip:i.name,by:i.agents.map(who),text:i.description||[i.kind,i.publisher||i.plugin].filter(Boolean).join(' from '),foot:i.kind==='Plugin'?sums(i):''}),
-    load:loadPlugs,details:plugDetails,pick:(i,dlg)=>{dlg.close();usePlug(i);return false},
-    menu:i=>[['Copy name',()=>copy(i.name)],i.folder&&['Show in its folder',()=>showFolder(i)]]
+    card:i=>({icon:i.kind==='Plugin'?I.archive:I.document,image:i.image,logo:true,title:i.title,tip:i.name,by:i.agents.map(who),text:i.description||[i.kind,i.publisher||i.plugin].filter(Boolean).join(' from '),foot:i.avail?'':i.kind==='Plugin'?allOff(i)?'Off':sums(i):'',use:i.avail?'Add':'',off:!i.avail&&allOff(i)}),
+    load:async()=>{await loadPlugs();const late=!extraAt;if(!asked){asked=true;post('/plugins',{action:'known'}).then(()=>loadPlugs(true)).then(()=>showPlugins.redo(everything())).catch(()=>{})}loadMore().then(()=>{if(late)showPlugins.redo(everything());if(extraSay)toast(extraSay)});return everything()},details:plugDetails,pick:(i,dlg)=>{if(i.avail)addPlug(i);else{dlg.close();usePlug(i)}return false},
+    menu:i=>i.avail?[['Copy name',()=>copy(i.name)]]:[['Copy name',()=>copy(i.name)],i.folder&&['Show in its folder',()=>showFolder(i)]]
   });
   // ---------- the quick menu under Plugins ----------
-  let pg=null;
+  let pg=null,asked=false;
   function shutPlugs(back){if(!pg)return;const p=pg;pg=null;p.from.setAttribute('aria-expanded','false');p.el.remove();if(back)p.from.focus()}
   window.pluginMenu=async from=>{
     if(pg)return shutPlugs(true);
     const m=node('div','pgMenu');m.setAttribute('role','dialog');m.setAttribute('aria-label','Plugins and skills');
-    m.innerHTML='<label class="brFind">'+I.find+'<input type="search" placeholder="Search plugins and skills" aria-label="Search plugins and skills" spellcheck="false" autocomplete="off"><button type="button" class="pgFresh" title="Look for new plugins" aria-label="Look for new plugins"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.3v2.8h-2.8"/></svg></button></label><div class="pgList" role="list"></div><footer><span></span><button type="button" class="pgLink">Browse all</button></footer>';
+    m.innerHTML='<label class="brFind">'+I.find+'<input type="search" placeholder="Search plugins and skills" aria-label="Search plugins and skills" spellcheck="false" autocomplete="off"><button type="button" class="pgFresh" title="Look for new plugins" aria-label="Look for new plugins"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.3v2.8h-2.8"/></svg></button></label><div class="pgList" role="list"></div><footer><span></span><button type="button" class="pgLink" data-go="more">Add more</button><button type="button" class="pgLink" data-go="plugin">Manage</button></footer>';
     document.body.append(m);pg={el:m,from};from.setAttribute('aria-expanded','true');
     const r=from.getBoundingClientRect();m.style.left=Math.max(8,Math.min(r.left,innerWidth-m.offsetWidth-8))+'px';m.style.top=r.bottom+8+'px';m.style.maxHeight=Math.max(260,innerHeight-r.bottom-24)+'px';
     const q=$('input',m),list=$('.pgList',m),info=$('footer span',m),opened=new Set();q.focus();
     const row=(i,sub)=>{
       const e=node('div','pgRow'+(sub?' sub':''));e.setAttribute('role','listitem');e.tabIndex=-1;const kids=i.kind==='Plugin'&&!sub?inside(i).length+i.commands.length:0,on=opened.has(keyOf(i));
-      e.innerHTML=(sub?'':art(i))+'<div><b></b><p></p></div>'+(sub?'':'<span class="pgBy">'+i.agents.map(a=>mark(who(a))).join('')+'</span>')+'<button type="button" class="pgUse" tabindex="-1">Use</button>'+(kids?'<button type="button" class="pgOpen" tabindex="-1" aria-expanded="'+on+'" aria-label="What is inside '+esc(i.title)+'"><svg viewBox="0 0 12 12" class="chev"><path d="M3 4.5 6 7.5 9 4.5"/></svg></button>':'');
+      if(i.kind!=='Command'&&allOff(i))e.classList.add('off');e.innerHTML=(sub?'':art(i))+'<div><b></b><p></p></div>'+(sub?'':'<span class="pgBy">'+i.agents.map(a=>mark(who(a))).join('')+'</span>')+'<button type="button" class="pgUse" tabindex="-1">Use</button>'+(kids?'<button type="button" class="pgOpen" tabindex="-1" aria-expanded="'+on+'" aria-label="What is inside '+esc(i.title)+'"><svg viewBox="0 0 12 12" class="chev"><path d="M3 4.5 6 7.5 9 4.5"/></svg></button>':'');
       $('b',e).textContent=i.title;$('p',e).textContent=i.description||i.kind;e.title=i.description||i.title;
       const use=()=>{shutPlugs();usePlug(i)};$('.pgUse',e).setAttribute('aria-label','Use '+i.title+' in chat');$('.pgUse',e).onclick=ev=>{ev.stopPropagation();use()};e.use=use;
       if(kids){e.flip=want=>{const now=opened.has(keyOf(i));if(want===now)return;now?opened.delete(keyOf(i)):opened.add(keyOf(i));$('.pgOpen',e).setAttribute('aria-expanded',!now);if(now){while(e.nextSibling?.classList?.contains('sub'))e.nextSibling.remove()}else e.after(...parts(i))};e.onclick=()=>e.flip()}else e.onclick=use;
@@ -247,19 +288,19 @@
         const rest=plugs.filter(i=>!star.includes(i)&&!recent.includes(i));
         group('Starred',star);group('Recent',recent);group('Plugins',rest.filter(i=>i.kind==='Plugin'));group(OWN,rest.filter(i=>i.kind==='Skill'&&!i.plugin));
       }
-      if(!out.length){const n=node('div','pgNone');n.append(node('b','',words.length?'Nothing matches “'+q.value.trim()+'”':'No plugins yet'),node('p','',words.length?'Try another word.':'Add plugins or skills in Codex or Claude Code, then press the arrow above to look again.'));out.push(n)}
+      if(!out.length){const n=node('div','pgNone');n.append(node('b','',words.length?'Nothing matches “'+q.value.trim()+'”':'No plugins yet'),node('p','',words.length?'Try another word, or look under Add more.':'Select Add more below to find some.'));out.push(n)}
       list.replaceChildren(...out);const n=plugs.filter(i=>i.kind==='Plugin').length;info.textContent=plugAt?count(n,'plugin')+' · '+count(plugs.length-n,'skill'):'';
     }
     async function look(fresh){
       const b=$('.pgFresh',m);b.classList.add('spin');if(!plugAt)list.innerHTML='<div class="pgRow pgWait"><span class="pgArt"></span><div><b></b><p></p></div></div>'.repeat(6);
       const sig=()=>JSON.stringify(plugs.map(i=>[i.kind,i.name,i.version,i.uses,i.last])),before=sig(),had=plugAt;
-      try{await loadPlugs(fresh);if(pg?.el===m&&(!had||before!==sig()||fresh)){const top=list.scrollTop;paint();list.scrollTop=top}if(fresh)toast('Plugins are up to date.')}
+      try{if(fresh||!asked){asked=true;await post('/plugins',{action:'known'}).catch(()=>{})}await loadPlugs(fresh);if(pg?.el===m&&(!had||before!==sig()||fresh)){const top=list.scrollTop;paint();list.scrollTop=top}if(fresh)toast('Plugins are up to date.')}
       catch{if(pg?.el===m&&!had)list.innerHTML='<div class="pgNone"><b>This could not be loaded</b><p>Close it and try again.</p></div>'}
       b.classList.remove('spin');
     }
     if(plugAt)paint();look();
     let wait;q.oninput=()=>{clearTimeout(wait);wait=setTimeout(paint,60)};
-    $('.pgFresh',m).onclick=e=>{e.preventDefault();look(true)};$('footer button',m).onclick=()=>{shutPlugs();showPlugins()};
+    $('.pgFresh',m).onclick=e=>{e.preventDefault();look(true)};$('footer',m).onclick=e=>{const k=e.target.closest('[data-go]')?.dataset.go;if(k){shutPlugs();showPlugins(k)}};
     m.onkeydown=e=>{
       const all=$$('.pgRow',list),i=all.indexOf(document.activeElement),to=n=>{e.preventDefault();n<0?q.focus():all[Math.min(n,all.length-1)]?.focus()};
       if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(q.value){q.value='';paint();q.focus()}else shutPlugs(true)}
@@ -270,6 +311,6 @@
   };
   document.addEventListener('pointerdown',e=>{if(pg&&!pg.el.contains(e.target)&&!pg.from.contains(e.target))shutPlugs()},true);
   addEventListener('resize',()=>shutPlugs());addEventListener('blur',()=>shutPlugs());
-  window.openPlugins=showPlugins;window.openLibrary=showLibrary;
+  window.openPlugins=()=>showPlugins();window.openLibrary=showLibrary;
   const tab=document.createElement('button');tab.type='button';tab.textContent='Library';tab.title='Find files sent or created in chats';tab.setAttribute('aria-haspopup','dialog');tab.className='vaultTab';tab.onclick=e=>{e.stopPropagation();showLibrary()};nav.append(tab);
 })();

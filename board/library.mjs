@@ -13,7 +13,18 @@ async function art(root,file){
   if(typeof file!=='string'||!MIME[path.extname(file).toLowerCase()])return '';
   try{const p=await within(root,file),s=p&&await fs.stat(p);if(!s||!s.isFile()||s.size>400000)return '';const id=createHash('sha1').update(p+s.mtimeMs).digest('hex').slice(0,20);arts.set(id,p);return '/plugin-art/'+id}catch{return ''}
 }
-export async function picture(id){const p=arts.get(id);if(!p)return null;try{return {type:MIME[path.extname(p).toLowerCase()],data:await fs.readFile(p)}}catch{return null}}
+export const fileArt=(root,file)=>typeof file==='string'?art(root,path.isAbsolute(file)?path.relative(root,file):file):'';
+// Pictures from OpenAI's plugin catalog. They are fetched once, when first seen, and kept in the temp folder.
+const web=new Map(),ART=path.join(os.tmpdir(),'tandem-plugin-art');
+export function webArt(url){try{const u=new URL(url);if(u.protocol!=='https:'||u.hostname!=='files.openai.com')return '';const id=createHash('sha1').update(u.searchParams.get('id')||u.href).digest('hex').slice(0,20);web.set(id,u.href);return '/plugin-art/'+id}catch{return ''}}
+const kindOf=b=>b[0]===0x89&&b[1]===0x50?'image/png':b[0]===0xff&&b[1]===0xd8?'image/jpeg':b.subarray(8,12).toString()==='WEBP'?'image/webp':/^\s*(<\?xml|<svg)/i.test(b.subarray(0,80).toString())?'image/svg+xml':'';
+async function webPicture(id){
+  const f=path.join(ART,id);try{const data=await fs.readFile(f),type=kindOf(data);if(type)return {type,data}}catch{}
+  try{const r=await fetch(web.get(id),{redirect:'error',signal:AbortSignal.timeout(10000)});if(!r.ok||+r.headers.get('content-length')>600000)return null;const data=Buffer.from(await r.arrayBuffer()),type=kindOf(data);if(!type||data.length>600000)return null;await fs.mkdir(ART,{recursive:true}).then(()=>fs.writeFile(f,data)).catch(()=>{});return {type,data}}catch{return null}
+}
+export async function picture(id){if(web.has(id))return webPicture(id);const p=arts.get(id);if(!p)return null;try{return {type:MIME[path.extname(p).toLowerCase()],data:await fs.readFile(p)}}catch{return null}}
+// my-plugin reads better as My plugin when it brings no name of its own.
+export const nice=s=>{s=String(s||'').replace(/[-_]+/g,' ').trim();return s.charAt(0).toUpperCase()+s.slice(1)};
 const clean=(x,n=350)=>typeof x==='string'?x.replace(/\s+/g,' ').trim().slice(0,n):'';
 function field(text,key){
   const re=new RegExp('^'+key+':[^\\S\\r\\n]*(.*(?:\\r?\\n[ \\t]+[^\\r\\n]*)*)','m');
@@ -26,7 +37,7 @@ async function scan(home){
     const id=info.kind+':'+info.name.toLowerCase();if(!info.name||entries.size>=600)return;
     if(!entries.has(id))entries.set(id,{...info,agents:[]});
     const item=entries.get(id);if(!item.agents.includes(agent))item.agents.push(agent);
-    for(const k of ['image','description','version','publisher'])if(!item[k])item[k]=info[k];
+    for(const k of ['image','description','version','publisher','long','category','site'])if(!item[k])item[k]=info[k];if(info.ids)item.ids={...info.ids,...item.ids};if(info.off)item.off=[...new Set([...(item.off||[]),...info.off])];if(info.account)item.account=true;if(info.try?.length&&!item.try?.length)item.try=info.try;
     if(info.commands?.length>(item.commands?.length||0))item.commands=info.commands;if(info.tools?.length>(item.tools?.length||0))item.tools=info.tools;
   }
   async function skills(root,agent,parent={},depth=0){
@@ -40,16 +51,20 @@ async function scan(home){
   }
   // Codex plugins that were switched off in its settings.
   const conf=String(await fs.readFile(path.join(home,'.codex/config.toml'),'utf8').catch(()=>'')),off=new Set([...conf.matchAll(/^\[plugins\."([^"@]+)@[^"]*"\]\s*\r?\n((?:(?!\[).*(?:\r?\n|$))*)/gm)].filter(m=>/^\s*enabled\s*=\s*false/m.test(m[2])).map(m=>m[1]));
+  let set={};try{set=JSON.parse(await fs.readFile(path.join(home,'.claude/settings.json'),'utf8')).enabledPlugins||{}}catch{}
   for(const agent of ['codex','claude']){
     const root=path.join(home,'.'+agent),plugs=(await Promise.all((await kids(path.join(root,'plugins/cache'))).map(m=>kids(m)))).flat();
-    await Promise.all(plugs.map(async plug=>{
-      for(const dir of (await kids(plug)).sort((a,b)=>b.localeCompare(a,'en',{numeric:true}))){
+    // Plugins from your Claude account are kept in a folder of their own, without a version folder.
+    const mine=agent==='claude'?(await Promise.all((await kids(path.join(root,'plugins/synced'))).map(m=>kids(m)))).flat():[];
+    await Promise.all([...plugs,...mine].map(async plug=>{
+      const account=mine.includes(plug);
+      for(const dir of account?[plug]:(await kids(plug)).sort((a,b)=>b.localeCompare(a,'en',{numeric:true}))){
         let m;try{m=JSON.parse(await read(dir,'.'+agent+'-plugin/plugin.json'))}catch{continue}
         if(!m?.name)continue;
         const ui=m.interface||{};
         const commands=await Promise.all((await kids(path.join(dir,'commands'),'file')).filter(f=>f.endsWith('.md')).slice(0,40).map(async f=>({name:path.basename(f,'.md'),text:field(front((await read(dir,path.relative(dir,f)))?.toString('utf8')||''),'description')})));
         let tools=[];try{const j=JSON.parse(await read(dir,'.mcp.json'));tools=Object.keys(j.mcpServers||j).slice(0,20).map(x=>clean(x,60))}catch{}
-        const item={kind:'Plugin',name:clean(m.name),title:clean(ui.displayName)||clean(m.name),publisher:clean(ui.developerName)||clean(m.author?.name),description:clean(ui.shortDescription,700)||clean(m.description,700),version:clean(m.version,40),folder:dir,commands,tools,...(agent==='codex'&&off.has(m.name)?{off:true}:{}),image:await art(dir,ui.logo)||await art(dir,ui.composerIcon)};
+        const item={kind:'Plugin',name:clean(m.name),title:clean(ui.displayName||m.displayName,80)||nice(clean(m.name)),long:clean(ui.longDescription,900)||clean(m.description,900),category:clean(ui.category,40),site:/^https:\/\//.test(ui.websiteURL||m.homepage||'')?clean(ui.websiteURL||m.homepage,200):'',try:(Array.isArray(ui.defaultPrompt)?ui.defaultPrompt:[]).slice(0,3).map(x=>clean(x,300)).filter(Boolean),...(account?{account:true}:{}),publisher:clean(ui.developerName)||clean(m.author?.name),description:clean(ui.shortDescription,700)||clean(m.description,700),version:clean(m.version,40),folder:dir,commands,tools,ids:{[agent]:clean(m.name)+'@'+(account?'synced':path.basename(path.dirname(plug)))},...((agent==='codex'?off.has(m.name):set[clean(m.name)+'@'+(account?'synced':path.basename(path.dirname(plug)))]===false)?{off:[agent]}:{}),image:await art(dir,ui.logo)||await art(dir,ui.composerIcon)};
         add(item,agent);await skills(path.join(dir,'skills'),agent,item);break;
       }
     }));
@@ -58,15 +73,26 @@ async function scan(home){
   return [...entries.values()].sort((a,b)=>a.title.localeCompare(b.title,undefined,{numeric:true}));
 }
 let kept=null,at=0,going=null;
+// What Codex itself says about its plugins, kept beside the app so names and pictures are there at once next time.
+let extra=null;const NOTES=path.join(import.meta.dirname,'plugin-notes.json');
+export async function enrich(list){extra=list.map(x=>({...x,url:web.get(x.image?.split('/').pop())}));kept&&dress(kept);await fs.writeFile(NOTES,JSON.stringify(extra)).catch(()=>{})}
+function dress(list){for(const x of extra||[]){const i=list.find(i=>i.ids?.codex===x.id);if(!i)continue;if(x.title&&i.title===nice(i.name))i.title=x.title;if(!i.image&&x.image)i.image=x.image;const off=new Set(i.off||[]);if(x.on)off.delete('codex');else off.add('codex');i.off=off.size?[...off]:undefined}return list}
+// The line that really switches a plugin or skill on for one message, in the words of the program that has it.
+export async function pickNote(keys,agent,home){
+  const all=await catalog(home),hit=[...new Set(Array.isArray(keys)?keys.slice(0,8):[])].map(k=>all.find(i=>i.kind+':'+i.name===k)).filter(i=>i?.agents.includes(agent)&&!i.off?.includes(agent));if(!hit.length)return '';
+  const t=x=>String(x).replace(/[\[\]()\r\n]/g,' ').trim(),full=s=>(s.plugin?s.plugin+':':'')+s.name;
+  if(agent==='codex')return '[The user picked these for this message: '+hit.map(i=>i.kind==='Plugin'?'[@'+t(i.title)+'](plugin://'+i.ids.codex+')':'[$'+t(full(i))+']('+path.join(i.folder,'SKILL.md').replaceAll('\\','/')+')').join(' ')+']\n\n';
+  return '[The user picked these for this message. Use them with your Skill tool: '+hit.map(i=>i.kind==='Plugin'?'the plugin '+t(i.title)+' ('+[...all.filter(s=>s.kind==='Skill'&&s.plugin===i.name).map(full),...i.commands.map(c=>i.name+':'+c.name)].slice(0,30).join(', ')+')':'the skill '+t(full(i))).join('; ')+']\n\n';
+}
 // Answers from what is known and looks again in the background when that is more than half a minute old.
 export async function catalog(home=os.homedir(),force=false){
-  const look=()=>going||=scan(home).then(x=>{kept=x;at=Date.now();return x}).finally(()=>{going=null});
+  const look=()=>going||=(async()=>{if(!extra)try{extra=JSON.parse(await fs.readFile(NOTES,'utf8'));for(const x of extra)if(x.url)webArt(x.url)}catch{extra=[]}return dress(await scan(home))})().then(x=>{kept=x;at=Date.now();return x}).finally(()=>{going=null});
   if(!kept||force)return look();
   if(Date.now()-at>30000)look().catch(()=>{});
   return kept;
 }
 // How often each one was named or run. Every saved chat is read once, and again only after it changes.
-const NAMED=/(?:use the |\/|["'`:(]|skill )([\w.-]+)/gi,seen=new Map();
+const NAMED=/(?:use the |[@/]|["'`:(]|skill )([\w.-]+)/gi,seen=new Map();
 export function mentions(rows){
   const out=new Map();
   for(const [t,time] of rows){const once=new Set();for(const m of (' '+String(t||'').slice(0,4000)).matchAll(NAMED)){const n=m[1].toLowerCase().replace(/\.+$/,'');if(once.has(n))continue;once.add(n);const h=out.get(n)||[0,0];h[0]++;h[1]=Math.max(h[1],time||0);out.set(n,h)}}

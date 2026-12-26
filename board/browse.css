@@ -15,7 +15,7 @@
 .brTabs{display:flex;gap:2px}.brTabs button{display:flex;align-items:center;gap:6px;height:30px;padding:0 11px;border-radius:var(--r,4px);color:#a9abb5;font-weight:600}
 .brTabs button:hover{background:#ffffff0f;color:#fff}.brTabs button[aria-selected=true]{background:rgba(var(--acc),.17);color:#fff}
 .brTabs small{color:#8f919c;font-size:12px;font-weight:500;font-variant-numeric:tabular-nums}.brTabs svg{width:13px;height:13px;fill:none}
-.brDlg .brBar select{height:30px;max-width:180px;padding:0 26px 0 11px;border:1px solid #ffffff1f;border-radius:var(--r,4px);background-color:transparent;color:#d6d7de;font:13px var(--sans);text-overflow:ellipsis}
+.brDlg .brBar select{height:30px;max-width:132px;padding:0 26px 0 11px;border:1px solid #ffffff1f;border-radius:var(--r,4px);background-color:transparent;color:#d6d7de;font:13px var(--sans);text-overflow:ellipsis}
 .brDlg .brBar select:hover{background-color:#ffffff0c}.brDlg .brBar select.on{border-color:rgba(var(--acc),.65);background-color:rgba(var(--acc),.13);color:#fff}.brDlg .brBar select[hidden]{display:none}
 .brList{flex:1;min-height:0;overflow:auto;padding:4px 14px 18px;outline:0;overscroll-behavior:contain}
 .brDlg .brHead{display:flex;align-items:center;gap:8px;width:100%;margin-top:10px;padding:7px 8px;border-radius:var(--r,4px);color:#a9abb5;font-size:13px;font-weight:600;text-align:left}
@@ -77,3 +77,7 @@
 .pgWait :is(.pgArt,b,p),.brWait :is(.brArt,b,p){color:transparent;background:#ffffff0f;border-radius:var(--r,4px)}.pgWait b,.brWait b{width:40%;height:12px}.pgWait p,.brWait p{width:75%;height:10px;margin-top:6px!important;min-height:0!important}.pgWait,.brWait{pointer-events:none}
 @media(prefers-reduced-motion:no-preference){html:not(.still) .pgMenu{animation:fbDrop .14s ease-out}html:not(.still) .pgRow.sub{animation:fbIn .16s ease-out}html:not(.still) .brSide:not([hidden]){animation:pgSide .18s ease-out}html:not(.still) :is(.pgWait,.brWait){animation:cxPulse 2s ease-in-out infinite}html:not(.still) .pgFresh.spin svg{animation:cxPulse 1.6s ease-in-out infinite}@keyframes pgSide{from{opacity:0;translate:14px 0}}}
 @media(max-width:900px){.brDlg.hasSide .brList,.brDlg.hasSide>:is(header,.brFind,.brBar,footer){margin-right:0}.brSide{width:min(372px,100%)}}
+
+.pgPower{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid #ffffff14}.pgPower label{display:flex;align-items:center;gap:9px;font-weight:600}.pgPower small{color:#a4a6b0}
+.pgTry{margin:0 0 14px}.brDlg .pgAsk{display:block;width:100%;margin-top:6px;padding:9px 11px;border:1px solid #ffffff1c;border-radius:var(--r,4px);background:#ffffff08;color:#e6e7ec;text-align:left;font:13px/1.45 var(--sans)}.brDlg .pgAsk:is(:hover,:focus-visible){border-color:rgba(var(--acc),.6);background:rgba(var(--acc),.12)}
+:is(.brRow,.pgRow).off :is(.brArt,.pgArt,b,p){opacity:.5}.pgMenu footer{gap:14px}.pgMenu footer span{flex:1}

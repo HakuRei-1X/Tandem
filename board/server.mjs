@@ -47,6 +47,7 @@ import {createDesk} from './desk.mjs';import {createWork,createShells} from './w
 import {nda} from './nda.mjs';
 import {capOf} from './think.mjs';
 import {makesMedia} from './save-media.mjs';
+import {createPlugins} from './plugins.mjs';import {pickNote} from './library.mjs';
 import { closeAfterExit, cliEnv, dpapi, runPolicy, clean, discordRoute, suggestReply, DISCORD_MODELS } from './runtime.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -138,6 +139,7 @@ const desk=createDesk({spawn,run:(...x)=>run(...x),folder:project.folder});
 const endTree=p=>{try{spawnSync('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true})}catch{}};
 const shells=createShells({spawn,kill:endTree,env:cliEnv,emit:e=>emitLocal(e),folder:project.folder});
 const pcControl=createPc({here:HERE,spawn});
+const plugins=createPlugins({spawn,kill:endTree,cfg:readCfg,env:cliEnv,cwd:HERE});
 const mcp=createMcp({file:path.join(HERE,'connectors.json'),dpapi,spawn,kill:endTree,env:cliEnv});
 if(mcp.names().length||makesMedia())harness.share.up().catch(()=>{}); // So that Codex can use them from its first turn.
 const work=createWork({run:(...x)=>run(...x),gh:(args,cwd)=>run('gh',args,cwd),folder:project.folder});
@@ -2064,13 +2066,15 @@ const server = http.createServer(async (req, res) => {
       const result=await spelling(b?.word);
       return result?json(result):json({error:'Spelling unavailable'},400);
     }
+    case '/plugins': return local?json(await plugins.handle(b||{})):json({error:'Desktop only'},403);
     case '/library': {
       if(!local)return json({error:'Desktop only'},403);
       const {catalog,mentions,chatMentions}=await import('./library.mjs'),list=await catalog(undefined,b.fresh===true);
       if(b.reveal!==undefined){const hit=list.find(i=>i.kind+':'+i.name===b.reveal);if(hit?.folder)spawn('explorer.exe',[hit.folder],{detached:true,stdio:'ignore',windowsHide:false}).unref();return json({ok:!!hit?.folder})}
       // How often each one was named or run, so the list can be sorted by what you use.
+      if(b.light===true)return json(list);
       const maps=[mentions([...hist.commands.filter(c=>/skill/i.test(c.kind||'')).map(c=>['skill '+c.text,c.start]),...['codex','claude'].flatMap(k=>hist[k]).filter(m=>m.role==='user').map(m=>[m.text,m.time])]),...await chatMentions(path.join(HERE,'chats'))];
-      return json(list.map(i=>{let uses=0,last=0;for(const m of maps){const h=m.get(i.name.toLowerCase());if(h){uses+=h[0];last=Math.max(last,h[1])}}return {...i,uses,last}}));
+      return json(list.map(i=>{let uses=0,last=0;for(const m of maps){const h=m.get(i.name.toLowerCase())||m.get(i.title.toLowerCase());if(h){uses+=h[0];last=Math.max(last,h[1])}}return {...i,uses,last}}));
     }
     case '/asks': {
       if(!local)return json({error:'Desktop only'},403);
@@ -2170,6 +2174,7 @@ const server = http.createServer(async (req, res) => {
       // Claude Code brings subagents itself. GPT models you pick get Tandem's own.
       if(!local)return json({error:'Desktop only'},403);
       const killTree=p=>{try{spawnSync('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true})}catch{}};
+      if(b.plugs&&typeof b.text==='string'&&!String(b.model||'').startsWith(LOCAL_PREFIX))b.text=await pickNote(b.plugs,b.provider)+b.text;
       const ls=localSpec(b.model),env=cliEnv();
       if(String(b.model||'').startsWith(LOCAL_PREFIX)){
         if(!ls)return json({error:String(b.model).slice(LOCAL_PREFIX.length)+' is not installed.'},400);
@@ -2358,7 +2363,8 @@ const server = http.createServer(async (req, res) => {
       const join=parallel?.lead?'[Join '+agents[parallel.lead].name+' on this project now. Use tandem-sync list and the latest handoff. Take a complementary part, claim files and start immediately. Do not delegate again.]\n\n':'';
       const older={};if(local&&b.back===true)for(const k of targets)older[k]=await lookBack(b,agentCwd(pick(k)),k,String(b.said||'').slice(0,8000),String(b.chat||'').slice(0,40));
       if(once){if(sentOnce.has(once))return json({ok:true});sentOnce.add(once);if(sentOnce.size>200)sentOnce.delete(sentOnce.values().next().value)}
-      for (const k of targets) send(pick(k), preface(pick(k), both, sharedId) + join + assignment, text,{source,unified,paired:both||!!parallel,sharedId,images,fullPaths,thumbs:images.length&&thumbs.length?thumbs:undefined,force:local&&b.force===true,guide:local&&b.guide===true,team:local&&b.team===true,about:local&&b.about===true,folders:local?b.folders:undefined,...(local?{said:typeof b.said==='string'?b.said.slice(0,8000):'',chat:String(b.chat||'').slice(0,40),older:older[k]}:{})});
+      const picks={};if(local&&b.plugs)for(const k of targets)picks[k]=await pickNote(b.plugs,k);
+      for (const k of targets) send(pick(k), (picks[k]||'')+preface(pick(k), both, sharedId) + join + assignment, text,{source,unified,paired:both||!!parallel,sharedId,images,fullPaths,thumbs:images.length&&thumbs.length?thumbs:undefined,force:local&&b.force===true,guide:local&&b.guide===true,team:local&&b.team===true,about:local&&b.about===true,folders:local?b.folders:undefined,...(local?{said:typeof b.said==='string'?b.said.slice(0,8000):'',chat:String(b.chat||'').slice(0,40),older:older[k]}:{})});
       shared('YOU  ->  ' + (both ? 'CODEX + CLAUDE CODE' : targets[0] === 'codex' ? 'CODEX' : 'CLAUDE CODE'), text);
       return json({ ok: true,...(parallel?{started:targets}:{}) });
     }

@@ -229,7 +229,7 @@
     '<div class="cxUseBar"></div><div class="cxPipe" hidden></div><div class="cxPanes"></div>'+
     '<div class="cxFeed" tabindex="0" aria-label="Chat"><div class="cxCol"></div></div>'+
     '<div class="cxStatus"><span class="cxNow" aria-hidden="true"></span><span class="cxSay" role="status"></span></div>'+
-    '<form class="cxComposer"><div class="cxReview review" hidden></div><div class="cxAsks" hidden></div><div class="cxQueue" hidden></div><div class="cxFiles" hidden></div><textarea rows="1" spellcheck="true" writingsuggestions="false" data-gramm="false"></textarea>'+
+    '<form class="cxComposer"><div class="cxReview review" hidden></div><div class="cxAsks" hidden></div><div class="cxQueue" hidden></div><div class="cxFiles" hidden></div><div class="cxHi" aria-hidden="true"><div></div></div><textarea rows="1" spellcheck="true" writingsuggestions="false" data-gramm="false"></textarea>'+
     '<div class="cxBar"><button type="button" class="cxPill cxClip" title="Attach pictures or files" aria-label="Attach pictures or files"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 12 11 21a6 6 0 0 1-8-9L13 2a4 4 0 0 1 6 6L9 18a2 2 0 0 1-3-3l9-9"/></svg><span>Attach</span></button><span class="cxTo" aria-label="Models in this chat"></span><button type="button" class="cxPill cxAdd" title="Add a model to this chat"></button>'+
     '<button type="button" class="cxPill cxMode" title="How the models work together"></button><button type="button" class="cxPill cxLocal" title="How the local model answers" hidden></button><button type="button" class="cxPill cxTools" aria-haspopup="menu" hidden></button><button type="button" class="cxPill cxTeam" title="Choose who plans, builds and audits"></button><button type="button" class="cxPill cxKit" title="More tools for this chat" aria-haspopup="menu">Tools'+chev+'</button>'+
     '<span class="cxActs"><button type="button" class="cxStop" title="Stop everything in this chat (Esc)">Stop all</button>'+
@@ -865,16 +865,16 @@
     const norm=s=>s.toLowerCase().replace(/\s+/g,''),q=norm(m[1]),was=atList[atI]?.put,team=t.mode==='team';
     atList=team?heldRows(t).filter(({m:x,role})=>[x.label,role,x.label+'/'+role].some(n=>norm(n).startsWith(q)||n.toLowerCase().split(/[\s:-]+/).some(w=>w.startsWith(q)))).map(({m:x,role})=>({m:x,role,put:norm2(x.label)+'/'+norm2(role)})):members(t).map(x=>{const names=callsOf(t,x),at=n=>norm(n).startsWith(q)||n.toLowerCase().split(/[\s:-]+/).some(w=>w.startsWith(q));return at(x.label)?{m:x,put:x.label}:{m:x,put:rolesOf(t,x.id).find(at)||(names.some(at)?x.label:'')}}).filter(x=>x.put);
     if(members(t).length>1&&'everyone'.startsWith(q))atList.push({all:true,put:'everyone'});
-    const people=atList.length;if(t.cwd&&window.tandemFind&&!/\s/.test(m[1])){const go=()=>window.tandemFind.now(t.cwd,m[1]);for(const f of go())atList.push({file:f,put:'\u0001'+f});window.tandemFind.load(t.cwd).then(l=>{if(l.length&&!askedAt.has(t.cwd)){askedAt.add(t.cwd);paintAt()}})}
-    if(!atList.length||/\s$/.test(m[1])&&mentioned(t,'@'+m[1].trim()))return closeAt();
+    const people=atList.length;for(const i of window.tandemPlugs?.list(m[1].trimEnd(),members(t))||[])atList.push({plug:i,put:window.tandemPlugs.handle(i)});if(t.cwd&&window.tandemFind&&!/\s/.test(m[1])){const go=()=>window.tandemFind.now(t.cwd,m[1]);for(const f of go())atList.push({file:f,put:'\u0001'+f});window.tandemFind.load(t.cwd).then(l=>{if(l.length&&!askedAt.has(t.cwd)){askedAt.add(t.cwd);paintAt()}})}
+    if(!atList.length||/\s$/.test(m[1])&&(mentioned(t,'@'+m[1].trim())||window.tandemPlugs?.at(m[1])))return closeAt();
     // A shared name or role would call several, so the one that only means this member is written.
-    if(!team)for(const x of atList){if(x.all||x.file)continue;const one=n=>{const hit=mentioned(t,'@'+n);return hit?.length===1&&hit[0]===x.m};x.put=[x.put,x.m.label,...rolesOf(t,x.m.id)].find(one)||x.put}
+    if(!team)for(const x of atList){if(x.all||x.file||x.plug)continue;const one=n=>{const hit=mentioned(t,'@'+n);return hit?.length===1&&hit[0]===x.m};x.put=[x.put,x.m.label,...rolesOf(t,x.m.id)].find(one)||x.put}
     atFrom=end-m[1].length;atI=Math.max(0,atList.findIndex(x=>x.put===was));if(am.hidden||!q)atI=0;
-    am.innerHTML=(atList[0].file?'':'<h6>Mention</h6>')+atList.map((x,i)=>x.file?(atList[i-1]?.file?'':'<h6>Files</h6>')+'<button type="button" class="cxOpt" role="option" id="cxAt'+i+'" data-i="'+i+'" tabindex="-1" aria-selected="'+(i===atI)+'"><span class="cxOptL">'+esc(x.file.split('/').pop())+'</span><small>'+esc(x.file.includes('/')?x.file.slice(0,x.file.lastIndexOf('/')):'')+'</small></button>':'<button type="button" class="cxOpt" role="option" id="cxAt'+i+'" data-i="'+i+'" tabindex="-1" aria-selected="'+(i===atI)+'">'+(x.all?'<b class="cxAtAll" aria-hidden="true">@</b>':badge(x.m))+'<span class="cxOptL">'+esc(x.all?'everyone':x.m.label)+'</span><small>'+esc(x.all?'Each one answers':x.role||ROLE(t,x.m.id)||(x.m.base&&!sameName(x.m.base,x.m.label)?x.m.base:''))+'</small></button>').join('');
+    am.innerHTML=(atList[0].file||atList[0].plug?'':'<h6>Mention</h6>')+atList.map((x,i)=>x.plug?(atList[i-1]?.plug?'':'<h6>Plugins</h6>')+'<button type="button" class="cxOpt" role="option" id="cxAt'+i+'" data-i="'+i+'" tabindex="-1" aria-selected="'+(i===atI)+'"><span class="cxPlugArt">'+(x.plug.image?'<img alt="" src="'+esc(x.plug.image)+'">':'')+'</span><span class="cxOptL">'+esc(x.put)+'</span><small>'+esc(x.plug.description||'')+'</small></button>':x.file?(atList[i-1]?.file?'':'<h6>Files</h6>')+'<button type="button" class="cxOpt" role="option" id="cxAt'+i+'" data-i="'+i+'" tabindex="-1" aria-selected="'+(i===atI)+'"><span class="cxOptL">'+esc(x.file.split('/').pop())+'</span><small>'+esc(x.file.includes('/')?x.file.slice(0,x.file.lastIndexOf('/')):'')+'</small></button>':'<button type="button" class="cxOpt" role="option" id="cxAt'+i+'" data-i="'+i+'" tabindex="-1" aria-selected="'+(i===atI)+'">'+(x.all?'<b class="cxAtAll" aria-hidden="true">@</b>':badge(x.m))+'<span class="cxOptL">'+esc(x.all?'everyone':x.m.label)+'</span><small>'+esc(x.all?'Each one answers':x.role||ROLE(t,x.m.id)||(x.m.base&&!sameName(x.m.base,x.m.label)?x.m.base:''))+'</small></button>').join('');
     am.hidden=false;box.setAttribute('aria-controls','cxAt');box.setAttribute('aria-activedescendant','cxAt'+atI);
     const r=box.getBoundingClientRect(),h=am.offsetHeight;am.style.left=Math.max(8,Math.min(r.left,innerWidth-am.offsetWidth-8))+'px';am.style.top=Math.max(8,r.top-8-h)+'px';
   }
-  function pickAt(i){const x=atList[i];if(!x)return;const end=box.selectionStart;if(x.file){const t=cur();box.setRangeText('`'+x.file+'` ',atFrom-1,end,'end');closeAt();box.focus();attach({files:[t.cwd.replace(/[\\/]+$/,'')+'\\'+x.file.replaceAll('/','\\')]},t);box.dispatchEvent(new Event('input',{bubbles:true}));return closeAt()}box.setRangeText('@'+x.put+' ',atFrom-1,end,'end');closeAt();box.focus();box.dispatchEvent(new Event('input',{bubbles:true}));closeAt()}
+  function pickAt(i){const x=atList[i];if(!x)return;if(x.plug)window.tandemPlugs.used([x.plug]);const end=box.selectionStart;if(x.file){const t=cur();box.setRangeText('`'+x.file+'` ',atFrom-1,end,'end');closeAt();box.focus();attach({files:[t.cwd.replace(/[\\/]+$/,'')+'\\'+x.file.replaceAll('/','\\')]},t);box.dispatchEvent(new Event('input',{bubbles:true}));return closeAt()}box.setRangeText('@'+x.put+' ',atFrom-1,end,'end');closeAt();box.focus();box.dispatchEvent(new Event('input',{bubbles:true}));closeAt()}
   am.onmousedown=e=>{e.preventDefault();const b=e.target.closest('[data-i]');if(b)pickAt(+b.dataset.i)};
   box.addEventListener('input',paintAt);box.addEventListener('click',paintAt);box.addEventListener('blur',closeAt);addEventListener('resize',closeAt);
   document.addEventListener('keydown',e=>{
@@ -885,6 +885,17 @@
     else return;
     e.preventDefault();e.stopImmediatePropagation();
   },true);
+  // A plugin in the message box looks the way it will in the chat, and one Backspace takes all of it out.
+  const boxForm=box.closest('.cxComposer'),hi=$('.cxHi>div',page);let hiWas='';
+  const spots=s=>{const out=[];if(s.includes('@')&&window.tandemPlugs)for(const x of s.matchAll(/(?:^|[^\w@\/.])@(?=\w)/g)){const at=x.index+x[0].length,rest=s.slice(at),h=window.tandemPlugs.at(rest);if(h&&!mentioned(cur(),'@'+rest.slice(0,h.n)))out.push({from:at-1,to:at+h.n,i:h.i})}return out};
+  function paintHi(){
+    const s=box.value,l=cur()?spots(s):[];boxForm.classList.toggle('hi',!!l.length);if(!l.length){if(hiWas)hi.textContent=hiWas='';return}
+    let out='',at=0;for(const x of l){out+=esc(s.slice(at,x.from))+'<mark><i>@'+(x.i.image?'<img alt="" src="'+esc(x.i.image)+'">':'')+'</i>'+esc(s.slice(x.from+1,x.to))+'</mark>';at=x.to}out+=esc(s.slice(at))+'\n';
+    if(out!==hiWas)hi.innerHTML=hiWas=out;hi.style.height=box.clientHeight+'px';hi.style.width=box.clientWidth+'px';hi.scrollTop=box.scrollTop;
+  }
+  box.addEventListener('input',()=>requestAnimationFrame(paintHi));box.addEventListener('scroll',()=>{hi.scrollTop=box.scrollTop},{passive:true});new ResizeObserver(()=>hiWas&&paintHi()).observe(box);
+  box.addEventListener('keydown',e=>{if(e.key!=='Backspace'||e.ctrlKey||e.altKey||e.isComposing||box.selectionStart!==box.selectionEnd||!am.hidden&&atList.length)return;const p=box.selectionStart,x=spots(box.value).find(x=>x.to===p);if(!x)return;e.preventDefault();box.setSelectionRange(x.from,p);if(!document.execCommand('delete'))box.setRangeText('',x.from,p,'end');box.dispatchEvent(new Event('input',{bubbles:true}))});
+  window.addEventListener('tandem-plugins',()=>{paintHi();if(cur()?.msgs.some(m=>/@|Use the app-/.test(m.text||'')))paintPage()});
   let sizeFrame=0;
   box.addEventListener('input',()=>{const w=cur();if(w&&box.value.trim())for(const m of members(w))warm(m);if(sizeFrame)return;sizeFrame=requestAnimationFrame(()=>{sizeFrame=0;box.style.height='auto';box.style.height=Math.min(box.scrollHeight,240)+'px'})});
   $('.cxComposer',page).onsubmit=e=>{
@@ -910,6 +921,7 @@
       const full=list.flatMap(m=>{const names=callsOf(t,m),roles=rolesOf(t,m.id);return [...names,...names.flatMap(n=>roles.map(r=>n+'/'+r))].flatMap(n=>[n.toLowerCase(),norm(n)]).filter(ends).map(n=>({m,n:n.length}))}),top=Math.max(0,...full.map(f=>f.n));
       // Copies share a model name, so somebody's own name counts first.
       if(top){const best=full.filter(f=>f.n===top),own=best.filter(f=>[f.m.label.toLowerCase(),norm(f.m.label)].some(n=>ends(n)||rest.startsWith(n+'/')));for(const f of own.length?own:best)hit.add(f.m);continue}
+      if(window.tandemPlugs?.at(rest))continue; // @Sound is a plugin, not somebody here.
       const word=rest.match(/^[\w.:-]+/)[0],k=word.replace(/[.:-]+$/,'');
       if(rest[word.length]!=='/')for(const m of list)if(callsOf(t,m).some(n=>norm(n).startsWith(k)))hit.add(m);
     }
@@ -917,13 +929,13 @@
   }
   // Paints @Name in the colour of who it calls. html is a finished message; code and links stay as they are.
   function hue(t,html){
-    if(!t||!html.includes('@'))return html;let names;const norm=s=>s.toLowerCase().replace(/\s+/g,'');
+    if(!t)return html;html=html.replace(/Use the (app-[0-9a-f]{32}) plugin\./g,(w,n)=>{const i=window.tandemPlugs?.named('@'+n)[0]||window.tandemPlugs?.byName?.(n);return i?window.tandemPlugs.chip(i,esc(i.title)):w});if(!html.includes('@'))return html;let names;const norm=s=>s.toLowerCase().replace(/\s+/g,'');
     const all=()=>names||=members(t).flatMap(m=>{const n=callsOf(t,m),r=rolesOf(t,m.id);return [...n,...n.flatMap(x=>r.map(y=>x+'/'+y))].flatMap(x=>[x.toLowerCase(),norm(x)]).map(x=>[esc(x),m])}).concat([['everyone',null]]).sort((a,b)=>b[0].length-a[0].length);
     let skip=0;return html.split(/(<[^>]*>)/).map(s=>{
       if(s[0]==='<'){const g=/^<(\/?)(?:code|pre|a)\b/i.exec(s);if(g)skip=Math.max(0,skip+(g[1]?-1:1));return s}
       if(skip||!s.includes('@'))return s;
       return s.replace(/(?<![\w@\/.])@(?=\w)([^@]*)/g,(whole,rest)=>{
-        const low=rest.toLowerCase(),hit=all().find(([n])=>n&&low.startsWith(n)&&!/^(?:[\w\/]|[.:-]\w)/.test(low.slice(n.length)));if(!hit)return whole;
+        const low=rest.toLowerCase(),hit=all().find(([n])=>n&&low.startsWith(n)&&!/^(?:[\w\/]|[.:-]\w)/.test(low.slice(n.length)));if(!hit){const p=window.tandemPlugs?.at(rest.replace(/&amp;/g,'&'));if(!p)return whole;const raw=esc(rest.replace(/&amp;/g,'&').slice(0,p.n));return window.tandemPlugs.chip(p.i,raw)+rest.slice(raw.length)}
         const c=hit[1]&&window.tandemAI?.of(hit[1])?.rgb;return '<b class="cxPing"'+' style="--ai:'+(c||'var(--acc)')+'"'+'>@'+rest.slice(0,hit[0].length)+'</b>'+rest.slice(hit[0].length)});
     }).join('');
   }
@@ -1046,7 +1058,8 @@
     if(t.mode==='team'&&!t.cwd&&!targets&&!mentioned(t,text)){box.value=text;box.dispatchEvent(new Event('input'));askFolder($('.cxFolder',page)).then(ok=>{if(ok&&T.active===t.id&&box.value===text){box.value='';box.dispatchEvent(new Event('input'));send(t,text,force,targets,pics,job)}});return}
     if(r)r.stop();
     const team=t.mode==='team'&&!targets&&!mentioned(t,text);if(team&&!job)job=goOn(t,text);const all=!targets&&!mentioned(t,text);
-    targets=team?[members(t).find(m=>m.id===(t.team.planner||t.team.builders[0]))]:targets||mentioned(t,text)||targetsOf(t);
+    const picked=team||targets||mentioned(t,text)?[]:window.tandemPlugs?.named(text)||[],has=picked.length?targetsOf(t).filter(m=>picked.some(i=>window.tandemPlugs.can(m,i))):[];
+    targets=team?[members(t).find(m=>m.id===(t.team.planner||t.team.builders[0]))]:targets||mentioned(t,text)||(has.length?has:targetsOf(t));
     if(t.name==='New chat'){t.name=window.tandemNames?.from(text)||strip(text).slice(0,48).trim()||'Chat';if(window.tandemNames)setTimeout(()=>window.tandemNames.better(t),4000)}
     const to=targets.length<members(t).length?targets.map(m=>m.id):undefined;
     t.msgs.push({id:uid('m'),time:Date.now(),who:'you',label:'You',text,to,...(pics?.length?{pics,shots:pics.map(p=>({thumb:p.thumb,...(p.still?{still:true}:{})}))}:{})});persist(t);
@@ -1257,7 +1270,7 @@
     const [who,links]=await Promise.all([Promise.race([window.tandemPlugs?.of(list).catch(()=>[]),late]),Promise.race([post('/connectors',{action:'gear',cwd:t.cwd}).then(r=>r.json()).catch(()=>({})),late])]);
     const rows=(who||[]).filter(x=>x.has.length&&!seen.has(x.m.id)&&seen.add(x.m.id)),same=new Map();for(const x of rows){const k=x.has.map(i=>i.title+' ('+short(i.description)+')').join('; ');same.set(k,[...(same.get(k)||[]),x.m.label])}
     const all=(links?.list||[]).map(x=>x.name+' ('+x.tools.join(', ')+')').join('; ');if(!same.size&&!all)return '';
-    return '\n\n[Extra tools in this team]\n'+[...same].map(([k,l])=>l.join(', ')+' has the plugins: '+k+'. Nobody else has them.').join('\n')+(all?(same.size?'\n':'')+'Every worker that can edit has the connectors: '+all+'.':'')+'\nWhen the work needs one of these, give that task to a worker who has it and name the tool in its details. Do not leave it to the user. Making sound, pictures or video can cost the user credits, so make each thing once.';
+    return '\n\n[Extra tools in this team]\n'+[...same].map(([k,l])=>l.join(', ')+' has the plugins: '+k+'. Nobody else has them.').join('\n')+(all?(same.size?'\n':'')+'Every worker that can edit has the connectors: '+all+'.':'')+'\nWhen the work needs one of these, give that task to a worker who has it and name the tool in its details, a plugin with an @ in front, such as @Sound. Do not leave it to the user. Making sound, pictures or video can cost the user credits, so make each thing once.';
   }
   const TASKS='End with exactly one fenced block labelled tasks that holds a JSON array, like this:\n```tasks\n[{"title":"Short name","details":"Exactly what to change and how to tell it worked","files":["path/file.js"]}]\n```\nUse 1 to 8 tasks. Tasks with different files are built at the same time by different workers, so split the work that way: list every file a task creates or changes in "files", and never list a file in two tasks. Only when a task really needs another one finished first, add "after":[1] with that task\'s number. A builder sees only its own task and the goal, so make each one complete. To choose who does a task, add "worker":"name" as listed under Builders. Give a small model only what fits it, and never a task that needs commands when it cannot run them.';
   function note(t,text){t.msgs.push({id:uid('m'),time:Date.now(),who:'tandem',label:'Team',provider:'local',model:'',text})}
@@ -1650,7 +1663,7 @@
     if(T.active===t.id)paintPage();
     try{for(let tries=0;;)try{
       if(mem.kind!=='agent'&&!aside(m))await readFiles(t);
-      m.kit=m.role||m.step||aside(m)?'':await roleKit(t,mem,m.prompt);
+      m.kit=m.role||m.step||aside(m)?'':await roleKit(t,mem,m.prompt);Object.defineProperty(m,'plugs',{value:aside(m)?undefined:await window.tandemPlugs?.keys(mem,m.prompt),writable:true,configurable:true,enumerable:false});
       if(m.pc&&!pcReady(mem)){await loadKit();if(!pcReady(mem))throw Error(mem.label+" can't use the PC because omp wasn't found. Add it in Set up Tandem, then try again.")}
       if(m.role==='builder'&&!looksOnly(mem)&&mem.kind!=='agent'&&(mem.provider==='cloud'||mem.provider==='local')&&!isLocalAgent(mem)&&!kitFor(mem)){await loadKit();if(!kitFor(mem))throw Error(mem.label+" can't use tools because omp wasn't found. Add it in Set up Tandem, then send again.")}
       if(mem.kind==='agent')await askAgent(t,mem,m,ctl);
@@ -1699,7 +1712,7 @@
   async function askExtra(t,mem,m,ctl){
     const local=isLocalAgent(mem),mode=own(mem)||local?m.look?'read':toolMode(t,mem):'off',hand=mode==='off'?'':mode;
     if(local){m.note='Starting '+mem.model.slice(6)+'…';draw(m)}
-    const lv=roleLevel(t,mem,m),res=await ask(m,'/extra',{...pcBody(m),...recalls(t,m),think:thinkLimit(m),subs:!aside(m)&&localStorage.tandemSubagents==='on'||undefined,provider:local?'claude':mem.provider,model:mem.model,text:persona(mem,aside(m)?m.prompt:pins(t,m)+(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),images:!local&&m.pics?.length?m.pics.map(p=>p.src):undefined,transcript:m.role==='builder'||aside(m)?[]:chatFor(t,mem,m),max:mem.max||undefined,...(own(mem)&&!aside(m)&&t.cwd?{keep:true,limit:tokenLimit(),...goesOn(t,mem,m)}:{}),fresh:freshAt(mem)||undefined,name:mem.label,cwd:t.cwd||undefined,folders:t.folders,effort:local?effortOf(mem,lv):own(mem)&&effortOf(mem,lv)!=='auto'?effortOf(mem,lv):undefined,role:m.role,look:!!m.role&&looksOnly(mem),before:m.before,tools:hand&&!aside(m)&&t.cwd?hand:undefined,links:mem.provider==='codex'&&(mem.tools||t.tools)==='ask'||undefined,chat:t.id,...(aside(m)?{aside:true}:group(t,mem))},ctl);
+    const lv=roleLevel(t,mem,m),res=await ask(m,'/extra',{...pcBody(m),...recalls(t,m),plugs:m.plugs,think:thinkLimit(m),subs:!aside(m)&&localStorage.tandemSubagents==='on'||undefined,provider:local?'claude':mem.provider,model:mem.model,text:persona(mem,aside(m)?m.prompt:pins(t,m)+(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),images:!local&&m.pics?.length?m.pics.map(p=>p.src):undefined,transcript:m.role==='builder'||aside(m)?[]:chatFor(t,mem,m),max:mem.max||undefined,...(own(mem)&&!aside(m)&&t.cwd?{keep:true,limit:tokenLimit(),...goesOn(t,mem,m)}:{}),fresh:freshAt(mem)||undefined,name:mem.label,cwd:t.cwd||undefined,folders:t.folders,effort:local?effortOf(mem,lv):own(mem)&&effortOf(mem,lv)!=='auto'?effortOf(mem,lv):undefined,role:m.role,look:!!m.role&&looksOnly(mem),before:m.before,tools:hand&&!aside(m)&&t.cwd?hand:undefined,links:mem.provider==='codex'&&(mem.tools||t.tools)==='ask'||undefined,chat:t.id,...(aside(m)?{aside:true}:group(t,mem))},ctl);
     if(!res.ok||!res.headers.get('content-type')?.includes('event-stream')){const d=await res.json().catch(()=>({}));throw Error(d.error||'Restart Tandem to load Chats.')}
     const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf='',run='',base='';m.asks=[];const refresh=()=>{if(T.active===t.id)paintPage()};
     try{for(;;){const {value,done}=await reader.read();if(done)break;buf+=value;const parts=buf.split('\n\n');buf=parts.pop();
@@ -1993,7 +2006,7 @@
     const since=sent?.since||Date.now();if(!sent&&m.live){m.live.sent={since,old,kept:!!kept,once:m.go?'':crypto.randomUUID()};saveLive()}
     // Until the server says it has the message, it is sent again after a reload. The server takes each one only once.
     const mine=m.live?.sent,got=sent&&(sent.got||!sent.once);
-    const d=got?{ok:true}:m.go?await m.go():await(await post('/send',{once:mine?.once||undefined,...recalls(t,m),text:persona(mem,pins(t,m)+(m.kit||'')+(m.role==='builder'?'':roster(t,mem))+text),images:m.pics?.map(p=>p.src),thumbs:m.pics?.map(p=>p.thumb),about:!kept||undefined,folders:t.folders,target:k,guide:m.role==='planner'||m.role==='auditor'||undefined,team:!!m.role||undefined})).json().catch(e=>{if(e instanceof TypeError)throw e;return {}});
+    const d=got?{ok:true}:m.go?await m.go():await(await post('/send',{once:mine?.once||undefined,...recalls(t,m),plugs:m.plugs,text:persona(mem,pins(t,m)+(m.kit||'')+(m.role==='builder'?'':roster(t,mem))+text),images:m.pics?.map(p=>p.src),thumbs:m.pics?.map(p=>p.thumb),about:!kept||undefined,folders:t.folders,target:k,guide:m.role==='planner'||m.role==='auditor'||undefined,team:!!m.role||undefined})).json().catch(e=>{if(e instanceof TypeError)throw e;return {}});
     if(d.ok&&mine&&!mine.got){mine.got=true;saveLive()}
     if(!d.ok){if(m.live)delete m.live.sent;throw Error(d.error||'Could not reach '+NAMES[k]+'.')}
     const until=since+60*60000;let seen=false,idle=0;musing[k]=m;
@@ -2169,6 +2182,7 @@
     const fenced=x=>{let f='```';while(x.includes(f))f+='`';return f+'\n'+x+'\n'+f};
     const text=[typed||(a.pics.length&&!a.files.length?'Describe the attached '+(a.pics.length>1?'pictures.':'picture.'):''),a.files.length?'Attached local files (paths only):\n'+a.files.map(p=>JSON.stringify(p)).join('\n'):'',...a.texts.map(x=>'Pasted text:\n'+fenced(x))].filter(Boolean).join('\n\n');
     if(badMention(t,typed)){box.focus();return toast('No one here matches that mention.')}
+    if(typed.includes('@')&&await window.tandemPlugs?.missing(t,typed))return;
     const over=!force&&!a.pics.length&&!a.files.length&&!a.texts.length&&await window.tandemPlus?.before(t,text);if(over){clear();$('.cxComposer textarea',page).value='';return send(over,text)}
     const pics=a.pics.length?[...a.pics]:undefined;clear();clips.delete(t.id);paintClips();
     if(pics){const blind=(mentioned(t,text)||(directTo(t)?[directTo(t)]:targetsOf(t))).filter(m=>oc(m)||isLocalAgent(m));if(blind.length&&(t.mode!=='team'||directTo(t)))toast(names(blind.map(m=>m.label))+' cannot see pictures.')}
