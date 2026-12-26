@@ -4,7 +4,9 @@
   const dlg=document.createElement('dialog');dlg.id='connectDlg';dlg.setAttribute('aria-labelledby','cnTitle');
   dlg.innerHTML='<header><h2 id="cnTitle">Connect an AI</h2><button type="button" class="cnClose" aria-label="Close"><svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></header>'+
     '<label class="cnClaude"><input type="checkbox" id="claudeSetting">Enable Claude in Tandem</label>'+
+    '<h3>Your accounts</h3><div class="cnMine"><button type="button" class="cnRow" data-ai="claude"><i></i><span><b>Claude Code</b><small>Uses your Claude account</small></span><em></em></button><button type="button" class="cnRow" data-ai="codex"><i></i><span><b>Codex</b><small>Uses your ChatGPT account</small></span><em></em></button></div>'+
     '<h3>API connections</h3><p class="cnLead">Choose a provider and enter your API key. The provider bills your account and receives your messages, including other replies in a group chat.</p>'+
+    '<p class="cnWarn" role="note"><b>Most of these models are not tested.</b> The maker of Tandem has no subscriptions for them, so some may not work as they should. <a href="https://ko-fi.com/slvhakurei" target="_blank" rel="noreferrer">Support Tandem on Ko-fi</a></p>'+
     '<div class="cnList"></div>'+
     '<section class="cxCx"><button type="button" class="cxCxBtn">+ Custom OpenAI-compatible endpoint…</button>'+
       '<form class="cxCxForm" hidden autocomplete="off">'+
@@ -75,7 +77,7 @@
     const button=(t,fn,c='')=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.className=c;b.onclick=()=>fn(b);return b},note=t=>{const n=document.createElement('p');n.className='cnNote';n.textContent=t;return n},acts=(...x)=>{const d=document.createElement('div');d.className='cnActs';d.append(...x);return d},sp=()=>{const s=document.createElement('span');s.className='sp';return s};
     const err=document.createElement('p');err.className='cnErr';err.setAttribute('role','alert');err.textContent=error;err.hidden=!error;
     const look=b=>again(b,'Looking…',async()=>{await call({action:'refresh',id:'opencode'});paint();changed()});
-    if(!p.installed){f.append(note('OpenCode is a free program that adds models to Tandem, some of them without a key. It opens a window that installs it with npm.'),err,acts(sp(),button('Look again',look),button('Install OpenCode',b=>again(b,'Opening…',async()=>{const r=await(await post('/setup',{action:'install',id:'opencode',window:true})).json();if(r.error)throw Error(r.error);if(r.page){dlg.close();post('/openext',{target:r.page,browser:true});return toast('Installing it needs Node.js. The OpenCode page shows other ways.')}toast('When that window is done, press Look again.')}),'primary')));f.onsubmit=e=>e.preventDefault();return f}
+    if(!p.installed){f.append(note('OpenCode is a free program that adds models to Tandem, some of them without a key. It opens a window that installs it with npm.'),err,acts(sp(),button('Look again',look),button('Choose opencode.exe',async b=>{const [x]=await window.tandemFiles.pick({anchor:b,title:'Choose opencode.exe',accept:'.exe'});if(x)again(b,'Checking…',async()=>{const r=await(await post('/setup',{action:'use',id:'opencode',path:x.path})).json();if(r.error)throw Error(r.error);await call({action:'refresh',id:'opencode'});paint();changed()})}),button('Install OpenCode',b=>again(b,'Opening…',async()=>{const r=await(await post('/setup',{action:'install',id:'opencode',window:true})).json();if(r.error)throw Error(r.error);if(r.page){dlg.close();post('/openext',{target:r.page,browser:true});return toast('Installing it needs Node.js. The OpenCode page shows other ways.')}toast('When that window is done, press Look again.')}),'primary')));f.onsubmit=e=>e.preventDefault();return f}
     const have=[...p.saved.map(x=>({...x,own:true})),...p.accounts.filter(a=>!p.saved.some(s=>s.id===a.id)).map(a=>({...a,name:p.services.find(s=>s.id===a.id)?.name||a.id}))];
     for(const x of have){const d=document.createElement('div'),n=p.models.filter(m=>m.startsWith(x.id+'/')).length;d.className='cnSaved';d.innerHTML='<span><b></b><small></small></span>';$('b',d).textContent=x.name;$('small',d).textContent=(x.own?'Your key':x.key?'Key saved in OpenCode':'Signed in')+' · '+n+(n===1?' model':' models');
       d.append(button(x.own?'Remove':'Sign out',async b=>{if(busy||!await askUser(x.own?'Remove your '+x.name+' key? It is deleted from this PC.':'Sign out of '+x.name+' in OpenCode? This also counts for OpenCode outside Tandem.',x.name,x.own?'Remove':'Sign out'))return;again(b,'…',async()=>{await call({action:x.own?'remove':'signout',id:'opencode',service:x.id});paint();changed()})}));f.append(d)}
@@ -161,6 +163,9 @@
       document.documentElement.classList.toggle('codexOnly',claudeOff());
       if(claudeOff())window.pcPermissions?.reset();window.dispatchEvent(new Event('tandem-providers'));
     };
+  // Accounts of the makers' own programs. Set up Tandem does the finding and the signing in.
+  async function mine(){for(const b of $$('.cnMine .cnRow',dlg)){const k=b.dataset.ai,em=$('em',b);$('i',b).innerHTML=icon(k);b.onclick=()=>{dlg.close();window.showWelcome()};em.textContent='Checking…';em.dataset.on=false;
+    post('/setup',{action:'status',only:k}).then(r=>r.json()).then(d=>{const s=d[k];em.textContent=!s?.installed?'Set up':s.signedIn===false?'Sign in':'Ready';em.dataset.on=!!s?.installed&&s.signedIn!==false}).catch(()=>{em.textContent='Set up'})}}
   $('.cnClose',dlg).onclick=()=>dlg.close();
   dlg.onclose=()=>{open='';box.replaceChildren();cxShow(false);cxClear()}; // Leaves no typed key behind.
   const credits={};
@@ -188,6 +193,6 @@
       // Endpoints saved before Tandem kept context and thinking details: ask the server once, quietly.
       for(const p of list.filter(p=>p.custom&&p.models.some(m=>!p.info?.[m])))try{await call({action:'saveCustom',id:p.id});changed()}catch{}
     },
-    async show(mode){enable.checked=!claudeOff();try{await call({action:'list'})}catch(e){return toast(e.message)}open=list.some(p=>p.custom&&p.id===mode)?mode:'';paint();if(mode==='custom')cxShow(true);dlg.showModal()}
+    async show(mode){enable.checked=!claudeOff();try{await call({action:'list'})}catch(e){return toast(e.message)}open=list.some(p=>p.custom&&p.id===mode)?mode:'';paint();if(mode==='custom')cxShow(true);dlg.showModal();mine()}
   };
 })();

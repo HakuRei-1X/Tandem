@@ -3,7 +3,7 @@
 import {place} from './names.mjs';
 import {createConnect} from './connect.mjs';
 import { makeGitHub } from './github.mjs';
-import { createSetup, findTool } from './setup.mjs';
+import { createSetup, findTool, codexHome } from './setup.mjs';
 import http from 'node:http';
 import {createAgent} from './local-agent.mjs';
 import {createLocalHistory} from './local-history.mjs';
@@ -69,7 +69,9 @@ const TOKEN = 'board'; // UI marker only. Native session header authenticates re
 const BOARD_ORIGIN = 'http://127.0.0.1:' + PORT;
 const argv = process.argv.slice(2);
 const arg = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d; };
-const HOME = os.homedir();
+const HOME = os.homedir(), CODEX_DIR = codexHome();
+// Programs the user picked by hand in Set up Tandem. The others are found by themselves.
+const TOOLS=path.join(HERE,'tools.json'),picked=()=>{try{return JSON.parse(fs.readFileSync(TOOLS,'utf8'))||{}}catch{return {}}},toolChoice={get(id,all=picked()){const f=all[id];return typeof f==='string'&&path.isAbsolute(f)&&fs.existsSync(f)?f:''},set(id,f){const all=picked();if(f)all[id]=f;else delete all[id];writeAtomic(TOOLS,JSON.stringify(all))}};
 const localHistory=createLocalHistory(path.join(HERE,'local-chats'));
 const chatLog=createChatLog(path.join(HERE,'chats'));
 const recall=createRecall(path.join(HERE,'chats'),{secret:x=>!!nda.find(x)});
@@ -94,6 +96,9 @@ function readCfg() {
       const i = l.indexOf('='); cfg[l.slice(0, i).trim()] = l.slice(i + 1).trim();
     }
   } catch {}
+  // A saved place that is gone, for example after the tool was updated or installed anew, must not hide the one that works.
+  for (const n of ['codex', 'claude']) if (path.isAbsolute(cfg[n + '_exe'] || '') && !fs.existsSync(cfg[n + '_exe'])) { const f = findTool(n); if (path.isAbsolute(f)) cfg[n + '_exe'] = f; }
+  const own = picked(); for (const n of ['codex', 'claude', 'opencode', 'omp']) { const f = toolChoice.get(n, own); if (f) cfg[n + '_exe'] = f; }
   return cfg;
 }
 // A chat without a project folder works in an empty folder of its own, never in whichever project was used last.
@@ -112,15 +117,17 @@ function writeAtomic(file, data) {
 }
 
 // ---------- models ----------
+let codexNew = []; // What Codex itself listed, until it has saved a list of its own.
 function codexModels() {
   let def = '', defEffort = '';
-  try { const m = fs.readFileSync(path.join(HOME, '.codex/config.toml'), 'utf8').match(/^model_reasoning_effort\s*=\s*"([^"]+)"/m); if (m) defEffort = m[1]; } catch {}
-  try { const m = fs.readFileSync(path.join(HOME, '.codex/config.toml'), 'utf8').match(/^model\s*=\s*"([^"]+)"/m); if (m) def = m[1]; } catch {}
+  try { const m = fs.readFileSync(path.join(CODEX_DIR, 'config.toml'), 'utf8').match(/^model_reasoning_effort\s*=\s*"([^"]+)"/m); if (m) defEffort = m[1]; } catch {}
+  try { const m = fs.readFileSync(path.join(CODEX_DIR, 'config.toml'), 'utf8').match(/^model\s*=\s*"([^"]+)"/m); if (m) def = m[1]; } catch {}
   let list = [];
   try {
-    const d = JSON.parse(fs.readFileSync(path.join(HOME, '.codex/models_cache.json'), 'utf8'));
+    const d = JSON.parse(fs.readFileSync(path.join(CODEX_DIR, 'models_cache.json'), 'utf8'));
     list = (d.models || d).filter(x => x.visibility !== 'hide').map(x => ({ id: x.slug || x.id, label: x.display_name || x.slug, efforts: (x.supported_reasoning_levels || []).map(r => r.effort || r) }));
   } catch {}
+  if (!list.length) list = codexNew;
   if (def && !list.some(m => m.id === def)) list.unshift({ id: def, label: def });
   const defModel = list.find(m => m.id === def);
   return { def, defEffort, list: [{ id: '', efforts: defModel ? defModel.efforts : ['low', 'medium', 'high', 'xhigh', 'max'], label: 'Default' + (def ? ' (' + (list.find(m => m.id === def) || { label: def }).label + ')' : '') }, ...list] };
@@ -146,7 +153,8 @@ const work=createWork({run:(...x)=>run(...x),gh:(args,cwd)=>run('gh',args,cwd),f
 // More folders for one message: {path,edit}. A folder under NDA only joins a chat whose project is under NDA too.
 function moreFolders(list,cwd){const out=[];for(const f of (Array.isArray(list)?list:[]).slice(0,5)){if(typeof f?.path!=='string')continue;let p;try{p=project.folder(f.path)}catch{continue}if(!nda.find(cwd)&&nda.find(p)||closed(p,{search:true,strict:true}))continue;out.push({path:p,edit:f.edit===true})}return out}
 const plus=createPlus({spawn,env:cliEnv,icon:path.join(HERE,'icon','tandem.ico')});
-const opencode=createOpencode({guardRisky:(...x)=>care.guard(...x),trim:()=>trimOn,exe:()=>{const f=readCfg().opencode_exe||findTool('opencode');return f&&path.isAbsolute(f)&&fs.existsSync(f)?f:''},env:cliEnv,spawn,about:ABOUT,home:path.join(HERE,'harness','opencode'),file:path.join(HERE,'opencode-keys.json'),dpapi,share:harness.share,
+const openExe=()=>{const c=readCfg().opencode_exe,there=f=>f&&path.isAbsolute(f)&&fs.existsSync(f)?f:'';return there(c)||(c&&process.env.TANDEM_STORE_CODEX!==undefined?'':there(findTool('opencode')))};
+const opencode=createOpencode({guardRisky:(...x)=>care.guard(...x),trim:()=>trimOn,exe:openExe,env:cliEnv,spawn,about:ABOUT,home:path.join(HERE,'harness','opencode'),file:path.join(HERE,'opencode-keys.json'),dpapi,share:harness.share,
   kill:p=>{try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}}});
 const localModelList = () => installedModels().filter(m => m.agent).map(m => ({ id: LOCAL_PREFIX + m.id, label: m.id + ' (local)', efforts: ['low', 'medium', 'high'] }));
 // Claude Code saves the models it knows in ~/.claude.json, so new ones appear here by themselves. These are only the ones to start from.
@@ -197,7 +205,7 @@ const statsPath=path.join(HERE,'activity.json');
 const cutoff=()=>Date.now()-94*86400000;
 let activity=[];
 const usageHistory=[createUsageHistory('claude',path.join(HERE,'claude-usage.json'),[path.join(process.env.CLAUDE_CONFIG_DIR||HOME+'/.claude','projects')]),
-  createUsageHistory('codex',path.join(HERE,'codex-usage.json'),['sessions','archived_sessions'].map(d=>path.join(process.env.CODEX_HOME||HOME+'/.codex',d)))];
+  createUsageHistory('codex',path.join(HERE,'codex-usage.json'),['sessions','archived_sessions'].map(d=>path.join(CODEX_DIR,d)))];
 function saveActivity(){
   const old=new Map(),recent=[],limit=cutoff();
   for(const r of activity){
@@ -538,7 +546,7 @@ function readTail(f, n) { try { const st = fs.statSync(f), len = Math.min(n, st.
 const usageSeen = new Map(), usageCache = new Map();
 function scanCodexUsage() {
   try {
-    const dir = path.join(HOME, '.codex/sessions'); const cutoff = Date.now() - 8 * 864e5; const found = [];
+    const dir = path.join(CODEX_DIR, 'sessions'); const cutoff = Date.now() - 8 * 864e5; const found = [];
     const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) { const dm = p.match(/(\d{4})[\\/](\d{2})[\\/](\d{2})$/); if (!dm || Date.UTC(+dm[1], dm[2] - 1, +dm[3]) > cutoff - 864e5) walk(p); } else if (e.name.endsWith('.jsonl')) { const st = fs.statSync(p); if (st.mtimeMs > cutoff) found.push([st.mtimeMs, p]); } } };
     walk(dir); found.sort((x, y) => y[0] - x[0]);
     let best = null;
@@ -1207,7 +1215,7 @@ function refreshCtx(a) {
 function codexCtx(a) {
   if (!a.sessionId) { emitAgent(a); return; }
   try {
-    const dir = path.join(HOME, '.codex/sessions'); let file = null;
+    const dir = path.join(CODEX_DIR, 'sessions'); let file = null;
     const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (file) return; const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.includes(a.sessionId)) file = p; } };
     walk(dir); if (!file) return;
     const lines = fs.readFileSync(file, 'utf8').split('\n');
@@ -1332,8 +1340,8 @@ function scanPc() {
   const now = Date.now();
   const c = newest(path.join(HOME, '.claude/projects'), 1);
   if (c) pc.claude = { active: now - c.m < 20000, last: c.m, model: tailModel(c.p), where: path.basename(path.dirname(c.p)).replace(/^[A-Z]--/, '').split('-').slice(-2).join('-') };
-  const d = new Date(), day = path.join(HOME, '.codex/sessions', String(d.getFullYear()), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0'));
-  const x = newest(fs.existsSync(day) ? day : path.join(HOME, '.codex/sessions'), fs.existsSync(day) ? 0 : 3);
+  const d = new Date(), day = path.join(CODEX_DIR, 'sessions', String(d.getFullYear()), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0'));
+  const x = newest(fs.existsSync(day) ? day : path.join(CODEX_DIR, 'sessions'), fs.existsSync(day) ? 0 : 3);
   if (x) pc.codex = { active: now - x.m < 20000, last: x.m, model: tailModel(x.p) };
 }
 // Only the mini pop-up shows this, so scan only while it is polling (it walks every Claude project folder).
@@ -1349,7 +1357,7 @@ function readHead(file, bytes) { try { const fd = fs.openSync(file, 'r'), buf = 
 const MEM_RX = /^\[Shared memory for this project[\s\S]*?Do not log chat there\.\]\s*/, MEM_RX2 = /^\[Shared memory \S[^\n]*? was updated since your last turn[^\]]*\]\s*/;
 const cleanTitle = t => String(t || '').replace(MEM_RX, '').replace(MEM_RX2, '').replace(/^\[(?:Tandem|Orbitry|Agent board):[\s\S]*?\]\s*/, '').replace(/^\[Also sent to[^\]]*\]\s*/, '').replace(/<[^>]+>[\s\S]*?<\/[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 90);
 const SKIP_DIR = /\\Temp\\claude\\s\\/i;
-function codexNames() { const m = new Map(); try { for (const l of fs.readFileSync(path.join(HOME, '.codex/session_index.jsonl'), 'utf8').split('\n')) { try { const o = JSON.parse(l); if (o.thread_name) m.set(o.id, o.thread_name); } catch {} } } catch {} return m; }
+function codexNames() { const m = new Map(); try { for (const l of fs.readFileSync(path.join(CODEX_DIR, 'session_index.jsonl'), 'utf8').split('\n')) { try { const o = JSON.parse(l); if (o.thread_name) m.set(o.id, o.thread_name); } catch {} } } catch {} return m; }
 // names, pins and hidden chats you set in the history list (Tandem only; the chats themselves are untouched)
 const HMETA = path.join(HERE, 'history-meta.json');
 let hmeta = { parents:{}, drafts:{}, names: {}, pinned: {}, hidden: {} }; try { hmeta = Object.assign(hmeta, JSON.parse(fs.readFileSync(HMETA, 'utf8'))); } catch {}
@@ -1363,7 +1371,7 @@ function scanHistory() {
   const items = Object.values(hmeta.drafts).map(({handoff,...item})=>item), names = codexNames();
   const files = [];
   const walk = (d, depth) => { let es; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; } for (const e of es) { const p = path.join(d, e.name); if (e.isDirectory()) { if (depth > 0) walk(p, depth - 1); } else if (e.name.endsWith('.jsonl')) files.push(p); } };
-  walk(path.join(HOME, '.codex/sessions'), 3); const nCodex = files.length; walk(path.join(HOME, '.claude/projects'), 1);
+  walk(path.join(CODEX_DIR, 'sessions'), 3); const nCodex = files.length; walk(path.join(HOME, '.claude/projects'), 1);
   files.forEach((file, i) => {
     let st; try { st = fs.statSync(file); } catch { return; }
     const c = histCache.get(file); if (c && c.mtime === st.mtimeMs) { if (c.item) items.push(c.item); return; }
@@ -1400,7 +1408,7 @@ function scanHistory() {
   return items;
 }
 function findSessionFile(agent, id) {
-  const dirs = agent === 'codex' ? [path.join(HOME, '.codex/sessions')] : [path.join(HOME, '.claude/projects')]; let found = null;
+  const dirs = agent === 'codex' ? [path.join(CODEX_DIR, 'sessions')] : [path.join(HOME, '.claude/projects')]; let found = null;
   const walk = d => { let es; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; } for (const e of es) { if (found) return; const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (id && (e.name===id+'.jsonl'||e.name.endsWith('-'+id+'.jsonl'))) found = p; } };
   dirs.forEach(walk); return found;
 }
@@ -1584,10 +1592,19 @@ const versions = createVersions({ run });
 const tandemHub = makeGitHub({ root: ROOT, board: HERE, run });
 const askVersion = () => { try { cp.execFile(readCfg().claude_exe, ['--version'], { windowsHide: true, timeout: 20000 }, (e, out) => { if (!e) learnClaude(out); }); } catch {} };
 setTimeout(askVersion, 300);
-const setup = createSetup({ cleanEnv: cliEnv,
-  tools: () => { const c = readCfg(); return { codex: c.codex_exe, claude: c.claude_exe, omp: findOmp(process.env, c.omp_exe), opencode: c.opencode_exe || findTool('opencode') }; },
+const LOCAL_APPS = process.env.TANDEM_LOCAL_APPS ? JSON.parse(process.env.TANDEM_LOCAL_APPS) : [['Ollama', '11434'], ['LM Studio', '1234']];
+const setup = createSetup({ choice: toolChoice, cleanEnv: cliEnv,
+  tools: () => { const c = readCfg(); return { codex: c.codex_exe, claude: c.claude_exe, omp: findOmp(process.env, c.omp_exe), opencode: openExe() || 'opencode' }; },
   cloud: async () => (await connect.manage({ action: 'list' })).providers.filter(p => p.connected).map(p => p.name),
-  local: async () => { const g = await import('./gpu.mjs'), { localModels } = await import('./local-chat.mjs'), m = localModels({ action: 'list' }).models.filter(x => x.kind === 'endpoint' || x.installed).length, engine = !g.managed() || g.installedEngines().length > 0; return { engine, models: m, ready: m > 0 && (engine || localModels({ action: 'list' }).models.some(x => x.kind === 'endpoint')) }; } });
+  local: async () => {
+    const g = await import('./gpu.mjs'), { localModels } = await import('./local-chat.mjs'), all = localModels({ action: 'list' }).models, engine = !g.managed() || g.installedEngines().length > 0;
+    const at = x => { try { const u = new URL(x); return ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname) ? u.port : ''; } catch { return ''; } };
+    // A server of the user's own that is already connected counts too. One that runs but is not connected is offered.
+    const mine = (await connect.manage({ action: 'list' })).providers.filter(p => p.custom && at(p.maker)), used = new Set([...mine.map(p => at(p.maker)), ...all.filter(x => x.kind === 'endpoint').map(x => at(x.base)), ...g.managed() ? all.filter(x => x.kind !== 'endpoint' && x.installed).map(x => String(x.port)) : []]);
+    const found = (await Promise.all(LOCAL_APPS.filter(([, port]) => !used.has(port)).map(async ([name, port]) => { try { const r = await fetch('http://127.0.0.1:' + port + '/v1/models', { redirect: 'error', signal: AbortSignal.timeout(1500) }), d = await r.json(); return r.ok && Array.isArray(d.data) && d.data.length ? { name, base: 'http://127.0.0.1:' + port + '/v1', models: d.data.length } : null; } catch { return null; } }))).filter(Boolean);
+    const m = all.filter(x => x.kind === 'endpoint' || x.installed).length + mine.reduce((n, p) => n + p.models.length, 0);
+    return { engine, models: m, found, ready: m > 0 && (engine || mine.length > 0 || all.some(x => x.kind === 'endpoint')) };
+  } });
 let pubReqs = [];
 const PUB = path.join(HERE, 'publish.txt');
 setInterval(() => {
@@ -2722,7 +2739,7 @@ case '/turn-changes': {
     case '/usagecheck': { claudeUsageCheck(); return json({ ok: true }); }
     case '/setup': {
       if (!local) return json({ error: 'Desktop only' }, 403);
-      try { const r = await setup(b); if (/^(?:job|answer|files|folders)$/.test(b.action)) return json(r); if (b.only === 'gh' || !b.only) ghChecked = 0; if (b.only === 'claude' || !b.only && !b.action) askVersion(); return json(r); } catch (e) { return json({ error: e.message }); }
+      try { const r = await setup(b); if (r.codex?.installed) codexReady(r.codex); if (/^(?:job|answer|files|folders)$/.test(b.action)) return json(r); if (b.only === 'gh' || !b.only) ghChecked = 0; if (b.only === 'claude' || !b.only && !b.action) askVersion(); return json(r); } catch (e) { return json({ error: e.message }); }
     }
     case '/tandem-github': {
       if (!local) return json({ error: 'Desktop only' }, 403);
@@ -2897,7 +2914,15 @@ setInterval(() => { for (const a of Object.values(agents)) {
 setTimeout(() => { for (const a of Object.values(agents)) if (!a.proc && !a.paused && a.queue) { const q = nextJob(a); emitAgent(a); if (q) start(a, q); } }, 2500);
 // New models show up while Tandem is open: Claude Code's and Codex's own lists every minute, connected services twice a day.
 let modelStamp = JSON.stringify(modelLists());
-setInterval(() => { try { const m = modelLists(), now = JSON.stringify(m); if (now !== modelStamp) { modelStamp = now; emit({ t: 'models', models: m }); } } catch {} }, 60000).unref();
+function sendModels() { try { const m = modelLists(), now = JSON.stringify(m); if (now !== modelStamp) { modelStamp = now; emit({ t: 'models', models: m }); } } catch {} }
+setInterval(sendModels, 60000).unref();
+// Right after a first sign-in Codex has no list of models yet, so ask it once instead of showing none.
+let codexAsked = 0;
+function codexReady(s) {
+  if (s.signedIn === false) return;
+  if (codexModels().list.length < 2 && Date.now() - codexAsked > 30000) { codexAsked = Date.now(); plugins.models().then(l => { codexNew = l; sendModels(); }).catch(() => {}); }
+  sendModels();
+}
 const freshModels = () => connect.refresh().then(changed => { if (changed) emit({ t: 'models', connected: true }); }).catch(() => {});
 setTimeout(freshModels, 15000).unref(); setInterval(freshModels, 12 * 3600000).unref();
 let uiStamp=uiVersion(),styleStamp=mtime('surface.css'),srvStamp=serverVersion(),restartPending=false;

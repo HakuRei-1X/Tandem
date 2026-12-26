@@ -25,6 +25,8 @@ export function createPlugins({spawn,kill,cfg,env,cwd}){
   })}
   // What Codex knows about its installed plugins: names and pictures that are not on this PC, and which ones are off.
   const known=()=>queue(()=>codex(c=>c('plugin/installed',{}),15000)).then(r=>enrich((r.marketplaces||[]).flatMap(m=>m.plugins||[]).filter(p=>p.installed&&ID.test(p.id)).map(p=>({id:p.id,on:p.enabled!==false,title:clean(p.interface?.displayName,80),image:webArt(p.interface?.logoUrlDark||p.interface?.logoUrl||p.interface?.composerIconUrl)}))));
+  // The models of this account, for a new sign-in that has not used Codex yet.
+  const models=()=>queue(()=>codex(c=>c('model/list',{}),20000)).then(r=>(r.data||[]).filter(m=>!m.hidden&&typeof (m.model||m.id)==='string').map(m=>({id:clean(m.model||m.id,100),label:clean(m.displayName,100)||clean(m.model||m.id,100),efforts:(m.supportedReasoningEfforts||[]).map(e=>clean(e.reasoningEffort||e,20)).filter(Boolean)})));
   async function look(){
     const rows=[],fails=[];offers.clear();
     const add=x=>{offers.set(x.agents[0]+':'+x.id,x);const {at,...show}=x;rows.push(show)};
@@ -58,5 +60,5 @@ export function createPlugins({spawn,kill,cfg,env,cwd}){
     }
     if(agent==='codex')await known().catch(()=>{});await catalog(undefined,true);return {ok:true,open};
   }
-  return {handle:b=>act(b).catch(e=>({error:why(e)}))};
+  return {models,handle:b=>act(b).catch(e=>({error:why(e)}))};
 }

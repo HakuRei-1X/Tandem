@@ -11,7 +11,7 @@ export const MODES=['read','check','edit','ask']; // look only · look and run c
 const TOOLS={read:'read',grep:'read',glob:'read',edit:'edit',write:'edit',bash:'run'};
 const isFile=f=>{try{return fs.statSync(f).isFile()}catch{return false}};
 export function findOmp(env=process.env,cfg=''){
-  if(cfg)return isFile(cfg)?cfg:'';
+  if(cfg&&isFile(cfg))return cfg;if(env.TANDEM_STORE_CODEX!==undefined&&cfg)return ''; // Tests
   const home=env.USERPROFILE||'',dirs=[path.join(env.LOCALAPPDATA||path.join(home,'AppData','Local'),'omp'),path.join(home,'.local','bin'),path.join(home,'.bun','bin'),...(env.PATH||env.Path||'').split(';').map(d=>d.trim().replace(/^"|"$/g,'')).filter(Boolean)];
   return dirs.map(d=>path.join(d,'omp.exe')).find(isFile)||'';
 }

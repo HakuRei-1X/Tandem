@@ -22,3 +22,9 @@
 .stepDlg button{height:32px;padding:0 13px;border:1px solid var(--line2);border-radius:var(--r,4px);background:none;color:var(--fg);font:550 13px var(--sans);cursor:pointer}.stepDlg button:hover{background:rgba(var(--acc),.12)}.stepDlg button.primary{border-color:transparent;background:rgb(var(--acc));color:#141418;font-weight:650}
 .stepDlg :is(button,input,pre):focus-visible{outline:2px solid rgb(var(--acc));outline-offset:1px}
 @media(prefers-reduced-motion:no-preference){.stepDlg:not(.ok,.bad) header i{animation:wlWait 2s ease-in-out infinite}}
+#welcomeDlg .wlMore{min-width:0;width:32px;padding:0;margin-left:-6px}#welcomeDlg .wlMore[aria-expanded=true]{background:rgba(var(--acc),.14)}
+#welcomeDlg li:has(.wlOther){flex-wrap:wrap}.wlOther{flex:0 0 100%;display:flex;flex-wrap:wrap;gap:8px;padding:2px 0 10px 20px;box-sizing:border-box}
+.wlOther p,.wlOther small{flex:0 0 100%;margin:0;color:var(--dim);font-size:13px}.wlOther form{flex:0 0 100%;display:flex;flex-wrap:wrap;gap:8px}
+#welcomeDlg .wlOther input{flex:1;min-width:0;height:32px;box-sizing:border-box;padding:0 10px;border:1px solid var(--line2);border-radius:var(--r,4px);background:#0003;color:var(--fg);font:13px var(--sans)}
+#connectDlg .cnMine .cnRow>i{flex:none;display:grid;width:22px;height:22px}#connectDlg .cnMine .cnRow>i svg{width:22px;height:22px}
+#connectDlg .cnWarn{margin:0 0 10px;padding:9px 12px;border-left:3px solid #e2b45c;background:rgba(226,180,92,.09);font:13px/1.5 var(--sans)}#connectDlg .cnWarn a{color:inherit;text-decoration:underline;white-space:nowrap}

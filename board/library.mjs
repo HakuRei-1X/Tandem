@@ -3,6 +3,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {createHash} from 'node:crypto';
+import {codexHome} from './setup.mjs';
+const codexAt=home=>home===os.homedir()?codexHome():path.join(home,'.codex');
 
 const kids=async(p,want='dir')=>{try{return (await fs.readdir(p,{withFileTypes:true})).filter(e=>want==='dir'?e.isDirectory():e.isFile()).map(e=>path.join(p,e.name))}catch{return []}};
 async function within(root,file){const [a,b]=await Promise.all([fs.realpath(path.resolve(root,file)),fs.realpath(root)]);return a.startsWith(b+path.sep)?a:''}
@@ -50,10 +52,10 @@ async function scan(home){
     }));
   }
   // Codex plugins that were switched off in its settings.
-  const conf=String(await fs.readFile(path.join(home,'.codex/config.toml'),'utf8').catch(()=>'')),off=new Set([...conf.matchAll(/^\[plugins\."([^"@]+)@[^"]*"\]\s*\r?\n((?:(?!\[).*(?:\r?\n|$))*)/gm)].filter(m=>/^\s*enabled\s*=\s*false/m.test(m[2])).map(m=>m[1]));
+  const conf=String(await fs.readFile(path.join(codexAt(home),'config.toml'),'utf8').catch(()=>'')),off=new Set([...conf.matchAll(/^\[plugins\."([^"@]+)@[^"]*"\]\s*\r?\n((?:(?!\[).*(?:\r?\n|$))*)/gm)].filter(m=>/^\s*enabled\s*=\s*false/m.test(m[2])).map(m=>m[1]));
   let set={};try{set=JSON.parse(await fs.readFile(path.join(home,'.claude/settings.json'),'utf8')).enabledPlugins||{}}catch{}
   for(const agent of ['codex','claude']){
-    const root=path.join(home,'.'+agent),plugs=(await Promise.all((await kids(path.join(root,'plugins/cache'))).map(m=>kids(m)))).flat();
+    const root=agent==='codex'?codexAt(home):path.join(home,'.'+agent),plugs=(await Promise.all((await kids(path.join(root,'plugins/cache'))).map(m=>kids(m)))).flat();
     // Plugins from your Claude account are kept in a folder of their own, without a version folder.
     const mine=agent==='claude'?(await Promise.all((await kids(path.join(root,'plugins/synced'))).map(m=>kids(m)))).flat():[];
     await Promise.all([...plugs,...mine].map(async plug=>{

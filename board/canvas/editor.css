@@ -35,7 +35,7 @@
   .paneGrip:after{background:ButtonText}
   .paneGrip:focus-visible{outline:2px solid Highlight}
 }
-html:has(dialog[open]) .paneGrip,.atHome .paneGrip{display:none}
+html:has(dialog[open],.fullPage) .paneGrip,.atHome .paneGrip{display:none}
 html.dragPane *{cursor:col-resize!important;user-select:none!important}
 html.dragPane iframe{pointer-events:none}
 

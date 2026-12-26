@@ -1,13 +1,14 @@
 // Codex works in a sandbox without internet, so what its plugins make online (sound, video, pictures) could never reach the project.
 // Tandem saves it instead. Narrow on purpose: only OpenAI's own file store, only media, only new files inside the project.
+import {codexHome} from './setup.mjs';
 import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import {randomBytes} from 'node:crypto';
 const MAX=200<<20,KIND={mp3:'audio',wav:'audio',m4a:'audio',ogg:'audio',flac:'audio',aac:'audio',mp4:'video',webm:'video',mov:'video',png:'image',jpg:'image',jpeg:'image',webp:'image',gif:'image'};
 export const SAVE='save',SAVE_TOOL={id:'mcp__tandem__save_media',link:SAVE,tool:'save_media',about:'Save a sound, video or picture that one of your plugins made into the project folder. Your sandbox has no internet, so use this instead of downloading. Only for the https://….oaiusercontent.com link in the plugin\'s result.',
   input:{type:'object',properties:{url:{type:'string',description:'The complete download link from the result, unchanged'},file:{type:'string',description:'New file in the project, such as audio/bubbles.wav. Keep the ending of the original'}},required:['url','file']}};
 // Only offered when Codex has a plugin that makes such files.
 let known=null,at=0;
-export function makesMedia(home=os.homedir()){
-  if(known!==null&&Date.now()-at<60000)return known;at=Date.now();const root=path.join(home,'.codex','plugins','cache');
+export function makesMedia(home=''){
+  if(known!==null&&Date.now()-at<60000)return known;at=Date.now();const root=path.join(home?path.join(home,'.codex'):codexHome(),'plugins','cache');
   try{known=fs.readdirSync(root).some(m=>['audiogen','video-tool'].some(p=>fs.existsSync(path.join(root,m,p))))}catch{known=false}return known;
 }
 const store=u=>u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&/^[a-z0-9-]+\.oaiusercontent\.com$/.test(u.hostname);

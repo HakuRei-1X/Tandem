@@ -2,7 +2,7 @@
 import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import crypto from 'node:crypto';import {spawn,spawnSync} from 'node:child_process';import {fileURLToPath} from 'node:url';
 const HERE=path.dirname(fileURLToPath(import.meta.url)),PAD=path.dirname(HERE),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // port uses port..port+4. ui:'orig' swaps in the untouched tabs.js/tabs.css/index.html. files:{'tabs.js':'/other/path'} swaps single files.
-export async function start({port=48821,from=process.env.TFROM||PAD,ui='',files={},localAgent=true,fresh=false,tools={},real=false}={}){
+export async function start({port=48821,from=process.env.TFROM||PAD,ui='',files={},localAgent=true,fresh=false,tools={},real=false,more={}}={}){
   if(port<=47830&&port>=47815)throw Error('That is the live Tandem.');
   if(await fetch('http://127.0.0.1:'+port+'/ping').catch(()=>null))throw Error('Port '+port+' is in use.');
   const run=path.join(HERE,'runs',port+'-'+Date.now().toString(36)),root=path.join(run,'root'),home=path.join(run,'home'),state=path.join(run,'state'),models=path.join(run,'models');
@@ -25,6 +25,8 @@ export async function start({port=48821,from=process.env.TFROM||PAD,ui='',files=
   {const py=path.join(process.env.LOCALAPPDATA||'','Python');if(fs.existsSync(py))fs.symlinkSync(py,path.join(home,'AppData','Local','Python'),'junction')}
   const session=crypto.randomBytes(32).toString('hex'),log=fs.openSync(path.join(run,'server.log'),'a');
   const env={...process.env,HOME:home,USERPROFILE:home,LOCALAPPDATA:path.join(home,'AppData','Local'),APPDATA:path.join(home,'AppData','Roaming'),TANDEM_MODELS_DIR:models.replaceAll('\\','/'),TANDEM_PORT:String(port),TANDEM_SESSION:session,FAKE_STATE:state,FAKE_NODE:process.execPath};
+  // The user's own Codex, Claude, OpenCode and local servers must never be found by a test.
+  if(!real){const P=Object.keys(env).find(k=>k.toUpperCase()==='PATH');env[P]=env[P].split(';').filter(d=>d&&!['codex','claude','opencode'].some(n=>['.exe','.cmd'].some(x=>fs.existsSync(path.join(d,n+x))))).join(';');env.TANDEM_STORE_CODEX='';env.TANDEM_LOCAL_APPS='[]';Object.assign(env,more)}
   if(real)for(const k of ['HOME','USERPROFILE','LOCALAPPDATA','APPDATA','TANDEM_MODELS_DIR'])process.env[k]===undefined?delete env[k]:env[k]=process.env[k];
   for(const k of Object.keys(env))if(/^(ANTHROPIC_|OPENAI_|CLAUDE)/.test(k)||k==='TANDEM_CORE_EXE')delete env[k];
   const child=spawn(process.execPath,[path.join(root,'board','server.mjs'),'--no-window'],{cwd:root,env,stdio:['ignore',log,log],windowsHide:true});

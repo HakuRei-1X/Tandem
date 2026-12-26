@@ -4,6 +4,11 @@ One window for Codex, Claude Code and local models on Windows. Put any of them i
 
 ![Tandem's Home: a moving wall of hexagons, one for each AI, then a wallpaper in its place](docs/home.gif)
 
+> [!WARNING]
+> **Most of the models are not tested.** I don't have subscriptions for them, so some may not work as they should. If one doesn't, please [open an issue](https://github.com/HakuRei-1X/Tandem/issues).
+>
+> If you like Tandem, you can support it on Ko-fi: **https://ko-fi.com/slvhakurei**
+
 ## Install
 
 Download **TandemSetup.exe** from [Releases](https://github.com/HakuRei-1X/Tandem/releases/latest) and run it. Windows may warn that the app is unrecognised, because it is not code-signed.

@@ -53,6 +53,7 @@ function askTandem(){const e=toolsEnv(),data=JSON.stringify({agent:e.TANDEM_TOOL
 const append=(f,o)=>{fs.mkdirSync(path.dirname(f),{recursive:true});fs.appendFileSync(f,JSON.stringify({timestamp:new Date().toISOString(),...o})+'\n')};
 
 {const q=args.join(' ');if(q==='login status'||q==='auth status'){const yes=!fs.existsSync(path.join(STATE,'signedout-'+who));if(who==='claude')console.log(JSON.stringify({loggedIn:yes,email:'secret@example.com'}));else console.error(yes?'Logged in using ChatGPT':'Not logged in');process.exit(yes?0:1)}}
+if(args[0]==='login'||args[0]==='auth'&&args[1]==='login'){let got='';if(args.includes('--with-api-key'))for await(const d of process.stdin)got+=d;log({login:args,got:got.trim()});if(args.includes('--device-auth')){console.log('Open https://auth.openai.com/codex/device and enter ABCD-12345');await sleep(1500)}fs.rmSync(path.join(STATE,'signedout-'+who),{force:true});console.log('Successfully logged in');process.exit(0)}
 if(who==='claude'&&args[0]==='plugin'){
   const st=path.join(os.homedir(),'.claude','settings.json'),root=path.join(os.homedir(),'.claude','plugins','cache','claude-plugins-official');log({plugin:args});
   if(args[1]==='list')console.log(JSON.stringify({installed:[],available:[{pluginId:'tidy-code@claude-plugins-official',name:'tidy-code',description:'Cleans up code',marketplaceName:'claude-plugins-official',source:{url:'https://github.com/a/tidy.git'},installCount:1200},{pluginId:'bad id@x',name:'bad'}]}));
@@ -123,6 +124,7 @@ if(who==='claude'){
   rl.on('line',async l=>{let m;try{m=JSON.parse(l)}catch{return}const x=m.params||{},ok=result=>out({id:m.id,result});
     if(!m.method){waits.get(m.id)?.(m.result?.decision==='accept');return}
     if(m.method==='initialize')return ok({});
+    if(m.method==='model/list')return ok({data:[{id:'gpt-listed',model:'gpt-listed',displayName:'GPT Listed',hidden:false,supportedReasoningEfforts:[{reasoningEffort:'low'},{reasoningEffort:'high'}]}]});
     if(m.method==='thread/start'||m.method==='thread/resume'){opts=x;id=x.threadId||crypto.randomUUID();eph=!!x.ephemeral;file=fileFor();codexTools=x.config?.mcp_servers?.tandem?.env||null;
       if(!eph&&!fs.existsSync(file))append(file,{type:'session_meta',payload:{id,cwd:x.cwd,source:'app'}});return ok({thread:{id},model:x.model||'codex-default'})}
     if(m.method==='turn/steer')return ok({});if(m.method==='turn/interrupt'){subStops.get(x.threadId+x.turnId)?.();return ok({})}

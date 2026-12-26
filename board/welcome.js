@@ -2,7 +2,7 @@
 (()=>{
   // ---------- an installer or a sign-in, line by line. Resolves when its window closes ----------
   const post2=b=>post('/setup',b).then(r=>r.json()).catch(()=>({error:'Tandem did not answer.'}));
-  window.tandemSteps=({job,title,kind,id})=>new Promise(done=>{
+  window.tandemSteps=({job,title,kind,id,way})=>new Promise(done=>{
     const d=document.createElement('dialog');d.className='stepDlg';d.setAttribute('aria-label',title);
     d.innerHTML='<header><i aria-hidden="true"></i><b></b><span role="status"></span></header><div class="stCode" hidden><code></code><button type="button">Copy</button></div><div class="stLink" hidden><button type="button" class="primary">Open the sign-in page</button></div><pre tabindex="0" aria-label="Output"></pre><form><input spellcheck="false" autocomplete="off" aria-label="Answer" placeholder="Type an answer"><button>Send</button></form><footer><button type="button" class="stWin">Use a separate window</button><span></span><button type="button" class="stEnd">Stop</button></footer>';
     document.body.append(d);const q=s=>d.querySelector(s),say=q('header span'),out=q('pre'),end=q('.stEnd'),login=kind==='login';
@@ -17,13 +17,13 @@
       // Some programs wait for an answer without showing a question, so a quiet installer gets the line too.
       q('form').hidden=r.done||!(/[:?>\])]\s*$/.test(r.text||'')||!login&&Date.now()-since>8000);last=r;
       if(!r.done){say.textContent=login?r.code?'Enter this code on the sign-in page':url?'Finish in your browser':'Starting…':'Installing…';timer=setTimeout(look,600);return}
-      d.classList.add(r.ok?'ok':'bad');say.textContent=r.ok?login?'Signed in':'Installed':r.stopped?'Stopped':'Did not finish';end.textContent='Close';q('.stWin').hidden=r.ok;
+      d.classList.add(r.ok?'ok':'bad');say.textContent=r.ok?login?'Signed in':'Installed':r.stopped?'Stopped':'Did not finish';end.textContent='Close';q('.stWin').hidden=r.ok||way==='key';
       if(r.ok&&login)timer=setTimeout(shut,1200);
     }
     q('.stCode button').onclick=async()=>{try{await navigator.clipboard.writeText(last.code);toast('Copied')}catch{}};
     q('.stLink button').onclick=async()=>{const r=await post2({action:'link',job,url:q('.stLink').dataset.url});if(r.error)say.textContent=r.error};
     q('form').onsubmit=e=>{e.preventDefault();const i=q('form input');post2({action:'answer',job,text:i.value});i.value=''};
-    q('.stWin').onclick=async()=>{await post2({action:'stop',job});const r=await post2({action:kind,id,window:true});if(r.error){say.textContent=r.error;return}how='window';shut()};
+    q('.stWin').onclick=async()=>{await post2({action:'stop',job});const r=await post2({action:kind,id,way,window:true});if(r.error){say.textContent=r.error;return}how='window';shut()};
     end.onclick=shut;d.oncancel=e=>{e.preventDefault();if(last?.done)shut()};d.showModal();end.focus();look();
   });
   const ROWS=[
@@ -35,6 +35,7 @@
     {id:'git',name:'Git',about:'Saves versions of your projects, so you can go back',from:'winget'},
     {id:'gh',name:'GitHub',about:'Puts projects online and brings in your picture',from:'winget'},
   ];
+  const TOOL={codex:'codex.exe',claude:'claude.exe',omp:'omp.exe'},FROM={app:' from its desktop app',editor:' from your code editor',chosen:', the one you chose'};
   const dlg=document.createElement('dialog');dlg.id='welcomeDlg';dlg.setAttribute('aria-labelledby','wlTitle');document.body.append(dlg);
   let state={},first=false,folder='',timer=0,busy=false,waiting='';
   const call=async b=>{const r=await post('/setup',b),d=await r.json().catch(()=>({error:'Tandem did not answer.'}));if(d.error)throw Error(d.error);return d};
@@ -44,17 +45,20 @@
     if(!s)return {text:'Checking…'};
     if(s.failed)return {text:'Could not check',act:'Check again'};
     if(r.id==='cloud')return s.names?.length?{ok:1,text:s.names.join(', '),act:'Change'}:{text:'None connected',act:'Connect'};
+    if(r.id==='local'&&s.found?.length)return {ok:s.ready,text:s.found[0].name+' is running',act:'Connect',tip:'Adds its '+s.found[0].models+(s.found[0].models===1?' model':' models')};
     if(r.id==='local')return s.ready?{ok:1,text:s.models+(s.models===1?' model':' models'),act:'Change'}:{text:s.engine?'No model yet':'Not set up',act:'Set up'};
     if(waiting===r.id)return {text:s.installed?'Signing in…':'Installing…',wait:1,act:'Check again'};
     if(!s.installed)return {text:'Not installed',act:'Install',tip:r.from==='winget'?'Installs it with Windows Package Manager':'Runs the official installer from '+r.from};
     if(s.signedIn===false)return {text:'Not signed in',act:'Sign in',tip:'You sign in on '+r.name+"'s own page"};
     return {ok:1,text:(r.id==='gh'&&s.login?'@'+s.login:s.signedIn===null?'Installed':'Ready')};
   }
+  const s0=id=>state[id]&&!state[id].failed&&waiting!==id;
   function paint(){
     if(!dlg.open)return;
     for(const r of ROWS){
       const row=$('[data-row='+r.id+']',dlg),v=view(r),b=$('button',row),st=$('.wlState',row);
       row.classList.toggle('ok',!!v.ok);row.classList.toggle('wait',!!v.wait);st.textContent=v.text;b.hidden=!v.act;b.textContent=v.act||'';b.title=v.tip||'';b.setAttribute('aria-label',(v.act||'')+' '+r.name);
+      const m=$('.wlMore',row);if(m)m.hidden=!s0(r.id);
     }
     const n=ROWS.filter(r=>r.ai&&ready(r.id)).length,known=ROWS.every(r=>state[r.id]);
     $('.wlCount',dlg).textContent=!known?'':n?n+(n===1?' AI is ready':' AIs are ready'):'You can look around first and connect an AI later';
@@ -70,10 +74,27 @@
     const look=async()=>{await check(id);if(waiting!==id)return;if(JSON.stringify(state[id])!==was){waiting='';paint();if(id==='gh')GH.load(true);return}if(dlg.open&&Date.now()<end)timer=setTimeout(look,3000);else{waiting='';paint()}};
     timer=setTimeout(look,3000);
   }
+  // The other ways: a program Tandem did not find, a sign-in that needs no browser here, and an API key.
+  function more(id,row){
+    const old=$('.wlOther',row);if(old){old.remove();$('.wlMore',row).setAttribute('aria-expanded','false');return}
+    const s=state[id],box=document.createElement('div'),b=(t,f)=>{const x=document.createElement('button');x.type='button';x.textContent=t;x.onclick=guard(()=>f(x));box.append(x)};box.className='wlOther';$('.wlMore',row).setAttribute('aria-expanded','true');
+    const say=document.createElement('p');say.textContent=s.installed?'Using '+TOOL[id]+(FROM[s.from]||'')+(s.version?' · '+s.version:''):'Already installed? Show Tandem where '+TOOL[id]+' is.';box.append(say);
+    const again=async()=>{delete state[id];paint();await check(id);const o=$('.wlOther',row);if(o){o.remove();$('.wlMore',row).setAttribute('aria-expanded','false')}};
+    b('Choose '+TOOL[id],async x=>{const [f]=await window.tandemFiles.pick({anchor:x,title:'Choose '+TOOL[id],accept:'.exe'});if(!f)return;await call({action:'use',id,path:f.path});again().catch(fail)});
+    if(s.from==='chosen')b('Find it automatically',async()=>{await call({action:'use',id});again().catch(fail)});
+    const steps=async(way,extra={})=>{const r=await call({action:'login',id,way,...extra});waiting=id;paint();const how=await window.tandemSteps({...r,kind:'login',id,way});if(how==='window')return watch(id);waiting='';again().catch(fail)};
+    if(id!=='omp'&&s.installed&&s.signedIn!==false)b('Use another account',()=>steps());
+    if(id==='codex'&&s.installed){
+      b('Sign in with a code',()=>steps('code'));
+      b('Use an API key',x=>{const f=document.createElement('form');f.innerHTML='<input type="password" autocomplete="new-password" spellcheck="false" maxlength="400" aria-label="OpenAI API key" placeholder="Paste your OpenAI API key"><button>Connect</button><small>OpenAI bills this key for what Codex uses. Codex keeps the key, not Tandem.</small>';f.onsubmit=e=>{e.preventDefault();const i=$('input',f),key=i.value;i.value='';guard(()=>steps('key',{key}))()};x.replaceWith(f);$('input',f).focus()});
+    }
+    row.append(box);$('button',box).focus();
+  }
   async function act(id){
     $('.wlErr',dlg).hidden=true;
     if(state[id]?.failed){delete state[id];paint();return check(id)}
     if(!state[id])return;
+    if(id==='local'&&state.local.found?.length){const x=state.local.found[0],r=await(await post('/connect',{action:'saveCustom',name:x.name,base:x.base})).json();if(!r.providers)throw Error(r.error||'Could not connect '+x.name+'.');await window.tandemConnect.load();delete state.local;delete state.cloud;paint();return Promise.all([check('local'),check('cloud')])}
     if(id==='cloud'||id==='local'){
       const d=id==='cloud'?$('#connectDlg'):$('#localChat');d.addEventListener('close',()=>check(id),{once:true});
       return id==='cloud'?window.tandemConnect.show():window.openLocalLLM(true);
@@ -106,7 +127,7 @@
   const guard=fn=>async()=>{if(busy)return;busy=true;try{await fn()}catch(e){fail(e)}finally{busy=false}};
   window.showWelcome=(isFirst=false)=>{
     if(dlg.open)return;first=isFirst;state={};waiting='';folder='';
-    const row=r=>'<li data-row="'+r.id+'"><i aria-hidden="true"></i><span class="wlText"><b>'+r.name+'</b><small>'+r.about+'</small></span><span class="wlState" role="status"></span><button type="button"></button></li>';
+    const row=r=>'<li data-row="'+r.id+'"><i aria-hidden="true"></i><span class="wlText"><b>'+r.name+'</b><small>'+r.about+'</small></span><span class="wlState" role="status"></span><button type="button"></button>'+(TOOL[r.id]?'<button type="button" class="wlMore" aria-expanded="false" aria-label="Other ways to add '+r.name+'" title="Other ways" hidden>⋯</button>':'')+'</li>';
     dlg.innerHTML='<header><h2 id="wlTitle">'+(first?'Welcome to Tandem':'Set up Tandem')+'</h2><p>Choose what to set up now. You can return from Settings at any time.</p></header><div class="wlBody">'+
       '<label class="wlField">What should we call you?<input class="wlName" maxlength="48" placeholder="Your name" autocomplete="nickname"></label>'+
       '<h3>Models and accounts</h3><ul>'+ROWS.filter(r=>r.ai).map(row).join('')+'</ul><h3>File and command access</h3><ul>'+ROWS.filter(r=>r.hands).map(row).join('')+'</ul><h3>Version history and sharing</h3><ul>'+ROWS.filter(r=>!r.ai&&!r.hands).map(row).join('')+'</ul>'+
@@ -114,6 +135,7 @@
       '<footer><span class="wlCount" role="status"></span><button type="button" class="wlGo"></button></footer>';
     $('.wlName',dlg).value=preferredName;
     for(const r of ROWS)$('[data-row='+r.id+'] button',dlg).onclick=guard(()=>act(r.id));
+    for(const m of $$('.wlMore',dlg)){const row=m.closest('li');m.onclick=()=>more(row.dataset.row,row)}
     $('.wlDir button',dlg).onclick=guard(choose);$('.wlGo',dlg).onclick=guard(finish);
     $('.wlName',dlg).onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('.wlGo',dlg).click()}};
     dlg.showModal();$('.wlName',dlg).focus();paint();checkAll();

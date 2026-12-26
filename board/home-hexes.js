@@ -107,7 +107,7 @@ void main(){
       return [{name:x.name,rgb:x.rgb.split(',').map(Number),svg:li.querySelector('svg')}]});
     // omp does the file and command work for local and connected models (harness.mjs).
     const credit=document.createElement('a');credit.className='homeCredit';credit.href='https://omp.sh';credit.target='_blank';credit.rel='noreferrer';
-    credit.textContent='harness: omp';credit.title='Local and connected models use tools through omp (oh-my-pi, MIT)';foot.append(credit);
+    credit.textContent='harness: tandem + omp';credit.title='Tandem’s own harness, together with omp (oh-my-pi, MIT) for local and connected models';foot.append(credit);
     const gl=ais.length===14&&cv.getContext('webgl2',{alpha:false,antialias:false,depth:false,powerPreference:'low-power'});
     if(!gl){cv.remove();home.dataset.ais='list';return}
 

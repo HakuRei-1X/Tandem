@@ -60,16 +60,18 @@ export function createConnect(file,dpapi){
   const call=(p,region,key,path,opt={})=>fetch(base(p,region)+path,{redirect:'error',...opt,headers:{...(key?{authorization:'Bearer '+key}:{}),...(opt.body?{'content-type':'application/json'}:{})}});
   const offline=(p,e)=>e.name==='TimeoutError'?p.name+' did not answer in time.':'Could not reach '+p.name+'. Check your internet connection.';
 
+  // The first contact with a service can fail on a slow address lookup that is quick a moment later, so it is tried twice.
+  const twice=async f=>{try{return await f()}catch(e){if(e.name==='TimeoutError'||e.name==='AbortError')throw e;await new Promise(ok=>setTimeout(ok,400));return f()}};
   // Checks the key and returns the chat models it can use.
   async function models(p,region,key){
     let r;
     try{
       if(p.fixed){
-        r=await call(p,region,key,'/chat/completions',{method:'POST',body:JSON.stringify({model:p.fixed[0],max_tokens:16,messages:[{role:'user',content:'Hi'}]}),signal:AbortSignal.timeout(30000)});
+        r=await twice(()=>call(p,region,key,'/chat/completions',{method:'POST',body:JSON.stringify({model:p.fixed[0],max_tokens:16,messages:[{role:'user',content:'Hi'}]}),signal:AbortSignal.timeout(30000)}));
         if(!r.ok)return {error:await problem(p,r,key,true)};
         await r.body?.cancel();return {models:p.fixed};
       }
-      r=await call(p,region,key,p.list||'/models',{signal:AbortSignal.timeout(20000)});
+      r=await twice(()=>call(p,region,key,p.list||'/models',{signal:AbortSignal.timeout(20000)}));
       if(!r.ok)return {error:await problem(p,r,key,true),code:r.status};
       const d=await r.json(),rows=Array.isArray(d?.data)?d.data:Array.isArray(d)?d:[];
       const list=rows.filter(m=>typeof m?.id==='string'&&m.id.length<=200).map((m,i)=>({id:m.id.replace(/^models\//,''),at:+m.created||0,i})).filter(m=>!NOT_CHAT.test(m.id))
