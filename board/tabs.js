@@ -214,7 +214,7 @@
   // ---------- page: sidebar + chat ----------
   const chatsBtn=document.createElement('button');chatsBtn.type='button';chatsBtn.dataset.space='chats';chatsBtn.setAttribute('aria-pressed','false');
   chatsBtn.title='Chat with one or more models (Ctrl+5)';
-  chatsBtn.innerHTML='<svg viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V16h0A1.5 1.5 0 0 1 4 14.5z"/><path d="M8 9h8M8 12h5"/></svg>Chats';
+  chatsBtn.innerHTML='<svg viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V16h0A1.5 1.5 0 0 1 4 14.5z"/><path d="M8 9h8M8 12h5"/></svg>Sandbox';
   spaces.append(chatsBtn);
   const page=document.createElement('section');page.id='tabPage';page.className='panel';
   const chev='<svg viewBox="0 0 12 12" class="chev"><path d="M3 4.5 6 7.5 9 4.5"/></svg>';
@@ -2652,7 +2652,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
   }
   function older(){
     let dlg=$('#olderDlg');if(!dlg){dlg=document.createElement('dialog');dlg.id='olderDlg';dlg.setAttribute('aria-labelledby','odTitle');document.body.append(dlg)}
-    dlg.innerHTML='<header><h2 id="odTitle">Older chats</h2><button type="button" data-close>Close</button></header><p>Choose a chat to continue in Tandem. The original stays unchanged.</p><input type="search" placeholder="Search older chats" aria-label="Search older chats"><div class="odList"></div><footer><small role="status"></small><button type="button" data-import>Import from ChatGPT or Claude</button></footer>';
+    dlg.innerHTML='<header><h2 id="odTitle">Older chats</h2><button type="button" data-close>Close</button></header><p>Choose a chat to continue in Sandbox. The original stays unchanged.</p><input type="search" placeholder="Search older chats" aria-label="Search older chats"><div class="odList"></div><footer><small role="status"></small><button type="button" data-import>Import from ChatGPT or Claude</button></footer>';
     const list=$('.odList',dlg),find=$('input',dlg),info=$('[role=status]',dlg);let rows=[],busy=false;
     const mine=new Set(T.tabs.flatMap(t=>Object.values(t.sessions||{}))),day=x=>new Date(x).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
     const paint=()=>{
