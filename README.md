@@ -22,6 +22,12 @@ The app was called Orbitry from version 1.4.1 to 1.6.2. Version 1.7.0 brings bac
 
 Tandem looks for new releases here and shows a note when there is one. It never updates by itself: nothing downloads or installs until you click and agree. It only accepts releases published by HakuRei-1X, and checks the download against the fingerprint GitHub publishes. Chats and settings are kept.
 
+## About Claude’s Thinking box
+
+The Thinking box in a Claude chat shows a **summary**, not Claude’s raw thinking. Tandem asks Claude Code for the summary. Anthropic says [a different model writes it](https://platform.claude.com/docs/en/build-with-claude/thinking/faq) and that no display setting returns the raw thinking.
+
+The summary can still mention your files and plans, and it is saved with the chat on your PC. Check it before you share a chat or a screenshot.
+
 ## Build it yourself
 
 You need Node.js, Rust and the .NET Framework 4 compiler that comes with Windows.
