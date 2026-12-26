@@ -25,6 +25,8 @@ board/connectors.json
 board/plugin-notes.json
 board/opencode-keys.json
 board/learned.json
+board/kept.json*
+board/kept-pictures/
 board/harness/
 board/allow-rules.json
 board/mini-window.txt

@@ -105,7 +105,8 @@
   }
   const recent=()=>{try{return JSON.parse(localStorage.tandemRecent||'[]')}catch{return []}};
   const used=id=>{window.tandemStars.used('models',id);localStorage.tandemRecent=JSON.stringify([id,...recent().filter(x=>x!==id)].slice(0,4))};
-  const badge=m=>window.tandemAI?.badge(m)||(isLocalAgent(m)?'<i class="xDot agent"></i>':m.provider==='local'?'<i class="xDot"></i>':icon(m.provider));
+  const letter=m=>{const n=String(m.label||m.model||'').replace(/^local:/,'');return '<span class="aiBadge aiLetter" title="'+esc(n)+'">'+esc((n.match(/[\p{L}\p{N}]/u)?.[0]||'?').toUpperCase())+'</span>'};
+  const badge=m=>window.tandemAI?.badge(m)||letter(m);
   const kindName=m=>m.kind==='agent'?NAMES[m.provider]+' agent · tools':isLocalAgent(m)?'Local agent · project files':m.provider==='local'?'Local model · chat':m.provider==='cloud'?window.tandemConnect.name(m.model)+(kit.ready?' · can use tools':' · chat only'):NAMES[m.provider]+' · can use tools';
 
   // One menu for models, sharing and new chats: search, sections, "More" for long families, arrow keys.

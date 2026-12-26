@@ -22,3 +22,4 @@ html:is(.still,.paused) .aiVerb{color:var(--cx-dim,#a3a5af)}
 /* @Name in a message, in the colour of who it calls */
 .cxPing{padding:0 3px;border-radius:3px;font-weight:650;color:rgb(var(--ai,var(--acc)));background:rgba(var(--ai,var(--acc)),.16)}
 .cxNow .aiVerb{display:none}
+.aiLetter{box-sizing:border-box;width:16px;height:16px;border:1px solid currentColor;border-radius:4px;font:700 10px/1 var(--sans);color:#aeb0ba}

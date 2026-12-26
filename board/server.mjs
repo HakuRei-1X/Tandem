@@ -41,6 +41,7 @@ import { createKids } from './kids.mjs';
 import { claudeArgs, claudeTurn, codexTool, codexTurn, learnClaude } from './providers.mjs';import { noHits } from './shellwords.mjs';
 import {createPlus} from './plus.mjs';
 import {createCare} from './care.mjs';
+import {createKept} from './kept.mjs';
 import {createProject} from './project.mjs';
 import {createLab} from './lab.mjs';import {createStudio} from './studio-desk.mjs';
 import {createDesk} from './desk.mjs';import {createWork,createShells} from './work.mjs';import {createMcp} from './mcp.mjs';import {createPc,PC_NOTE} from './pc.mjs';
@@ -138,6 +139,7 @@ const LOCAL_PORT = PORT + 3, LOCAL_KEY = crypto.randomUUID();
 startLocalProxy(LOCAL_PORT, LOCAL_KEY);
 const harness=createHarness({connectors:{tools:()=>mcp.tools(),use:(...x)=>mcp.use(...x),free:n=>mcp.free(n)},guardRisky:(...x)=>care.guard(...x),trim:()=>trimOn,allow:createAllow(path.join(HERE,'harness','allowed.json')),dir:path.join(HERE,'harness'),guard:path.join(HERE,'harness-guard.mjs'),exe:()=>findOmp(process.env,readCfg().omp_exe),env:cliEnv,connect,spawn,about:ABOUT,
   local:s=>({id:s.id,base:'http://127.0.0.1:'+LOCAL_PORT,key:LOCAL_KEY}),kill:p=>{try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}}});
+const kept=createKept({here:HERE});
 const care=createCare({here:HERE,spawn,ckpt,every:()=>harness.every(),chatLog:{list:()=>chatLog.list(),handle:b=>chatLog.handle(b)},flush:()=>flushState(),wallInUse:()=>[...wallUsed]});
 const project=createProject({here:HERE,spawn,run:(...x)=>run(...x),ckpt,nda,tools:()=>{const c=readCfg();return {claude:c.claude_exe,codex:c.codex_exe}}});
 const studio=createStudio({folder:project.folder,ckpt,spawn});
@@ -1993,6 +1995,9 @@ const server = http.createServer(async (req, res) => {
     res.setHeader('Content-Type',({'.js':'text/javascript','.css':'text/css','.ttf':'font/ttf'})[path.extname(file)]);
     return fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res);
   }
+  if(req.method==='GET'&&url.pathname.startsWith('/kept-picture/')){
+    const p=kept.picture(url.pathname.slice(14));if(!p)return json({},404);res.writeHead(200,{'content-type':'application/json','x-content-type-options':'nosniff'});return res.end(p);
+  }
   if(req.method==='GET'&&url.pathname.startsWith('/plugin-art/')){
     const p=await (await import('./library.mjs')).picture(url.pathname.slice(12));if(!p)return json({},404);
     res.writeHead(200,{'content-type':p.type,'cache-control':'private, max-age=604800','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; sandbox"});return res.end(p.data);
@@ -2007,7 +2012,7 @@ const server = http.createServer(async (req, res) => {
     return res.end(fs.readFileSync(path.join(HERE,url.pathname.slice(1))));
   }
   if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html' || url.pathname === '/pop.html')) {
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control':'no-store','x-frame-options':'DENY','referrer-policy':'no-referrer' }); return res.end(fs.readFileSync(path.join(HERE, url.pathname==='/pop.html'?'pop.html':'index.html')));
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control':'no-store','x-frame-options':'DENY','referrer-policy':'no-referrer' }); if(url.pathname==='/pop.html')return res.end(fs.readFileSync(path.join(HERE,'pop.html')));return res.end(fs.readFileSync(path.join(HERE,'index.html'),'utf8').replace('<!--kept-->',()=>kept.script()));
   }
   if (url.pathname === '/history') return json({ items: histMetaApply(scanHistory()), agents: { codex: agentCwd(agents.codex), claude: agentCwd(agents.claude) }, sessions: { codex: agents.codex.sessionId, claude: agents.claude.sessionId } });
   if (url.pathname === '/github') {
@@ -2096,6 +2101,10 @@ const server = http.createServer(async (req, res) => {
   if(local&&b.job&&['/extra','/harness','/connect','/local-chat'].includes(url.pathname))res=jobs.open(b.job,res);
   {const no=ndaStop(url.pathname,b);if(no)return json({error:no},403)}
   switch (url.pathname) {
+    case '/kept': {
+      if(!local)return json({error:'Desktop only'},403);
+      const r=kept.handle(b);return json(r,r.error?400:200);
+    }
     case '/spelling': {
       if(!local)return json({error:'Desktop only'},403);
       const {spelling}=await import('./spelling.mjs');

@@ -3,6 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>Tandem</title>
+<!--kept-->
+<script>
+// Your choices were lost from the web view's storage: put back the copy Tandem keeps, before anything reads them.
+(()=>{const k=window.tandemKept;if(!k?.items)return;try{
+  if(!localStorage.tandemKept||k.again)for(const [n,v] of Object.entries(k.items))if(k.again||localStorage.getItem(n)===null)localStorage.setItem(n,v);
+  localStorage.tandemKept='1';
+}catch{}})();
+</script>
 <link rel="icon" id="favicon">
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
 <style>
@@ -1654,6 +1662,21 @@ function connect() {
   es.onopen = () => { if (reloadWanted) softReload(); else $('#updNote').hidden = true; };
 }
 connect();
+// The copy itself. Chats are saved elsewhere, and speeds are measured again.
+{
+  const skip=/^(tandemTabs|tandemPace|tandemKept)$/;let was='',again=window.tandemKept?.again;
+  const keep=async()=>{
+    if(!TOKEN)return;
+    // Emptied while Tandem is open: put it back instead of copying the empty state.
+    if(was&&!localStorage.tandemKept){for(const [n,v] of Object.entries(JSON.parse(was)))if(localStorage.getItem(n)===null)localStorage.setItem(n,v);localStorage.tandemKept='1';return}
+    const items={};
+    for(const n of Object.keys(localStorage).sort()){if(skip.test(n))continue;const v=localStorage.getItem(n);if(v!==null&&v.length<2e5)items[n]=v}
+    const s=JSON.stringify(items);if(s===was&&!again||s==='{}')return;
+    try{if((await post('/kept',{action:'save',items})).ok){was=s;again=false;localStorage.tandemKept='1'}}catch{}
+  };
+  setInterval(()=>{if(!document.hidden||!was)keep()},5000);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)keep()});
+}
 function saveDrafts() { sessionStorage.drafts = JSON.stringify({ tab }); }
 function saveScroll() { const o = {}; $$('.pane').forEach((el, i) => { const id = el.id || (el.closest('[id]') || {}).id + ':' + i; o[id] = el.scrollHeight - el.scrollTop - el.clientHeight < 40 ? 'end' : el.scrollTop; }); sessionStorage.scroll = JSON.stringify(o); }
 function restoreScroll() { let o; try { o = JSON.parse(sessionStorage.scroll || '{}'); } catch { return; } $$('.pane').forEach((el, i) => { const id = el.id || (el.closest('[id]') || {}).id + ':' + i; if (id in o) el.scrollTop = o[id] === 'end' ? el.scrollHeight : o[id]; }); }
@@ -1868,11 +1891,25 @@ dlg.setAttribute('aria-label','Profile and settings');
    req.onupgradeneeded=()=>req.result.createObjectStore('media');
    req.onsuccess=()=>ok(req.result);req.onerror=()=>no(req.error);
  });
- async function media(key,value){
+ async function rawMedia(key,value){
    const store=(await db).transaction('media',value===undefined?'readonly':'readwrite').objectStore('media');
    const r=value===undefined?store.get(key):value?store.put(value,key):store.delete(key);
    return new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
  }
+ // Your own pictures, cursor and font get a second copy too, and come back from it when they are gone.
+ const KEEP=['profileImages','photo','wall','cursor','font'],keepTimers={};
+ const pack=async v=>v instanceof Blob?{__file:await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.slice(r.result.indexOf(',')+1));r.onerror=()=>no(r.error);r.readAsDataURL(v)}),type:v.type,name:v.name||''}:Array.isArray(v)?Promise.all(v.map(pack)):v&&typeof v==='object'?Object.fromEntries(await Promise.all(Object.entries(v).map(async([k,x])=>[k,await pack(x)]))):v;
+ const unpack=v=>{if(v&&typeof v==='object'){if(typeof v.__file==='string'){const d=Uint8Array.from(atob(v.__file),c=>c.charCodeAt(0));return v.name?new File([d],v.name,{type:v.type}):new Blob([d],{type:v.type})}if(Array.isArray(v))return v.map(unpack);return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,unpack(x)]))}return v};
+ const brought=(async()=>{for(const k of window.tandemKept?.pics||[])try{if(await rawMedia(k)!==undefined)continue;const r=await fetch('/kept-picture/'+k);if(r.ok)await rawMedia(k,unpack(await r.json()))}catch{}})();
+ function keepPicture(key){
+   if(!KEEP.includes(key))return;clearTimeout(keepTimers[key]);
+   keepTimers[key]=setTimeout(async()=>{if(!TOKEN)return keepPicture(key);try{const v=await rawMedia(key),value=v==null?null:await pack(v);if(value&&JSON.stringify(value).length>17e6)return;await post('/kept',{action:'picture',key,value})}catch{}},800);
+ }
+ async function media(key,value){
+   if(value===undefined){if(KEEP.includes(key))await brought;return rawMedia(key)}
+   const r=await rawMedia(key,value);keepPicture(key);return r;
+ }
+ brought.then(async()=>{for(const k of KEEP)if(!window.tandemKept?.pics?.includes(k)&&await rawMedia(k).catch(()=>null))keepPicture(k)});
  window.localChatImages=(id,value)=>media('localChatImages:'+id,value);
  const style=el(document.head,'style');
 
@@ -1913,7 +1950,7 @@ dlg.setAttribute('aria-label','Profile and settings');
  // The GitHub picture: used on its own while no other picture is chosen, and kept up to date after that.
  async function saveImages(next){
    const tx=(await db).transaction('media','readwrite'),store=tx.objectStore('media');store.put(next,'profileImages');store.delete('photo');
-   await new Promise((ok,no)=>{tx.oncomplete=ok;tx.onabort=no});installImages(next);
+   await new Promise((ok,no)=>{tx.oncomplete=ok;tx.onabort=no});installImages(next);keepPicture('profileImages');keepPicture('photo');
  }
  window.githubPhoto=async(auto,login)=>{
    await picturesReady;const now=images.photo;
