@@ -755,3 +755,22 @@ html.atHome body #tHome{background:var(--rail)!important}
 html.moving *,html.moving *::before,html.moving *::after{animation-play-state:paused!important}
 /* The same gap on every side of the window. */
 html.hosted body #app{padding:0 8px 8px}
+
+/* Home's linked rings (home-rings.js), with the AIs around them. */
+#homeRings{position:fixed;left:0;top:52px;width:100%;height:calc(100% - 52px);pointer-events:none}
+#tHome[data-rings=wide] #homeRings{-webkit-mask:linear-gradient(90deg,#000 calc(50% - 450px),#0004 calc(50% - 400px) calc(50% + 400px),#000 calc(50% + 450px));mask:linear-gradient(90deg,#000 calc(50% - 450px),#0004 calc(50% - 400px) calc(50% + 400px),#000 calc(50% + 450px))}
+#tHome[data-rings=plain] #homeRings{opacity:.22}
+#tHome .homeCore{position:relative}
+#tHome .homeWord,#tHome[data-rings=plain] .homeAIs{display:none}
+.homeAIs{margin:0;padding:0;list-style:none;pointer-events:none}
+.homeAIs li{position:fixed;display:flex;align-items:center;gap:8px;white-space:nowrap;font:500 13px var(--sans);color:#a9a9b0;transform:translateY(-50%);transition:color .9s}
+.homeAIs.left li{flex-direction:row-reverse;transform:translate(-100%,-50%)}
+.homeAIs li.lit{color:#f1f1f4}
+#tHome footer{position:relative}
+#tHome .homeCredit{position:absolute;left:50%;transform:translateX(-50%);font:11px var(--sans);color:#55555b;text-decoration:none}
+#tHome .homeCredit:is(:hover,:focus-visible){color:#aaaab0}
+.homeNote{position:fixed;margin:0;display:none;pointer-events:none;user-select:none;font:11.5px/1.65 Consolas,monospace;color:#6f6f78;white-space:pre;height:calc(6*1.65em);overflow:hidden}
+#tHome:is([data-notes=four],[data-notes=two]) .homeNote:is(.tr,.bl),#tHome[data-notes=four] .homeNote{display:block}
+.homeNote:is(.tl,.tr){top:var(--noteTop)}.homeNote:is(.bl,.br){bottom:var(--noteBottom)}
+.homeNote:is(.tl,.bl){left:var(--noteX);width:240px}.homeNote:is(.tr,.br){right:var(--noteX);width:262px}
+#tHome[data-rings=low] .homeNote{width:290px}
