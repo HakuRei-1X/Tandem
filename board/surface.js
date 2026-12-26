@@ -5,7 +5,9 @@
   let idle=false;
   // native: the desktop app shows the scene underneath this page. Dragging the window costs it nothing.
   let native=false;
-  const quiet=()=>(root.classList.contains('moving')&&!native) || root.classList.contains("atHome") || noLayer.matches || document.hidden || hostVisible===false || boardMotion.matches || root.classList.contains('still');
+  // Home shows its own background unless Appearance says to keep the wallpaper there.
+  const homeWall=()=>localStorage.homeWall==='on';root.classList.toggle('homeWall',homeWall());
+  const quiet=()=>(root.classList.contains('moving')&&!native) || (root.classList.contains('atHome')&&!homeWall()) || noLayer.matches || document.hidden || hostVisible===false || boardMotion.matches || root.classList.contains('still');
   const layer=document.createElement('div'), picker=document.createElement('dialog');
   layer.id='wall';layer.setAttribute('aria-hidden','true');
   layer.innerHTML='<img alt="" hidden><video muted playsinline loop disablepictureinpicture hidden></video>';
@@ -675,10 +677,12 @@
     const item=find(desired), isActive=scene||(!video.hidden&&!video.paused);
     const label=error?'Unavailable':!item?'Choose':isActive?'Live · '+item.title:'Paused · '+item.title;
     $('span',b).textContent=label+'  ›';b.title=item?.title||'Choose a Wallpaper Engine video or scene';b.onclick=choose;
-    const wave=$('#waveSetting');
+    const wave=$('#waveSetting'),onHome=$('#homeWallSetting'),some=desired||root.classList.contains('personalWall');
+    onHome.checked=homeWall();onHome.disabled=!some;onHome.parentElement.title=some?'Off: Home shows its hexagons.':'Choose a wallpaper first.';
+    onHome.onchange=()=>{localStorage.homeWall=onHome.checked?'on':'off';root.classList.toggle('homeWall',onHome.checked);sync()};
     if(desired){
       const off=document.createElement('button');off.className='btn';off.textContent='Remove live wallpaper';b.after(off);
-      off.onclick=()=>{resetBtn.onclick();off.remove();$('#wallPrefs')?.remove();wave.disabled=false;wave.parentElement.title='';$('span',b).textContent='Choose  ›';b.title='Choose wallpaper'};
+      off.onclick=()=>{resetBtn.onclick();off.remove();$('#wallPrefs')?.remove();onHome.disabled=true;onHome.parentElement.title='Choose a wallpaper first.';wave.disabled=false;wave.parentElement.title='';$('span',b).textContent='Choose  ›';b.title='Choose wallpaper'};
     }
     if(item&&!error){
       const prefs=document.createElement('div');

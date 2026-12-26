@@ -1766,7 +1766,7 @@ addEventListener('blur', () => document.documentElement.classList.add('unfocused
     if(popFor==='themes')return closeCtx();
     closeCtx();popFor='themes';
     const pop=$('#pop');anchorPop(e.currentTarget);
-    pop.innerHTML='<h4>Theme</h4><div class="themes">'+themes.map(preview).join('')+'</div><button type="button" id="wallpaperBtn" class="btn">Live wallpaper<span>Choose ›</span></button><label class="motionSetting">Glass effect<input type="checkbox" id="glassSetting"></label><label class="motionSetting">Seasonal touches<input type="checkbox" id="detailsSetting"></label><label class="motionSetting">Follow the calendar<input type="checkbox" id="seasonAutoSetting"></label><label class="motionSetting">ASCII wave<input id="waveSetting" type="checkbox"></label><label class="motionSetting">Motion<input id="motionSetting" type="checkbox"></label>';
+    pop.innerHTML='<h4>Theme</h4><div class="themes">'+themes.map(preview).join('')+'</div><button type="button" id="wallpaperBtn" class="btn">Live wallpaper<span>Choose ›</span></button><label class="motionSetting">Wallpaper on Home<input type="checkbox" id="homeWallSetting"></label><label class="motionSetting">Glass effect<input type="checkbox" id="glassSetting"></label><label class="motionSetting">Seasonal touches<input type="checkbox" id="detailsSetting"></label><label class="motionSetting">Follow the calendar<input type="checkbox" id="seasonAutoSetting"></label><label class="motionSetting">ASCII wave<input id="waveSetting" type="checkbox"></label><label class="motionSetting">Motion<input id="motionSetting" type="checkbox"></label>';
 
     window.TandemSurface?.settings();
     for(const [key,id] of [['glass','glassSetting'],['details','detailsSetting'],['wave','waveSetting'],['motion','motionSetting']]){
@@ -1804,7 +1804,7 @@ addEventListener('blur', () => document.documentElement.classList.add('unfocused
 <link rel="stylesheet" href="/team-dialog.css">
 <script src="/team-dialog.js"></script>
 <link rel="stylesheet" href="/ai.css"><script src="/ai.js"></script><script src="/profiles.js"></script><script src="/connect.js"></script><link rel="stylesheet" href="/versions.css"><script src="/versions.js"></script><script src="/guide.js"></script><script src="/tabs.js"></script>
-<link rel="stylesheet" href="/usage.css"><script src="/usage.js"></script><script src="/home-rings.js"></script>
+<link rel="stylesheet" href="/usage.css"><script src="/usage.js"></script><script src="/home-hexes.js"></script>
 <script src="/spelling.js"></script>
 <link rel="stylesheet" href="/asks.css">
 <script src="/asks.js"></script>
@@ -2058,6 +2058,20 @@ dlg.setAttribute('aria-label','Profile and settings');
    photo=file?URL.createObjectURL(file):'';
    root.classList.toggle('hasPhoto',!!photo);
    root.style.setProperty('--user-photo',photo?'url("'+photo+'")':'none');
+   smallPhoto(file,photo);
+ }
+ // Home shows the picture small. A large still picture gets a smooth small copy, since shrinking it on the page leaves rough pixels.
+ let small='';
+ async function smallPhoto(file,url){
+   if(small)URL.revokeObjectURL(small);small='';root.style.removeProperty('--home-photo');
+   if(!file||!/^image\/(png|jpeg|bmp)$/.test(file.type))return; // the others can move
+   try{
+     const img=new Image();img.src=url;await img.decode();
+     const k=Math.ceil(62*2*(devicePixelRatio||1))/Math.min(img.naturalWidth,img.naturalHeight);if(k>=.75)return;
+     const w=Math.round(img.naturalWidth*k),h=Math.round(img.naturalHeight*k),b=await createImageBitmap(img,{resizeWidth:w,resizeHeight:h,resizeQuality:'high'}),c=document.createElement('canvas');
+     c.width=w;c.height=h;c.getContext('2d').drawImage(b,0,0);b.close();const out=await new Promise(ok=>c.toBlob(ok));
+     if(photo===url&&out){small=URL.createObjectURL(out);root.style.setProperty('--home-photo','url("'+small+'")')}
+   }catch{}
  }
  function apply(){
    const search=prefs.search||'Brave';
