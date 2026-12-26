@@ -2,6 +2,8 @@
 
 One window for Codex, Claude Code and local models on Windows. Put any of them in the same chat, or let one plan, others build and another check the work.
 
+![Tandem's Home: a moving wall of hexagons, one for each AI, then a wallpaper in its place](docs/home.gif)
+
 ## Install
 
 Download **TandemSetup.exe** from [Releases](https://github.com/HakuRei-1X/Tandem/releases/latest) and run it. Windows may warn that the app is unrecognised, because it is not code-signed.
@@ -15,6 +17,30 @@ The first time you open Tandem, a welcome screen finds what you already have and
 - Local models: run them in Tandem, or connect an OpenAI-compatible server.
 - OpenCode: if it is installed, its models show up in the model list. Its free ones need no key.
 - GitHub (optional): install the [GitHub CLI](https://cli.github.com) to push from Tandem and use your GitHub picture.
+
+## Short tutorials
+
+The chats and replies below are samples.
+
+### Start a chat
+
+Choose **New chat**, choose a model, then type and send. **Work** on the right shows each step.
+
+![Choosing a model and sending a message](docs/chat.gif)
+
+### Build a team
+
+Each box is one AI with one job. Drag from the dot on a box to the box that comes next, type a goal and choose **Run**. Boxes under each other work at the same time.
+
+![Connecting two boxes, then running the team](docs/team.gif)
+
+### Make it yours
+
+Open your profile, then **Wallpaper and cursor** to choose a picture, and **Accent and colors** for the color.
+
+![Choosing a wallpaper and an accent color](docs/yours.gif)
+
+<sub>Wallpapers belong to their creators and are not included with Tandem. From the Steam Workshop: [chainsaw man reze](https://steamcommunity.com/sharedfiles/filedetails/?id=2636878454), [Cyberpunk: Edgerunner-Lucy](https://steamcommunity.com/sharedfiles/filedetails/?id=3521337568), [DECO*27 - Monitoring](https://steamcommunity.com/sharedfiles/filedetails/?id=3616138376), [Rainy Road](https://steamcommunity.com/sharedfiles/filedetails/?id=898341452). Deep Space comes with Wallpaper Engine.</sub>
 
 ## Updates
 
