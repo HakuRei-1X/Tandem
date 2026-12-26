@@ -29,6 +29,14 @@ html:not(.inTab) #tabPage{display:none}
 .cxTxt{display:grid;min-width:0}
 .cxTxt b{font:600 13px/1.35 var(--sans);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cxTxt small{font:12px/1.35 var(--sans);color:var(--cx-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cxItem .cxDraft{font-size:11px;line-height:1.4;color:rgb(var(--acc))}
+.cxItem:has(.cxDraft,.cxExcerpt){min-height:44px}
+.cxExcerpt mark{background:rgba(var(--acc),.24);color:var(--cx-text);font-weight:650;border-radius:2px}
+.cxItem:has(.cxExcerpt) time{display:none}
+.cxTxt .cxExcerpt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;overflow-wrap:anywhere}
+.cxResetFilter{margin:3px 4px;padding:5px 8px;display:flex;align-items:center;justify-content:space-between;gap:6px;background:rgba(var(--acc),.1);color:var(--cx-text);border:1px solid rgba(var(--acc),.2);border-radius:var(--r,4px);text-align:left;cursor:pointer;font:600 12px/1.4 var(--sans)}
+.cxResetFilter::after{content:"×";flex:none;font-size:16px;line-height:1}
+.cxResetFilter:hover,.cxResetFilter:focus-visible{border-color:rgb(var(--acc))}
 .cxItem time{font:11px var(--sans);color:var(--cx-dim)}
 .cxBusy{width:7px;height:7px;border-radius:50%;background:var(--cx-accent);animation:cxPulse 2s ease-in-out infinite;margin-right:4px}
 .cxItem .cxDel{position:absolute;right:6px;top:50%;translate:0 -50%;width:22px;height:22px;border-radius:var(--r,4px);display:none;place-items:center;color:var(--cx-dim);background:var(--a-bg,#26272c);font-size:15px;line-height:1;cursor:pointer}
@@ -374,6 +382,11 @@ html:not(.inTab) #tabPage{display:none}
 .cxFileChip{display:inline-flex;align-items:center;gap:4px;max-width:260px;height:28px;padding:0 4px 0 9px;border:1px solid var(--line2);border-radius:var(--r,4px);font:12px var(--sans);color:var(--cx-text)}
 .cxFileChip>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cxFiles small{color:var(--cx-dim);font:12px var(--sans)}
+.cxFiles:has(.cxAudience,.cxSkipPics){padding-bottom:6px}
+.cxAudience,.cxSkipPics{cursor:pointer;color:var(--cx-accent);font:600 12px var(--sans)}
+.cxAudience{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-right:9px}
+.cxAudience:hover,.cxSkipPics:hover{text-decoration:underline;text-underline-offset:3px}
+.cxAudience::after{content:" ▾"}
 .cxComposer.drop{outline:1.5px dashed rgb(var(--acc));outline-offset:-4px}
 .cxClip{padding:0 7px}
 .cxShots{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}.cxMsg.you .cxShots{justify-content:flex-end}
@@ -381,6 +394,10 @@ html:not(.inTab) #tabPage{display:none}
 .cxDockCol .cxShots img{max-width:110px;max-height:80px}
 .cxMsg .turnChanges{margin-top:8px}
 /* messages waiting for the current turn */
+.cxStorage:not([hidden]){display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 12px 6px;background:rgba(var(--acc),.09);border-radius:4px;padding:6px 9px;font:13px/1.4 var(--sans)}
+.cxStorage span{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
+.cxStorage button{color:var(--cx-text);border:1px solid var(--line2);border-radius:4px;background:var(--cx-panel);font:600 12px var(--sans);padding:5px 9px;cursor:pointer}
+.cxStorage button:hover{border-color:var(--cx-accent)}
 .cxResume{display:flex;align-items:center;gap:6px;margin:10px 12px 0;padding:5px 6px 5px 10px;border:1px solid var(--line2);border-radius:2px;font:13px var(--sans)}.cxResume[hidden]{display:none}.cxResume span{flex:1;min-width:0;color:var(--cx-text)}
 .cxResume button{height:26px;padding:0 8px;border-radius:var(--r,4px);color:var(--cx-dim);font:600 12px var(--sans);cursor:pointer}.cxResume button:hover{background:rgba(var(--acc),.14);color:var(--cx-text)}.cxResume .go{padding:0 12px;border:1px solid var(--line2);color:var(--cx-text)}
 .cxQueue{margin:10px 12px 0;border:1px solid var(--line2);border-radius:2px;font:13px var(--sans);max-height:180px;overflow:auto}

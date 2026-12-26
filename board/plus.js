@@ -243,17 +243,29 @@
     pop:'floating chat window',agentsmd:'agents.md claude.md instructions',safety:'undo restore commands',backup:'restore export',
     versions:'update rollback',report:'support bug feedback',side:'btw',brain:'memory',nda:'privacy local only',keys:'hotkeys change keys',
     video:'subtitles cut trim',safecopies:'recover backups',picture:'image',view:'hide steps thinking',card:'profile personality'};
+  // Show the last few tools in search without moving anything in the Tools menu.
+  // Keep only tool IDs for this window. Never store message text or project paths.
+  const recentTools=[];
+  function useTool(id,t,run){
+    if(!t.temp){
+      const index=recentTools.indexOf(id);
+      if(index!==-1)recentTools.splice(index,1);
+      recentTools.unshift(id);
+      if(recentTools.length>4)recentTools.pop();
+    }
+    return run(t);
+  }
   const flat=t=>{
     const p=window.tandemPlus;
     const item=([id,n,h,run,section],parent)=>({id,n,h,g:parent||order.get(id)||PLACE[id]||'Tools',
-      section:section||parent,k:aliases[id]||'',f:()=>run(t)});
+      section:section||parent,k:aliases[id]||'',f:()=>useTool(id,t,run)});
     return [...p.top,...ITEMS].map(x=>item(x)).concat(p.groups.flatMap(g=>g.items.map(x=>item(x,g.label))));
   };
   function menu(anchor){
     const t=cur();if(!t)return;
     const tools=flat(t),groups=window.tandemPlus.groups.filter(g=>g.items.length);
     const pending=(t.todos||[]).filter(x=>!x.done).length;
-    const hints={todo:pending?pending+' open':'Tasks from this chat',rules:t.rules?.length?t.rules.length+' pinned':'Include in every message',
+    const hints={find:window.tandemKeys?.get('find'),todo:pending?pending+' open':'Tasks from this chat',rules:t.rules?.length?t.rules.length+' pinned':'Include in every message',
       later:t.later?.length?t.later.length+' waiting':'Schedule a message'};
     const option=x=>({id:x.id,label:x.n,hint:hints[x.id]||x.h,group:x.section||x.g,parent:x.g,keywords:x.k,run:x.f});
     const all=tools.map(option);
@@ -278,5 +290,5 @@
       if(m.streaming&&!m.asks?.length&&Date.now()-(m.heard||m.time)>300000&&!told.has(m.id)){told.add(m.id);const text=m.label+' has been silent for 5 minutes. Press Stop, then Retry, if it does not go on.';document.hasFocus()?toast(text):tell(t.name+' may be stuck',text)}
     }
   },15000);
-  window.tandemPlus={settingsPage:settings,buttons,command,before,done,menu,forecast,dialog,quiet,small,put,show,tell,el,btn,oneLine,autoPick,due,newSubject,top:[],settings:more,items:flat,items0:{push:(...l)=>{for(const x of l){PLACE[x[0]]=x[4];ITEMS.push(x.slice(0,4))}}},groups:[{id:'gProject',label:'Project',hint:'Apps, notes and sharing',items:[]},{id:'gTandem',label:'Tandem',hint:'Backup, safety and help',items:[]}],COMMANDS};
+  window.tandemPlus={settingsPage:settings,buttons,command,before,done,menu,forecast,dialog,quiet,small,put,show,tell,el,btn,oneLine,autoPick,due,newSubject,top:[],settings:more,items:flat,recentTools,items0:{push:(...l)=>{for(const x of l){PLACE[x[0]]=x[4];ITEMS.push(x.slice(0,4))}}},groups:[{id:'gProject',label:'Project',hint:'Apps, notes and sharing',items:[]},{id:'gTandem',label:'Tandem',hint:'Backup, safety and help',items:[]}],COMMANDS};
 })();

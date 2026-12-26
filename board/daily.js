@@ -14,7 +14,7 @@
   // ---------- find in this chat ----------
   let find=null;const paintMarks=()=>{
     if(!window.CSS?.highlights)return;CSS.highlights.delete('found');if(!find?.w)return;const l=[];
-    for(const b of feed.querySelectorAll('.md')){const w=document.createTreeWalker(b,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode())&&l.length<400;){const s=n.data.toLowerCase();for(let i=s.indexOf(find.w);i>=0;i=s.indexOf(find.w,i+find.w.length)){const r=new Range();r.setStart(n,i);r.setEnd(n,i+find.w.length);l.push(r)}}}
+    for(const b of page.querySelectorAll('.cxFeed .md,.cxPaneFeed .md')){const w=document.createTreeWalker(b,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode())&&l.length<400;){const s=n.data.toLowerCase();for(let i=s.indexOf(find.w);i>=0;i=s.indexOf(find.w,i+find.w.length)){const r=new Range();r.setStart(n,i);r.setEnd(n,i+find.w.length);l.push(r)}}}
     if(l.length)CSS.highlights.set('found',new Highlight(...l));
   };
   function openFind(first=''){
@@ -24,10 +24,16 @@
     const look=()=>{const t=cur();find.t=t;find.w=i.value.trim().toLowerCase();find.hits=find.w&&t?t.msgs.filter(m=>m.text?.toLowerCase().includes(find.w)):[];find.at=find.hits.length;n.textContent=find.w?find.hits.length?'':'None':'';if(find.hits.length)go(-1);else paintMarks()};
     const b=(label,d,p)=>{const x=btn('',d);x.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="'+p+'"/></svg>';x.title=label;x.setAttribute('aria-label',label);return x};
     bar.append(i,n,b('Previous (Shift+Enter)',()=>go(-1),'M4 10l4-4 4 4'),b('Next (Enter)',()=>go(1),'M4 6l4 4 4-4'),b('Close (Esc)',closeFind,'M4 4l8 8M12 4l-8 8'));main.append(bar);find={bar,i,hits:[],at:0,go};
-    let timer=0;i.oninput=()=>{clearTimeout(timer);timer=setTimeout(look,120)};i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(find.w!==i.value.trim().toLowerCase())look();else go(e.shiftKey?-1:1)}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeFind();box.focus()}};
+    i.oninput=()=>{clearTimeout(find.timer);find.timer=setTimeout(look,120)};i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(find.w!==i.value.trim().toLowerCase())look();else go(e.shiftKey?-1:1)}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeFind();box.focus()}};
     if(first)look();i.focus();
   }
-  function closeFind(){if(!find)return;find.bar.remove();find=null;CSS.highlights?.delete('found')}
+  function closeFind(){
+    if(!find)return;
+    clearTimeout(find.timer);
+    const recap=find.hits.some(m=>m.event==='recap');
+    find.bar.remove();find=null;CSS.highlights?.delete('found');
+    if(recap)K().repaint();
+  }
 
   // ---------- how much a chat shows ----------
   const VIEWS={simple:['Simple','only messages and answers'],normal:['Normal','steps, with thinking closed'],all:['Everything','thinking open and every step']};
@@ -36,11 +42,17 @@
   const viewMenu=t=>setTimeout(()=>K().openMenu(Q('.cxKit',page),{wide:true,items:Object.entries(VIEWS).map(([id,[label,hint]])=>({id,label:label+(window.tandemDetail===id?' ✓':''),hint})),done:x=>setView(x.id)}),0);
 
   // ---------- shortcuts, each can be changed ----------
-  const step=d=>{const l=[...page.querySelectorAll('.cxItem')].map(e=>e.dataset.id),i=l.indexOf(T().active);if(l.length)T().open(l[(i+d+l.length)%l.length])};
+  const step=d=>{
+    const openIds=new Set(T().tabs().filter(t=>!t.closed).map(t=>t.id));
+    const ids=[...page.querySelectorAll('.cxItem')].map(e=>e.dataset.id).filter(id=>openIds.has(id));
+    const at=ids.indexOf(T().active);
+    if(ids.length)T().open(at<0?ids[d>0?0:ids.length-1]:ids[(at+d+ids.length)%ids.length]);
+  };
+  const reopen=()=>K().reopenChat();
   const press=s=>()=>{const b=[...document.querySelectorAll(s)].find(x=>x.getClientRects().length);b?b.click():toast('Not available in this chat.')};
   const LIST=[
-    ['menu','Search tools and settings','Ctrl+K',()=>palette()],['new','New chat','Ctrl+N',()=>T().newChat()],['find','Find in this chat','Ctrl+F',()=>openFind()],['next','Next chat','Ctrl+Tab',()=>step(1)],['prev','Previous chat','Ctrl+Shift+Tab',()=>step(-1)],['needs','Next chat that needs you','Ctrl+Alt+A',()=>{const t=T().tabs().find(t=>t.id!==T().active&&(t.msgs.some(m=>m.asks?.length)||K().unread.has(t.id)));t?T().open(t.id):toast('No other chat needs you.')}],
-    ['close','Close this chat','Ctrl+W',()=>K().closeChat(T().active)],['name','Rename this chat','Ctrl+Alt+R',()=>{const n=Q('.cxName',page);n.focus();n.select()}],['pin','Pin or unpin this chat','Ctrl+Alt+P',()=>{const t=cur();if(t){t.pinned=!t.pinned;T().persist(t);K().side()}}],['unread','Mark this chat as unread','Ctrl+Shift+U',()=>K().mark(T().active)],
+    ['menu','Search tools and settings','Ctrl+K',()=>palette()],['new','New chat','Ctrl+N',()=>T().newChat()],['find','Find in this chat','Ctrl+F',()=>openFind()],['next','Next chat','Ctrl+Tab',()=>step(1)],['prev','Previous chat','Ctrl+Shift+Tab',()=>step(-1)],['needs','Next chat that needs you','Ctrl+Alt+A',()=>{const other=T().tabs().filter(t=>t.id!==T().active&&!t.closed),t=other.find(K().waiting)||other.find(t=>K().unread.has(t.id));t?T().open(t.id):toast('No other chat needs you.')}],
+    ['close','Close this chat','Ctrl+W',()=>K().closeChat(T().active)],['reopen','Reopen last closed chat','Ctrl+Shift+T',reopen],['name','Rename this chat','Ctrl+Alt+R',()=>{const n=Q('.cxName',page);n.focus();n.select()}],['pin','Pin or unpin this chat','Ctrl+Alt+P',()=>{const t=cur();if(t){t.pinned=!t.pinned;T().persist(t);K().side()}}],['unread','Mark this chat as unread','Ctrl+Shift+U',()=>K().mark(T().active)],
     ['model','Choose a model','Ctrl+Shift+I',press('.cxAdd,.cxPickOne')],['effort','Model effort','Ctrl+Shift+E',press('.cxEffort,.cxUse .cxEff,[data-effort]')],['side','Side question','Ctrl+;',()=>P.command(cur(),'/btw','')],['view','Change how much a chat shows','Ctrl+O',nextView],['latest','Jump to the latest message','Ctrl+End',latest],['focus','Go to the message box','Ctrl+L',()=>box.focus()]];
   const extra=[],mine=()=>read('tandemKeys',{}),keyOf=x=>mine()[x[0]]??x[2],all=()=>[...LIST,...extra];
   const shortcutLabel=()=>{const k=Q('[data-more=find] kbd',page);if(k)k.textContent=keyOf(LIST[0])};
@@ -67,7 +79,7 @@
     const refresh=()=>{draw();reset.hidden=!Object.keys(mine()).length;if(!out.children.length)out.append(el('p','plNote','No shortcuts match. Try a key or action name.'))};
     s.append(reset);f.oninput=refresh;refresh();f.focus();
   }
-  window.tandemKeys={show:keys,add:(...x)=>extra.push(...x)};
+  window.tandemKeys={show:keys,get:id=>{const x=all().find(x=>x[0]===id);return x&&keyOf(x)},add:(...x)=>extra.push(...x)};
 
   // ---------- command menu ----------
   // Everything the menu can open: {n:name,h:hint,g:group,f:open}.
@@ -89,6 +101,12 @@
       open('Always allowed','permissions saved rules revoke commands',permissions('kept'),'Permissions'),
       open('Plugins and skills','extensions tools',()=>window.openPlugins()),
       open('Library','chat files pictures downloads media',()=>window.openLibrary()),
+      ...(cur()&&K().members(cur()).length?[open('New chat with same setup','reuse project models team roles fresh empty chat',()=>K().reuseSetup(cur()),'Do')]:[]),
+      open('New temporary chat','private session without saved history',()=>K().reuseSetup(cur(),true),'Do'),
+      open('New project','add project open a folder workspace',()=>{
+        const b=Q('[data-addproject]',page);
+        K().addProject(b?.offsetWidth?b:Q('#railBtn'));
+      }),
       open('Project folder','choose change directory workspace',()=>Q('.cxFolder').click()),
       ...(T().cwd?[open('Project versions','git history commits restore',()=>Q('.cxVer').click())]:[]),
       open('Unified view','one conversation layout',press('#viewTabs [data-view=unified]')),
@@ -110,6 +128,8 @@
       groups.get(x.g).push(x);
     }
     const acts=[...groups.values()].flat();
+    const recent=P.recentTools.map(id=>acts.find(x=>x.id===id)).filter(Boolean);
+    const toolOrder=[...recent.map(x=>({...x,g:'Recent tools'})),...acts.filter(x=>!recent.includes(x))];
     const filters=el('div','dyFilters');
     filters.setAttribute('role','group');filters.setAttribute('aria-label','Search in');
     d.insertBefore(filters,out);
@@ -134,11 +154,11 @@
     out.id='dyOptions';out.setAttribute('aria-label','Search results');
     const done=btn('Close',()=>d.close(),'dyClose');done.title='Close search (Esc)';d.append(done);
     let hits=[],at=0;const score=(n,w)=>{n=n.toLowerCase();if(!w)return 1;if(n===w)return 5;if(n.startsWith(w))return 4;if(n.includes(' '+w))return 3;if(n.includes(w))return 2;return w.split(/\s+/).every(x=>n.includes(x))?1:0};
-    const draw=()=>{const w=i.value.trim().toLowerCase(),chats=[...T().tabs()].filter(c=>c.msgs.length&&!c.closed).sort((a,b)=>b.updated-a.updated).map(c=>({n:c.name,h:(c.cwd||'').split(/[\\/]/).filter(Boolean).pop()||'',g:'Chats',f:()=>T().open(c.id)}));
+    const draw=()=>{const w=i.value.trim().toLowerCase(),chats=[...T().tabs()].filter(c=>!c.closed&&(c.msgs.length||K().hasDraft(c))).sort((a,b)=>b.updated-a.updated).map(c=>({n:c.name,h:(c.cwd||'').split(/[\\/]/).filter(Boolean).pop()||'',g:'Chats',f:()=>T().open(c.id)}));
       const candidates=[...acts,...chats].filter(inScope);
       const relevance=x=>score(x.n,w)||score([x.n,x.k,x.g,x.h].join(' '),w)*.4;
       hits=w?candidates.map(x=>[relevance(x),x]).filter(([rank])=>rank).sort((a,b)=>b[0]-a[0]).slice(0,40).map(x=>x[1]):
-        scope==='All'?[...chats.slice(0,6),...acts]:candidates;
+        scope==='All'?[...chats.slice(0,6),...toolOrder]:scope==='Tools'?toolOrder.filter(inScope):candidates;
       at=0;out.replaceChildren();out.scrollTop=0;let g='';
       if(w&&(scope==='All'||scope==='Chats'))hits.push({n:'Search every chat for “'+i.value.trim()+'”',g:'Search',f:()=>P.command(t,'/find',i.value.trim())});
       if(!hits.length){
@@ -208,7 +228,7 @@
   // ---------- keep the PC awake while something works ----------
   let held=false;const awake=()=>{const on=localStorage.tandemAwake!=='off'&&K().runs.size>0;if(on!==held&&window.tandemHost?.awake){held=on;window.chrome?.webview?.postMessage('awake:'+(on?1:0))}};setInterval(awake,5000);
   P.settings.push(['tandemAwake','on','Keep the PC awake while a model works','The screen may still turn off. It can sleep again when the work is done.',awake],['tandemAiNames','off','Let a small model name new chats','Better names, for a few tokens per new chat. Off: the name comes from your first message.']);
-  P.items0.push(['view','Chat detail','Show or hide steps',viewMenu,'This chat'],['find','Find in this chat','Ctrl+F',()=>openFind(),'This chat'],['keys','Keyboard shortcuts','Customize shortcuts',()=>keys(),'Settings']);
+  P.items0.push(['view','Chat detail','Show or hide steps',viewMenu,'This chat'],['find','Find in this chat','Search messages here',()=>openFind(),'This chat'],['keys','Keyboard shortcuts','Customize shortcuts',()=>keys(),'Settings']);
   window.tandemDaily={openFind,palette,places:()=>cur()?places(cur()).filter(x=>x.g!=='Do'||/^(Choose a model|Find in this chat|New chat)$/.test(x.n)):[],latest,closeFind,keys,desk};
   addEventListener('tandem-open',()=>{closeFind();back=null;away()});
 })();

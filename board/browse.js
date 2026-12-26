@@ -153,7 +153,13 @@
   const who=k=>({provider:k,label:NAMES[k],model:k}),keyOf=i=>i.avail?'more:'+i.agents[0]+':'+i.id:i.kind+':'+i.name;
   const popular=i=>i.uses+window.tandemStars.count('plugins',keyOf(i))*3,lastUse=i=>Math.max(i.last,window.tandemStars.last('plugins',keyOf(i)));
   let plugs=[],plugAt=0,titles=new Map();
+  // The idle preload may run before the first desktop snapshot on a slow start.
+  const connected=TOKEN?Promise.resolve():new Promise(resolve=>{
+    const onReady=()=>{if(!TOKEN)return;removeEventListener('tandem',onReady);resolve()};
+    addEventListener('tandem',onReady);
+  });
   async function loadPlugs(fresh){
+    await connected;
     const r=await post('/library',fresh?{fresh:true}:{});if(!r.ok)throw 0;
     const fresh0=!plugAt;plugs=(await r.json()).filter(i=>!claudeOff()||i.agents.includes('codex')).map(i=>({uses:0,last:0,commands:[],tools:[],...i}));
     titles=new Map(plugs.filter(i=>i.kind==='Plugin').map(i=>[i.name,i.title]));handles=null;plugAt=Date.now();if(fresh0)window.dispatchEvent(new Event('tandem-plugins'));return plugs;
@@ -194,7 +200,14 @@
   const SELF=/^(codex-app-tools|plugin-management|work-pets|plan|browser|computer-use|unified-computer-use|openai-templates)$/;
   const at=rest=>{const s=rest.toLowerCase(),x=plugAt&&calls().find(([n])=>s.startsWith(n)&&!/^(?:[\w\/]|[.:-]\w)/.test(s.slice(n.length)));return x?{i:x[1],n:x[0].length}:null};
   const named=text=>{const out=[],src=String(text||'').replace(/(`{3,})[\s\S]*?(?:\1|$)/g,' ').replace(/`[^`\n]*`/g,' ');for(const x of src.matchAll(/(?:^|[^\w@\/.])@(?=\w)/g)){const h=at(src.slice(x.index+x[0].length));if(h&&!out.includes(h.i))out.push(h.i)}return out};
-  const ready=()=>plugAt?Promise.resolve(plugs):quiet||=post('/library',{light:true}).then(r=>r.json()).then(l=>{quiet=null;if(!plugAt)take(l)}).catch(()=>{quiet=null});let quiet=null;
+  let quiet=null;
+  const ready=()=>plugAt?Promise.resolve(plugs):quiet||=connected.then(async()=>{
+    if(plugAt)return plugs;
+    const r=await post('/library',{light:true});
+    if(!r.ok)return;
+    const list=await r.json();if(!plugAt)take(list);
+    return plugs;
+  }).catch(()=>{}).finally(()=>{quiet=null});
   const take=l=>{plugs=l.filter(i=>!claudeOff()||i.agents.includes('codex')).map(i=>({uses:0,last:0,commands:[],tools:[],...i}));titles=new Map(plugs.filter(i=>i.kind==='Plugin').map(i=>[i.name,i.title]));handles=null;plugAt=1;window.dispatchEvent(new Event('tandem-plugins'))};
   const chip=(i,text)=>'<b class="cxPlug" title="'+esc(i.description||i.title)+'"><span class="cxPlugArt">'+(i.image?'<img alt="" src="'+esc(i.image)+'">':I.archive)+'</span>'+text+'</b>';
   setTimeout(()=>(window.requestIdleCallback||setTimeout)(()=>ready()),2500);

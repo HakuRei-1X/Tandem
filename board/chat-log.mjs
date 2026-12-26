@@ -70,7 +70,7 @@ const extra = m => ({
   ...(m.use && (+m.use.in > 0 || +m.use.out > 0) ? { use: { in: +m.use.in || 0, out: +m.use.out || 0, ...(+m.use.cached > 0 ? { cached: +m.use.cached } : {}), ...(m.use.about ? { about: true } : {}) } } : {}),
   ...(m.from ? { from: str(m.from, 40) } : {}), ...(m.ext ? { ext: str(m.ext, 80) } : {})
 });
-const queue = v => (Array.isArray(v) ? v : []).filter(q => q && typeof q.text === 'string').slice(0, 20).map(q => ({ id: str(q.id, 40), text: str(q.text, 20000), ...(Array.isArray(q.to) ? { to: q.to.filter(x => typeof x === 'string').slice(0, 8) } : {}) }));
+const queue = v => (Array.isArray(v) ? v : []).filter(q => q && typeof q.text === 'string').slice(0, 20).map(q => ({ id: str(q.id, 40), text: str(q.text, 20000), ...(Number.isInteger(q.requiredPics) && q.requiredPics > 0 ? { requiredPics: Math.min(3, q.requiredPics) } : {}), ...(Array.isArray(q.to) ? { to: q.to.filter(x => typeof x === 'string').slice(0, 8) } : {}) }));
 const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : undefined;
 
 export function cleanChat(c) {
