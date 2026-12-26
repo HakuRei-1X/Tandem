@@ -11,7 +11,7 @@ export function createMcp({file,dpapi,spawn,kill,env,tmp=path.join(os.tmpdir(),'
   const secret=enc=>{if(!opened.has(enc)){const v=dpapi('unprotect',enc);if(!v)throw Error('A saved key could not be read. Type it again.');opened.set(enc,v)}return opened.get(enc)};
   const keysOf=x=>Object.fromEntries(Object.entries(x.keys||{}).map(([k,e])=>[k,secret(e)]));
   // npx, uvx and friends are scripts on Windows, which only cmd can start.
-  const how=x=>{if(own(x))return {command:process.execPath,args:[path.join(path.dirname(fileURLToPath(import.meta.url)),own(x))]};const bare=!/[\\/]/.test(x.command)&&!/\.exe$/i.test(x.command)&&!/^(node|python|py|docker|deno|bun|uv)$/i.test(x.command);return bare||/\.(cmd|bat)$/i.test(x.command)?{command:'cmd.exe',args:['/d','/c',x.command,...x.args]}:{command:x.command,args:x.args}};
+  const how=(x,project)=>{if(own(x))return {command:process.execPath,args:[path.join(path.dirname(fileURLToPath(import.meta.url)),own(x)),...(project===undefined?[]:[project])]};const bare=!/[\\/]/.test(x.command)&&!/\.exe$/i.test(x.command)&&!/^(node|python|py|docker|deno|bun|uv)$/i.test(x.command);return bare||/\.(cmd|bat)$/i.test(x.command)?{command:'cmd.exe',args:['/d','/c',x.command,...x.args]}:{command:x.command,args:x.args}};
   const view=x=>({name:x.name,on:x.on!==false,url:x.url||'',command:x.command||'',args:x.args||[],keys:Object.keys(x.keys||{}),tools:x.tools?.map(t=>({name:t.name,about:line(t.about,160)}))||null,ask:x.ask!==false});
   const split=s=>[...String(s||'').matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map(m=>m[1]??m[2]??m[3]);
   const hello={protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'Tandem',version:'1'}};
@@ -36,10 +36,10 @@ export function createMcp({file,dpapi,spawn,kill,env,tmp=path.join(os.tmpdir(),'
   const toolsOf=async x=>{const c=await connect(x);try{const r=await c.call('tools/list',{});return (r?.tools||[]).filter(t=>/^[\w.-]{1,64}$/.test(t?.name||'')).slice(0,60).map(t=>({name:t.name,about:line(t.description,600),input:JSON.stringify(t.inputSchema||{}).length<20000&&t.inputSchema?.type==='object'?t.inputSchema:{type:'object',properties:{}}}))}finally{c.close()}};
   // Kept open for a few minutes, so the next call does not start the program again.
   const open=new Map(),shut=n=>{const c=open.get(n);if(!c)return;open.delete(n);clearTimeout(c.t);c.at.then(c=>c.close(),()=>{})};
-  async function use(name,tool,args){
+  async function use(name,tool,args,cwd){
     const x=live().find(x=>x.name===name);if(!x||!x.tools?.some(t=>t.name===tool))throw Error('That connector is not available.');
     let c=open.get(name);if(c&&(await c.at.catch(()=>({dead:'x'}))).dead){shut(name);c=null}if(!c){c={at:connect(x)};open.set(name,c);c.at.catch(()=>open.delete(name))}
-    clearTimeout(c.t);c.t=setTimeout(()=>shut(name),300000);c.t.unref?.();const r=await(await c.at).call('tools/call',{name:tool,arguments:args||{}},180000);
+    clearTimeout(c.t);c.t=setTimeout(()=>shut(name),300000);c.t.unref?.();const r=await(await c.at).call('tools/call',{name:tool,arguments:own(x)?{...args,project:cwd}:args||{}},180000);
     const s=(r?.content||[]).map(p=>p.type==='text'?p.text:p.type==='resource'?p.resource?.text||p.resource?.uri||'':'['+p.type+']').join('\n')||JSON.stringify(r?.structuredContent??'');return {text:(r?.isError?'Error: ':'')+(s.length>40000?s.slice(0,40000)+'\n[The rest was left out]':s)};
   }
   const find=n=>{const x=list.find(x=>x.name===n);if(!x)throw Error('That connector is gone.');return x};
@@ -62,7 +62,7 @@ export function createMcp({file,dpapi,spawn,kill,env,tmp=path.join(os.tmpdir(),'
     async handle(b){const f=Object.hasOwn(act,b?.action)&&act[b.action];if(!f)return {error:'Unknown action.'};try{return await f(b)}catch(e){return {error:line(e.message,500)}}},
     names:()=>live().map(x=>x.name),gear:()=>live().map(x=>({name:x.name,tools:(x.tools||[]).slice(0,12).map(t=>t.name)})),free:n=>list.find(x=>x.name===n)?.ask===false,
     // For Claude Code: a file, because a command line can be read by every program on the PC. It is removed when the reply ends.
-    claude(){const l=live();if(!l.length)return null;const servers={};for(const x of l)try{servers[x.name]=x.url?{type:'http',url:x.url,headers:keysOf(x)}:{...how(x),env:keysOf(x)}}catch{}if(!Object.keys(servers).length)return null;
+    claude(cwd){const l=live();if(!l.length)return null;const servers={};for(const x of l)try{servers[x.name]=x.url?{type:'http',url:x.url,headers:keysOf(x)}:{...how(x,cwd||''),env:keysOf(x)}}catch{}if(!Object.keys(servers).length)return null;
       fs.mkdirSync(tmp,{recursive:true});const f=path.join(tmp,randomBytes(12).toString('hex')+'.json');fs.writeFileSync(f,JSON.stringify({mcpServers:servers}),{mode:0o600});return {file:f,names:Object.keys(servers),done(){fs.rmSync(f,{force:true})}}},
     // For models that work through omp: Tandem makes the calls itself, so omp never sees a key.
     tools:()=>live().flatMap(x=>(x.tools||[]).map(t=>({id:'mcp__'+x.name+'__'+t.name,link:x.name,tool:t.name,about:t.about||t.name,input:t.input}))).filter(t=>t.id.length<=64).slice(0,80),use,

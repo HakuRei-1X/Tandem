@@ -176,6 +176,7 @@
   chatsBtn.innerHTML='<svg viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V16h0A1.5 1.5 0 0 1 4 14.5z"/><path d="M8 9h8M8 12h5"/></svg>Sandbox';
   spaces.append(chatsBtn);
   const page=document.createElement('section');page.id='tabPage';page.className='panel';
+  const chev='<svg viewBox="0 0 12 12" class="chev"><path d="M3 4.5 6 7.5 9 4.5"/></svg>';
   const sendIcon='<svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   page.innerHTML='<aside class="cxSide"><button type="button" class="cxNew"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg>New chat</button>'+
     '<input class="cxSearch" type="search" placeholder="Search chats" spellcheck="false" aria-label="Search chats"><div class="cxList" role="list"></div>'+
@@ -188,10 +189,10 @@
     '<div class="cxFeed" tabindex="0" aria-label="Chat"><div class="cxCol"></div></div>'+
     '<div class="cxStatus"><span class="cxNow" aria-hidden="true"></span><span class="cxSay" role="status"></span></div>'+
     '<form class="cxComposer"><div class="cxReview review" hidden></div><div class="cxAsks" hidden></div><div class="cxQueue" hidden></div><div class="cxFiles" hidden></div><textarea rows="1" spellcheck="true" writingsuggestions="false" data-gramm="false"></textarea>'+
-    '<div class="cxBar"><button type="button" class="cxPill cxClip" title="Attach pictures or files" aria-label="Attach pictures or files"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 12 11 21a6 6 0 0 1-8-9L13 2a4 4 0 0 1 6 6L9 18a2 2 0 0 1-3-3l9-9"/></svg></button><span class="cxTo" aria-label="Models in this chat"></span><button type="button" class="cxPill cxAdd" title="Add a model to this chat">+ Model</button>'+
-    '<button type="button" class="cxPill cxMode" title="How the models work together"></button><button type="button" class="cxPill cxLocal" title="How the local model answers" hidden></button><button type="button" class="cxPill cxTools" aria-haspopup="menu" hidden></button><button type="button" class="cxPill cxTeam" title="Choose who plans, builds and audits"></button><button type="button" class="cxPill cxKit" title="More tools for this chat" aria-haspopup="menu">Tools</button>'+
-    '<span class="cxActs"><button type="button" class="cxStop" title="Stop everything in this chat (Esc)">Stop</button>'+
-    '<button type="submit" class="cxSend" title="Send (Enter)" aria-label="Send">'+sendIcon+'</button></span></div></form></main>';
+    '<div class="cxBar"><button type="button" class="cxPill cxClip" title="Attach pictures or files" aria-label="Attach pictures or files"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 12 11 21a6 6 0 0 1-8-9L13 2a4 4 0 0 1 6 6L9 18a2 2 0 0 1-3-3l9-9"/></svg><span>Attach</span></button><span class="cxTo" aria-label="Models in this chat"></span><button type="button" class="cxPill cxAdd" title="Add a model to this chat"></button>'+
+    '<button type="button" class="cxPill cxMode" title="How the models work together"></button><button type="button" class="cxPill cxLocal" title="How the local model answers" hidden></button><button type="button" class="cxPill cxTools" aria-haspopup="menu" hidden></button><button type="button" class="cxPill cxTeam" title="Choose who plans, builds and audits"></button><button type="button" class="cxPill cxKit" title="More tools for this chat" aria-haspopup="menu">Tools'+chev+'</button>'+
+    '<span class="cxActs"><button type="button" class="cxStop" title="Stop everything in this chat (Esc)">Stop all</button>'+
+    '<button type="submit" class="cxSend" title="Send (Enter)" aria-label="Send"><span>Send</span>'+sendIcon+'</button></span></div></form></main>';
   $('#app').append(page);
   const side=$('.cxList',page),search=$('.cxSearch',page),feed=$('.cxFeed',page),col=$('.cxCol',page),box=$('textarea',page);
   const nameIn=$('.cxName',page),status=$('.cxSay',page),nowBox=$('.cxNow',page),asksBox=$('.cxAsks',page);
@@ -902,11 +903,13 @@
   // ---------- a message while a team works. One member replies on the side and only looks; nobody stops ----------
   // A question gets its answer. A wish becomes extra tasks that join the running work. The model decides; this only backs it up.
   const ASKS=/^(?:why|whats?|what's|how|when|where|who|which|is|are|was|were|does|did|has|have (?:you|we|they|u)|do (?:you|u|we|i|they|these|those)|am i|bakit|ano|paano|kailan|nasaan|saan|sino|alin|ilan)\b/i,
-    WANTS=/^(?:(?:what|how) about|what if|why (?:don'?t|not)\b|(?:please|pls|make|add|use|change|fix|remove|put|create|build|stop|write|delete|replace|turn|set|try|let|do (?:it|this|that|the)|can|could|would|will|gawin|lagyan|palitan)\b)/i;
+    WANTS=/^(?:(?:what|how) about|what if|why (?:don'?t|not)\b|(?:please|pls|make|add|use|change|fix|remove|put|create|build|stop|write|delete|replace|turn|set|try|let|do (?:it|this|that|the)|can|could|would|will|gawin|lagyan|palitan|pakigawa|pakilagay|dagdagan|tanggalin|ayusin|paki)\b)/i;
   function asks(text){
-    const s=strip(text).split('Attached local files (paths only):')[0].replace(/^(?:\s*@\S+(?:\s+\d[\d.]*)?[\s,:]*)+/,'').trim();if(!s||s.length>500)return false;
-    const parts=s.split(/(?:[.!?]+\s+|\n+|[,;]\s+(?:but|and|so)?\s*)/).map(x=>x.trim().replace(/^(?:then|and|but|so|also|ok(?:ay)?)\s+/i,'')).filter(Boolean);
-    return !parts.some(x=>WANTS.test(x))&&(ASKS.test(parts[0])||s.endsWith('?')&&ASKS.test(parts.at(-1)));
+    const s=strip(String(text).replace(/\r?\n+/g,". ")).split('Attached local files (paths only):')[0].replace(/^(?:\s*@\S+(?:\s+\d[\d.]*)?[\s,:]*)+/,'').trim();if(!s||s.length>500)return false;
+    const parts=s.split(/(?:[.!?]+\s+|\n+|[,;]\s+(?:but|and|so)?\s*)/).map(x=>x.trim().replace(/^(?:then|and|but|so|also|ok(?:ay)?(?!\s+(?:na|pa|ba|po)\b))\s+|^(?:hey|hi|hello)\s+/i,'')).filter(Boolean);
+    const status=/^(?:(?:any )?(?:updates?|progress|news)|status|done|ready|finished|still working|tapos|okay|ok|ayos|gumagana|may update|kamusta|kumusta)(?: na| pa| ba| po| yet| ka| kayo)*[?!.]*$/i;
+    const question=x=>(!WANTS.test(x)&&ASKS.test(x))||(status.test(x)&&/[?]|\bba\b/i.test(x))||/^(?:can|could|will|would) (?:i|it|this|that|they|the)\b/i.test(x);
+    return !parts.some(x=>WANTS.test(x)&&!question(x))&&(question(parts[0])||s.endsWith('?')&&question(parts.at(-1)));
   }
   // Codex and Claude as an agent have one conversation that the team may be using, so their model answers instead.
   function sideWho(t,r,want){
@@ -934,12 +937,26 @@
     if(told(r)){t.queue=[...(t.queue||[]),{id:uid('q'),text}].slice(-20);persist(t);paintQueue();return}
     (r.live.inbox||=[]).push({text,tasks:tasks.length?tasks:[{title:text.replace(/\s+/g,' ').slice(0,120),details:text.slice(0,4000),files:[]}],bare:!tasks.length});saveLive();r.wake?.();
   }
-  // The run ended before it got to what you asked for: Carry on does it.
+  // Each new batch numbers its prerequisites starting at one.
+  const later=(list,by)=>list.map(y=>y.after?.length?{...y,after:y.after.map(n=>n+by)}:y);
+  function mergeBatches(box){
+    const list=[];
+    for(const x of box)list.push(...later(x.tasks,list.length));
+    return list;
+  }
+  function remaining(list){
+    const left=list.filter(undone),numbers=new Map(left.map((x,i)=>[x.n,i+1]));
+    return left.map(y=>{
+      const after=(y.after||[]).map(n=>numbers.get(n)).filter(Boolean);
+      return {title:y.title,details:y.details,files:y.files,who:y.by,...(after.length?{after}:{})};
+    });
+  }
+  // Carry on includes work that arrived just before the team stopped.
   function keepWishes(t,r){
     const p=t.pipe,box=(r.live?.setup&&r.live.inbox?.splice(0))||[];if(!r.live?.setup||!p?.goal||p.at!==r.live.at)return;
     const words=[...(p.stage==='done'?[]:r.words||[]),...box.map(x=>x.text)];if(words.length)p.goal=(p.goal+'\n\n[The user also said]\n'+words.map(x=>'- '+x).join('\n')).slice(0,16000);
-    if(!box.length||!p.tasks?.length)return;const list=box.flatMap(x=>x.tasks);if(!list.length)return;
-    p.tasks=[...p.tasks,...list.map((x,i)=>({n:p.tasks.length+i+1,round:p.round,title:x.title,details:x.details.slice(0,1500),files:x.files,state:'todo'}))];if(p.next?.length)p.next=[...p.next,...list];if(p.stage==='done')p.stage='stopped';
+    if(!box.length||!p.tasks?.length)return;const list=mergeBatches(box);if(!list.length)return;
+    p.tasks=[...p.tasks,...later(list,p.tasks.length).map((x,i)=>({after:x.after,n:p.tasks.length+i+1,round:p.round,title:x.title,details:x.details.slice(0,1500),files:x.files,state:'todo'}))];if(p.next?.length)p.next=[...p.next,...later(list,p.next.length)];if(p.stage==='done')p.stage='stopped';
   }
   // Its own small run inside the team's: Stop ends it too, but ending or failing here never touches the team. One at a time.
   function sideGo(t,r,q,extra){
@@ -983,7 +1000,7 @@
   function goOn(t,text){
     if(t.team?.flow?.on){const f=t.flow;return f?.goal&&['failed','stopped'].includes(f.stage)&&/^(?:please\s+|ok(?:ay)?[\s,]+)?(?:(?:continue|carry on|go on|keep going|resume)\b[^\n]{0,50}|fix(?: it| them)?[.!]*)$/i.test(text.trim())?{goal:f.goal,again:f.did}:undefined}
     const p=t.pipe;if(!p?.goal||!['failed','stopped'].includes(p.stage)||!/^(?:please\s+|ok(?:ay)?[\s,]+)?(?:(?:continue|carry on|go on|keep going|resume)\b[^\n]{0,50}|fix(?: it| them)?[.!]*)$/i.test(text.trim()))return;
-    const list=p.next?.length?p.next:p.tasks.filter(undone).map(y=>({title:y.title,details:y.details,files:y.files,who:y.by}));
+    const list=p.next?.length?p.next:remaining(p.tasks);
     return {goal:p.goal,...(list.length?{tasks:list}:{})};
   }
   // Stop one reply. When it is the only one running, the whole turn ends.
@@ -1040,10 +1057,9 @@
   function paintQueue(){
     paintResume();
     const t=cur(),list=t?.queue||[];queueBox.hidden=!list.length;if(!list.length)return queueBox.replaceChildren();
-    queueBox.innerHTML='<header><b>'+(t.held?'On hold':'Up next')+'</b><span class="sp"></span>'+(t.held?'<button type="button" data-q="hold">Resume</button>':'')+'</header>'+list.map(q=>'<div data-id="'+q.id+'"><span data-q="edit" role="button" tabindex="0"></span>'+(runs.has(t.id)&&!runs.get(t.id).live?.setup?'<button type="button" data-q="now" title="Add it to the reply that is running now">Send now</button>':'')+'<button type="button" class="x" data-q="drop" aria-label="Remove" title="Remove"><svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>').join('');
-    $$('div>span',queueBox).forEach((el,i)=>{const q=list[i],n=q.pics?.length;const to=q.to?.length&&names(members(t).filter(m=>q.to.includes(m.id)).map(m=>m.label));el.textContent=(to?'To '+to+': ':'')+strip(q.text).slice(0,160)+(n?' · '+n+(n===1?' picture':' pictures'):'');el.title='Click to change: '+q.text});
+    queueBox.innerHTML='<header><b>'+(t.held?'On hold':'Up next')+'</b><span class="sp"></span>'+(t.held?'<button type="button" data-q="hold">Resume</button>':'')+'</header>'+list.map(q=>'<div data-id="'+q.id+'"><button type="button" data-q="edit"><span></span><small>Edit</small></button>'+(runs.has(t.id)&&!runs.get(t.id).live?.setup?'<button type="button" data-q="now" title="Add it to the reply that is running now">Send now</button>':'')+'<button type="button" class="x" data-q="drop" aria-label="Remove" title="Remove"><svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>').join('');
+    $$('button[data-q=edit]',queueBox).forEach((el,i)=>{const q=list[i],n=q.pics?.length;const to=q.to?.length&&names(members(t).filter(m=>q.to.includes(m.id)).map(m=>m.label));el.firstChild.textContent=(to?'To '+to+': ':'')+strip(q.text).slice(0,160)+(n?' · '+n+(n===1?' picture':' pictures'):'');el.title='Edit queued message';el.setAttribute('aria-label','Edit queued message '+(i+1)+', '+el.firstChild.textContent);el.parentElement.querySelector('.x').setAttribute('aria-label','Remove queued message '+(i+1))});
   }
-  queueBox.onkeydown=e=>{if(e.key==='Enter'&&e.target.dataset.q==='edit'){e.preventDefault();e.target.click()}};
   queueBox.onclick=e=>{
     const a=e.target.closest('[data-q]')?.dataset.q,t=cur();if(!a||!t)return;
     if(a==='hold'){t.held=!t.held;persist(t);return t.held?paintQueue():pump(t)}
@@ -1300,10 +1316,9 @@
     const sync=async wait=>{
       const k=syncs++,kept=L.sync||=[];let got=kept[k];
       if(!got){if(wait)while(r.asking){const a=r.asking;await a;if(a===r.asking)break}if(leaving)return new Promise(()=>{});got=kept[k]=(L.inbox||=[]).splice(0);saveLive()}
-      const list=[];for(const x of got){words.push(x.text);const by=list.length;list.push(...x.tasks.map(y=>({...y,...(y.after?.length?{after:y.after.map(n=>n+by)}:{})})))}
-      return {list:deal(list),got};
+      for(const x of got)words.push(x.text);
+      return {list:deal(mergeBatches(got)),got};
     };
-    const later=(list,by)=>list.map(y=>y.after?.length?{...y,after:y.after.map(n=>n+by)}:y);
     const grow=list=>{if(!list.length)return;const W=r.work,base=tasks.length;for(const [k,x] of later(list,base).entries()){const i=base+k,id=r.live.give[W.round+':'+i];if(id&&by(id))x.give=by(id);tasks.push(x);const c={...cards([x],W.round)[0],n:i+1};if(r.live.skip[W.round+':'+i]){c.state='skip';W.reports.push(left(x))}else W.open.push(i);t.pipe.tasks.push(c)}stage('build')};
     if(!await extras('plan'))return;
     if(own)tasks=own.map(x=>({title:x.title.slice(0,200),details:x.details||x.title,files:x.files||[],...(x.after?{after:x.after}:{}),...(x.who&&by(x.who)?{give:by(x.who)}:{})}));
@@ -1472,7 +1487,7 @@
     const list=t.pipe?.tasks,x=list?.[i];if(!x||!undone(x))return;
     const save=()=>{persist(t);if(T.active===t.id)paintPage()};
     if(act==='drop'){list.splice(i,1);if(!list.length)t.pipe=null;return save()}
-    const run=()=>{const left=list.filter(undone),goal=t.msgs.findLast(y=>y.who==='you'&&y.text&&!y.text.startsWith('Do what is left:'))?.text||'';send(t,'Do what is left:\n'+left.map((y,n)=>(n+1)+'. '+y.title).join('\n')+(goal?'\n\nThe goal:\n'+goal.slice(0,3000):''),false,undefined,undefined,{tasks:left.map(y=>({title:y.title,details:y.details,files:y.files,who:y.by}))})};
+    const run=()=>{const left=list.filter(undone),goal=t.msgs.findLast(y=>y.who==='you'&&y.text&&!y.text.startsWith('Do what is left:'))?.text||'';send(t,'Do what is left:\n'+left.map((y,n)=>(n+1)+'. '+y.title).join('\n')+(goal?'\n\nThe goal:\n'+goal.slice(0,3000):''),false,undefined,undefined,{tasks:remaining(list)})};
     if(act==='retry')return run();
     if(act==='give')openMenu(el,{models:true,agents:true,exclude:new Set([x.by]),done:c=>{
       if(!canBuild(c)){toast(c.label+' needs the tools add-on before it can work on files.');return window.showWelcome()}
@@ -2425,7 +2440,6 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     for(const el of [...parent.children])if(!want.includes(el)){el.remove();if(els.get(el.key)===el)els.delete(el.key)}
     want.forEach((el,i)=>{if(parent.children[i]!==el)parent.insertBefore(el,parent.children[i]||null)});
   }
-  const chev='<svg viewBox="0 0 12 12" class="chev"><path d="M3 4.5 6 7.5 9 4.5"/></svg>';
   // One card per agent: state, limits, model, thinking, permissions and context.
   const uses=new Set(),shield='<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 2 3 5v5q0 5 7 8 7-3 7-8V5Z"/><path d="m7 10 2 2 4-4"/></svg>';
   // What the user calls the full Codex or Claude agent in this chat.
@@ -2524,7 +2538,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     if(document.activeElement!==nameIn)nameIn.value=t.name;
     const isGroup=t.type==='group'&&t.members.length>0,split=cxView()==='split',list=members(t),team=t.mode==='team';
     page.classList.toggle('isGroup',isGroup);page.classList.toggle('split',split);page.classList.toggle('isTeam',team);
-    const plus=$('.cxAdd',page);plus.textContent=team?'+ Worker':'+ Model';plus.title=team?'Add a worker to this team':'Add a model to this chat';plus.hidden=!list.length||team&&t.team?.builders?.length>=4;$('.cxMode',page).hidden=!list.length;
+    const plus=$('.cxAdd',page);plus.textContent=team?'Add worker':'Add model';plus.title=team?'Add a worker to this team':'Add a model to this chat';plus.hidden=!list.length||team&&t.team?.builders?.length>=4;$('.cxMode',page).hidden=!list.length;
     const folder=$('.cxFolder',page);folder.textContent=folderName(t.cwd);folder.title=t.cwd?'Project folder: '+t.cwd:'No project folder';folder.classList.toggle('none',!t.cwd);paintVer(t);
     $('.cxMode',page).innerHTML=(team?'Team':!isGroup?'Chat':t.mode==='turns'?'In turn':t.mode==='together'&&saving(t,list)?'Saver':'Together')+chev;
     const tp=$('.cxTeam',page);tp.textContent='Work';tp.title='Who does what, the team, talking and the summary: all in the Work tab';

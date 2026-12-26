@@ -745,7 +745,7 @@ function start(a, job, kind = 'chat', pcOnce = false) {
   // Ask/plan/to-do cards: only for desktop chat turns where the user is at the screen.
   if (kind==='chat' && !policy.chat && !policy.discord && source==='desktop')
     policy.tools = { mcp: path.join(HERE, 'tandem-tools.mjs'), url: `http://127.0.0.1:${PORT}/agent-tool`, key: TOOLS_KEY, agent: a.key, noPlan: !!job.team }; // A team has its own question about the plan. Two would look as if it got stuck.
-  if(kind==='chat'&&!policy.chat&&!policy.discord&&source==='desktop'){policy.more=moreFolders(job.folders,cwd);if(!isCodex&&!nda.find(cwd))policy.links=mcp.claude();else if(isCodex){policy.link=harness.share.bridgeNow(cwd,{save:!policy.guide&&!policy.local});if(policy.link)policy.link.permit=(t,input)=>new Promise(yes=>{if(a.run?.policy!==policy)return yes({allow:false,reason:'This turn has ended.'});requestApproval(a,'link'+crypto.randomUUID(),t.id,JSON.stringify(input,null,2).slice(0,6000),ok=>yes({allow:ok}))})}}
+  if(kind==='chat'&&!policy.chat&&!policy.discord&&source==='desktop'){policy.more=moreFolders(job.folders,cwd);if(!isCodex&&!nda.find(cwd))policy.links=mcp.claude(cwd);else if(isCodex){policy.link=harness.share.bridgeNow(cwd,{save:!policy.guide&&!policy.local});if(policy.link)policy.link.permit=(t,input)=>new Promise(yes=>{if(a.run?.policy!==policy)return yes({allow:false,reason:'This turn has ended.'});requestApproval(a,'link'+crypto.randomUUID(),t.id,JSON.stringify(input,null,2).slice(0,6000),ok=>yes({allow:ok}))})}}
   const options={policy,cwd,images:kind==='chat'?job.images||[]:[],session:isolated ? null : a.sessionId,autoCompact:a.autoCompact,trim:trimOn,kind,extra:splitArgs(cfg.claude_args),shared:named(typed)};
   const memDir=path.dirname(memPath());
   if (!isolated && memDir===path.join(HERE,'memory')) {
@@ -2186,7 +2186,7 @@ const server = http.createServer(async (req, res) => {
       if(b.images!==undefined&&(ls||!validImages(b.images)))return json({error:ls?ls.id+' cannot see pictures.':'Invalid picture.'},400);
       const pictures=b.images?.length?cacheImages(b.images).filter(Boolean):[];
       if(pictures.length!==(b.images?.length||0))return json({error:'Could not save the picture.'},500);
-      b.more=b.cwd&&!b.aside?moreFolders(b.folders,folder):[];b.mcp=!b.aside&&!nda.find(folder)?()=>mcp.claude():null;
+      b.more=b.cwd&&!b.aside?moreFolders(b.folders,folder):[];b.mcp=!b.aside&&!nda.find(folder)?()=>mcp.claude(folder):null;
       {const links=b.provider==='codex'&&!b.aside&&!!b.cwd&&(b.role?b.look!==true:['edit','ask','check'].includes(b.tools)||b.links===true);
       b.kids=b.subs===true&&b.provider==='codex'&&!b.aside&&b.cwd&&(b.role||b.tools)?createKids({name:String(b.name||b.model).slice(0,40),show:showSub,start:async(k,res,json)=>{const link=links?await harness.share.bridge(folder):null;if(link){res.once('close',link.done);res.once('finish',link.done)}return extraTurn({provider:'codex',model:b.model,effort:b.effort,tools:b.role?(b.look===true?'read':b.role==='builder'?'edit':'read'):b.tools,more:b.more,trim:b.trim,fresh:b.fresh,cwd:b.cwd,chat:b.chat,notes:b.notes,link,kid:true,...k},res,json,{share:{...harness.share,helper:showSub},spawn,kill:killTree,cfg:readCfg(),env:cliEnv(),cwd:folder,local:'',pictures:[]})}}):null;
       b.link=links||b.kids?await harness.share.bridge(folder,{kids:b.kids,links,save:links&&(b.role?b.role==='builder':['edit','ask'].includes(b.tools))}):null;}if(b.link)res.once('close',b.link.done);

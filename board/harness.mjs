@@ -62,7 +62,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
           if(t.link===SUB)return send(200,{text:await link.kids.run(b.input)});
           if(t.link===SAVE)try{return send(200,{text:nda.find(link.cwd)?'This project is under NDA, so nothing is downloaded into it.':await saveMedia(link.cwd,b.input)})}catch(e){return send(200,{bad:true,text:'Error: '+e.message})}
           const g=nda.find(link.cwd)?{allow:false,reason:'This project is under NDA, so connectors are off here.'}:await link.permit(t,b.input||{});if(!g.allow||!bridges.has(key))return send(200,{bad:true,text:g.reason||'The user said no to this. Do not try it another way. Ask what they want instead.'});
-          try{return send(200,await connectors.use(t.link,t.tool,b.input))}catch(e){return send(200,{bad:true,text:'Error: '+e.message})}
+          try{return send(200,await connectors.use(t.link,t.tool,b.input,link.cwd))}catch(e){return send(200,{bad:true,text:'Error: '+e.message})}
         }
         const run=runs.get(key);
         if(!run||req.headers.origin||req.method!=='POST')return send(401,{error:{message:'Not allowed.'}});
@@ -70,7 +70,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
         if(req.url==='/hello'){run.hello();return send(200,{tools:run.links||[]})}
         // Only right after the gate said yes to this very call.
         if(req.url==='/connector'&&b.tool===SUB_TOOL.id&&run.kids){const id=String(b.id||'');if(!run.kids.knows(id)&&!run.linked.delete(id+b.tool))return send(200,{text:'This was not allowed.'});return send(200,await run.kids.poll(id,b.input))}
-        if(req.url==='/connector'){const id=String(b.id||''),t=run.links?.find(t=>t.id===b.tool);if(!t||!run.linked?.delete(id+t.id))return send(200,{text:'This was not allowed.'});if(t.link===PC)try{return send(200,{content:await run.pc.call(t.tool,b.input)})}catch(e){return send(200,{text:'Error: '+e.message})}try{return send(200,await connectors.use(t.link,t.tool,b.input))}catch(e){return send(200,{text:'Error: '+e.message})}}
+        if(req.url==='/connector'){const id=String(b.id||''),t=run.links?.find(t=>t.id===b.tool);if(!t||!run.linked?.delete(id+t.id))return send(200,{text:'This was not allowed.'});if(t.link===PC)try{return send(200,{content:await run.pc.call(t.tool,b.input)})}catch(e){return send(200,{text:'Error: '+e.message})}try{return send(200,await connectors.use(t.link,t.tool,b.input,run.cwd))}catch(e){return send(200,{text:'Error: '+e.message})}}
         if(req.url==='/gate')return send(200,await gate(run,b));
         if(/^\/v1\/(chat\/completions|responses)$/.test(req.url))return await model(run,req.url.slice(3),b,res);
         send(404,{error:{message:'Unknown.'}});

@@ -21,10 +21,28 @@ try{await p.waitFor("window.tandemTabs&&tandemTabs.active&&TOKEN&&window.tandemW
   const {saveMedia}=await import('../board/save-media.mjs'),wav=Buffer.concat([Buffer.from('RIFF\0\0\0\0WAVE','latin1'),Buffer.alloc(3000)]),U='https://sdmnt.oaiusercontent.com/f?sig=1',sv=(url,file,body=wav)=>saveMedia(P,{url,file},{get:async()=>new Response(body)}).catch(e=>'NO '+e.message);
   ok(/^Saved audio\/b\.wav/.test(await sv(U,'audio/b.wav'))&&fs.statSync(path.join(P,'audio','b.wav')).size===wav.length,'what a Codex plugin made is saved in the project');
   const no=await Promise.all([sv(U,'audio/b.wav'),sv('https://evil.com/f','c.wav'),sv('https://oaiusercontent.com.evil.com/f','c.wav'),sv('http://a.oaiusercontent.com/f','c.wav'),sv(U,'../c.wav'),sv(U,'C:/Windows/c.wav'),sv(U,'.git/c.wav'),sv(U,'c.exe'),sv(U,'c.wav','<html>no</html>')]);ok(no.every(x=>x.startsWith('NO'))&&!fs.existsSync(path.join(P,'c.wav')),'but nothing else: no other site, folder, kind of file, and never over a file',no);
-  const use=(n,a)=>m.use('elevenlabs',n,a),at=path.join(P,'voice','one.mp3');r=await use('voices',{});ok(/George/.test(r.text),'voices are listed',r);
+  const use=(n,a)=>m.use('elevenlabs',n,a,P),at=path.join(P,'voice','one.mp3');r=await use('voices',{});ok(/George/.test(r.text),'voices are listed',r);
   r=await use('speak',{text:'The cave was quiet.',voice:'George',file:at});const h=hits.at(-1);ok(/saved/.test(r.text)&&fs.statSync(at).size===5000&&h.url.startsWith('/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb')&&JSON.parse(h.b).text==='The cave was quiet.','George speaks into a file, found by name',[r,h]);
+  const direct=m.claude(P);
+  try{
+    const cfg=JSON.parse(fs.readFileSync(direct.file,'utf8')).mcpServers.elevenlabs;
+    ok(cfg.args[1]===P,'direct Claude launches are pinned to this project');
+  }finally{direct.done()}
+  const linked=path.join(P,'linked');
+  fs.symlinkSync(t.home,linked,'junction');
+  try{
+    ok(/^NO/.test(await sv(U,'linked/test.wav')),'linked folders are refused');
+    const before=hits.length;
+    const result=await use('sound_effect',{text:'rain',file:path.join(linked,'rain.mp3')});
+    ok(/without links/.test(result.text)&&before===hits.length,'linked audio paths are refused before requesting audio');
+  }finally{fs.unlinkSync(linked)}
+  const before=hits.length;
+  const outside=await use('speak',{text:'x',voice:'George',project:path.dirname(P),file:path.resolve(P,'../outside.mp3')});
+  ok(/inside the project/.test(outside.text)&&before===hits.length,'the project comes from the chat and is checked before spending credits');
+  ok(/^NO/.test(await sv(U,'wrong.mp3')),'a WAV cannot be passed off as an MP3');
   const n=hits.length;ok(/there already/.test((await use('speak',{text:'x',voice:'George',file:at})).text)&&/\.mp3/.test((await use('speak',{text:'x',voice:'George',file:path.join(P,'a.exe')})).text)&&/full path/.test((await use('speak',{text:'x',voice:'George',file:'\\\\host\\a\\b.mp3'})).text)&&hits.length===n,'it never replaces a file unasked, writes only .mp3, and spends nothing when it refuses');
-  r=await use('sound_effect',{text:'bubbles',seconds:99,file:path.join(P,'b.mp3')});ok(/saved/.test(r.text)&&JSON.parse(hits.at(-1).b).duration_seconds===30,'sound effects',r);r=await use('music',{text:'slow drone',seconds:20,file:path.join(P,'m.mp3')});ok(/saved/.test(r.text)&&JSON.parse(hits.at(-1).b).music_length_ms===20000,'music',r);ok(/9600 of 10000/.test((await use('credits',{})).text),'credits left');m.stop();
+  const partial=path.join(P,'b.mp3.part');fs.writeFileSync(partial,'existing');
+  r=await use('sound_effect',{text:'bubbles',seconds:99,file:path.join(P,'b.mp3')});ok(/saved/.test(r.text)&&JSON.parse(hits.at(-1).b).duration_seconds===30,'sound effects',r);r=await use('music',{text:'slow drone',seconds:20,file:path.join(P,'m.mp3')});ok(/saved/.test(r.text)&&JSON.parse(hits.at(-1).b).music_length_ms===20000,'music',r);ok(fs.readFileSync(partial,'utf8')==='existing','an existing partial download stays intact');ok(/9600 of 10000/.test((await use('credits',{})).text),'credits left');m.stop();
  }
  if(part!=='key'){
   ok((await save('good-key-1')).ok,'connected');const O="{id:'claude|claude-opus-5-6',kind:'model',provider:'claude',model:'claude-opus-5-6',label:'Opus'}",G="{id:'codex|gpt-test-a',kind:'model',provider:'codex',model:'gpt-test-a',label:'GPT Test'}",A="{id:'agent:claude',kind:'agent',provider:'claude',model:'claude',label:'Claude'}";

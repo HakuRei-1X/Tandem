@@ -11,20 +11,49 @@ export function makesMedia(home=os.homedir()){
   try{known=fs.readdirSync(root).some(m=>['audiogen','video-tool'].some(p=>fs.existsSync(path.join(root,m,p))))}catch{known=false}return known;
 }
 const store=u=>u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&/^[a-z0-9-]+\.oaiusercontent\.com$/.test(u.hostname);
-const like=(kind,b)=>{const h=b.subarray(0,12).toString('latin1');return !/^\s*(<|\{)/.test(h)&&(kind==='image'?/^(\x89PNG|\xff\xd8|GIF8)|^RIFF....WEBP/s.test(h):kind==='video'?/^....ftyp|^\x1aE\xdf\xa3/s.test(h):/^(RIFF|ID3|OggS|fLaC|\xff[\xe0-\xff])|^....ftyp/s.test(h))};
+const signatures={
+  wav:/^RIFF....WAVE/s,webp:/^RIFF....WEBP/s,mp3:/^(ID3|\xff[\xfb\xfa\xf3\xf2\xe3\xe2])/,
+  ogg:/^OggS/,flac:/^fLaC/,aac:/^(ID3|\xff[\xf0\xf1\xf8\xf9])/,
+  webm:/^\x1aE\xdf\xa3/,png:/^\x89PNG\r\n\x1a\n/,gif:/^GIF8[79]a/,jpg:/^\xff\xd8\xff/,
+  mp4:/^....ftyp/s,mov:/^....(?:ftyp|moov|mdat|wide)/s
+};
+function like(ext,b){
+  const signature=signatures[{jpeg:'jpg',m4a:'mp4'}[ext]||ext];
+  return b.length>=12&&signature.test(b.subarray(0,12).toString('latin1'));
+}
+export function checkFolder(root,f){
+  const rel=path.relative(root,f);
+  if(!rel||path.isAbsolute(rel)||/[:*?"<>|]/.test(rel)||rel.split(path.sep).some(x=>x.startsWith('.')||/[. ]$/.test(x)||/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(x)))
+    throw Error('Name a file inside the project folder.');
+  let dir=root;
+  for(const part of rel.split(path.sep).slice(0,-1)){
+    dir=path.join(dir,part);
+    const stat=fs.lstatSync(dir,{throwIfNoEntry:false});
+    if(!stat)break;
+    if(!stat.isDirectory()||stat.isSymbolicLink())throw Error('Use a folder inside the project without links.');
+  }
+}
+export function writeMedia(root,f,b,replace=false){
+  checkFolder(root,f);
+  fs.mkdirSync(path.dirname(f),{recursive:true});
+  const tmp=f+'.'+randomBytes(12).toString('hex')+'.part';
+  const fd=fs.openSync(tmp,'wx');
+  try{
+    try{fs.writeFileSync(fd,b)}finally{fs.closeSync(fd)}
+    if(replace)fs.renameSync(tmp,f);else fs.linkSync(tmp,f);
+  }catch(e){throw Error(e.code==='EEXIST'?'That file is there already. Use another name.':'The file could not be written.')}
+  finally{fs.rmSync(tmp,{force:true})}
+}
 export async function saveMedia(cwd,i,{get=fetch}={}){
   let u;try{u=new URL(String(i?.url||''))}catch{throw Error('That is not a complete link.')}
   if(!store(u))throw Error('Only links from the plugin\'s own result (….oaiusercontent.com) can be saved.');
-  const root=fs.realpathSync(cwd),f=path.resolve(root,String(i?.file||'')),rel=path.relative(root,f),kind=KIND[path.extname(f).slice(1).toLowerCase()];
-  if(!rel||rel.startsWith('..')||path.isAbsolute(rel)||rel.split(/[\\/]/).some(x=>x.startsWith('.'))||/[:*?"<>|]/.test(rel))throw Error('Name a file inside the project folder.');
-  if(!kind)throw Error('Only sound, video and picture files can be saved.');if(fs.existsSync(f))throw Error('That file is there already. Use another name.');
-  // A folder that is really a link to somewhere else does not count as inside.
-  let up=path.dirname(f);while(!fs.existsSync(up))up=path.dirname(up);const real=path.relative(root,fs.realpathSync(up));if(real.startsWith('..')||path.isAbsolute(real))throw Error('Name a file inside the project folder.');
+  const root=fs.realpathSync(cwd),f=path.resolve(root,String(i?.file||'')),rel=path.relative(root,f),ext=path.extname(f).slice(1).toLowerCase(),kind=KIND[ext];
+  checkFolder(root,f);
+  if(!Object.hasOwn(KIND,ext))throw Error('Only sound, video and picture files can be saved.');if(fs.existsSync(f))throw Error('That file is there already. Use another name.');
   const r=await get(u.href,{redirect:'error',signal:AbortSignal.timeout(170000)}).catch(()=>{throw Error('The file could not be downloaded.')});
   if(!r.ok){await r.body?.cancel();throw Error('The file store answered '+r.status+'. The link may have run out, or a part of it is missing.')}
   const parts=[];let n=0;for await(const c of r.body){n+=c.length;if(n>MAX)throw Error('That file is too big (200 MB at most).');parts.push(c)}
-  const b=Buffer.concat(parts);if(!like(kind,b))throw Error('That link did not give a '+kind+' file.');
-  fs.mkdirSync(path.dirname(f),{recursive:true});const tmp=f+'.'+randomBytes(4).toString('hex')+'.part';
-  try{fs.writeFileSync(tmp,b,{flag:'wx'});fs.linkSync(tmp,f)}catch(e){throw Error(e.code==='EEXIST'?'That file is there already. Use another name.':'The file could not be written.')}finally{fs.rmSync(tmp,{force:true})}
+  const b=Buffer.concat(parts);if(!like(ext,b))throw Error('That link did not give a '+kind+' file.');
+  writeMedia(root,f,b);
   return 'Saved '+rel.replaceAll('\\','/')+' ('+Math.max(1,Math.round(n/1024))+' KB).';
 }

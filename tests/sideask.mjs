@@ -1,7 +1,7 @@
 // A question while a team works is answered on the side, and a wish joins the running work: nobody stops, and unfinished work is never lost.
 import {start} from './launch.mjs';import {open} from './page.mjs';
 let good=0,bad=0;const ok=(x,w,i)=>{x?good++:bad++;console.log((x?'PASS ':'FAIL ')+w+(x?'':' '+JSON.stringify(i)?.slice(0,900)))},sl=ms=>new Promise(r=>setTimeout(r,ms)),cur="tandemTabs.find(tandemTabs.active)",running="tandemTabs.kit.runs.has(tandemTabs.active)";
-const YES=['Why is there no photo in filee always','what is it doing now','how long will this take?','@Opus 5.6 why did you pick this','do we need a voice','how do i add the audio','The site looks empty. Why?','bakit ang tagal'],NO=['what about a voice  and subltle sound effects','can you make it blue?','Make it blue, ok?','why is it red? make it blue','Is it red? then change it to blue','continue','why dont you add music','use real photos'];
+const YES=['Done?','any updates??','tapos na ba','gumagana ba?','Can I see the logs?','ok na ba po?','Why is there no photo in filee always','what is it doing now','how long will this take?','@Opus 5.6 why did you pick this','do we need a voice','how do i add the audio','The site looks empty. Why?','bakit ang tagal'],NO=['Why is it red\nfix it','tapos na ba? ayusin mo','Can you fix this?','what if we use blue?','what about a voice  and subltle sound effects','can you make it blue?','Make it blue, ok?','why is it red? make it blue','Is it red? then change it to blue','continue','why dont you add music','use real photos'];
 const t=await start({port:+process.argv[2]}),p=await open(t),show=()=>p.eval(cur+".msgs.map(m=>[m.who,m.role||'',m.side||'',m.error,m.streaming||'',(m.text||'').slice(0,40)])").catch(()=>'');
 try{await p.waitFor("window.tandemTabs&&tandemTabs.active&&TOKEN");await sl(900);
  const PICK="{id:'claude|claude-opus-5-6',kind:'model',provider:'claude',model:'claude-opus-5-6',label:'Opus'}",AGENT="{id:'agent:claude',kind:'agent',provider:'claude',model:'claude',label:'Claude'}";
@@ -21,6 +21,8 @@ try{await p.waitFor("window.tandemTabs&&tandemTabs.active&&TOKEN");await sl(900)
   await p.waitFor('!'+running,60000);ok(await p.eval(cur+".pipe?.stage")==='done'&&!await p.eval(cur+".msgs.some(m=>m.error)"),name+': the team finishes',await show());
  }
  if(part==='all'||part==='keep'){
+ const resumed=await p.eval("tandemTabs.kit.past({pipe:{goal:'test',stage:'stopped',tasks:[{n:1,state:'ok'},{n:2,state:'todo'},{n:3,state:'todo',after:[1,2]}]}},'continue')");
+ ok(JSON.stringify(resumed.tasks[1].after)==='[1]','Continue keeps dependencies and renumbers only unfinished tasks',resumed);
  const words=await p.eval('['+JSON.stringify(YES)+','+JSON.stringify(NO)+'].map(l=>l.map(x=>tandemTabs.kit.asks(x)))');ok(words[0].every(Boolean)&&!words[1].some(Boolean),'questions and wishes are told apart',words);
  await go(PICK,'ALLPASS SLOW make it');await p.eval(gate+'.click()');await p.waitFor(building,20000);
  await say('why is it slow');await p.eval('location.reload()').catch(()=>{});await sl(900);await p.waitFor("window.tandemTabs&&tandemTabs.active&&TOKEN");await p.waitFor(side+".length===1&&"+side+".every(m=>!m.streaming&&m.text&&!m.error)",30000);ok(true,'a reload in between does not lose the answer');

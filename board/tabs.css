@@ -271,7 +271,23 @@ html:not(.inTab) #tabPage{display:none}
 .cxProfile:hover .cxPEdit,.cxPEdit:focus-visible{opacity:1}
 .cxPEdit:hover{color:var(--cx-text);background:var(--cx-soft)}
 #tabPage .cxAdd[hidden]{display:none}
-.cxBar{flex-wrap:wrap}
+.cxComposer{container-type:inline-size}
+.cxBar .cxPill,.cxActs .cxStop{height:32px}
+.cxActs .cxSend{display:inline-flex;width:auto;align-items:center;justify-content:center;gap:6px;padding:0 12px;font:600 13px var(--sans)}
+.cxActs .cxStop:hover,.cxQueue button.x:hover{background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red)}
+.cxComposer :is(button,textarea):focus-visible{outline:2px solid rgb(var(--acc));outline-offset:2px}
+.cxQueue [data-q=edit]{display:flex;align-items:center;gap:8px}
+.cxQueue [data-q=edit] span{flex:1;overflow:hidden;text-overflow:ellipsis}
+.cxQueue [data-q=edit] small{font:600 12px var(--sans);color:rgb(var(--acc))}
+.cxQueue [data-q=edit]:is(:hover,:focus-visible) small{text-decoration:underline;text-underline-offset:3px}
+@container (max-width:600px){
+  .cxActs .cxSend span,.cxBar .cxClip span{display:none}
+  .cxActs .cxSend{width:32px;padding:0}
+  .cxBar{gap:4px;padding-inline:5px}
+  .cxBar .cxPill{padding-inline:5px}
+  .cxComposer .cxBar>.cxMode{margin-left:0}
+  .cxBar>.cxMode::before,.cxKit .chev{display:none}
+}
 /* One space: Sandbox. The other buttons stay for the code that opens those pages. */
 #app #spaces :is([data-space=agents],[data-space=local]){display:none!important}
 .cxMore{display:flex;flex-direction:column;gap:2px;margin-top:auto;padding-top:8px;border-top:1px solid var(--cx-line)}
@@ -354,8 +370,8 @@ html:not(.inTab) #tabPage{display:none}
 .cxQueue header{display:flex;align-items:center;gap:8px;padding:4px 6px 4px 10px;border-bottom:1px solid var(--line)}
 .cxQueue header small{color:var(--cx-dim)}.cxQueue .sp{flex:1}
 .cxQueue>div{display:flex;align-items:center;gap:2px;padding:2px 6px 2px 10px}.cxQueue>div:hover{background:var(--cx-soft)}
-.cxQueue>div>span{cursor:text;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--cx-text)}
-.cxQueue button{height:24px;padding:0 8px;border-radius:var(--r,4px);color:var(--cx-dim);font:600 12px var(--sans);cursor:pointer;white-space:nowrap}.cxQueue button:hover{background:rgba(var(--acc),.14);color:var(--cx-text)}.cxQueue button.x{width:24px;padding:0;display:grid;place-items:center}.cxQueue button.x svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:1.6}
+.cxQueue>div>button[data-q=edit]{cursor:pointer;text-align:left;font:inherit;padding:0 4px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--cx-text)}
+.cxQueue button{height:32px;padding:0 8px;border-radius:var(--r,4px);color:var(--cx-dim);font:600 12px var(--sans);cursor:pointer;white-space:nowrap}.cxQueue button:hover{background:rgba(var(--acc),.14);color:var(--cx-text)}.cxQueue button.x{width:32px;padding:0;display:grid;place-items:center}.cxQueue button.x svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:1.6}
 /* chat list: menu button and pinned chats */
 .cxItem .cxDots{position:absolute;right:30px;top:50%;translate:0 -50%;width:22px;height:22px;border-radius:var(--r,4px);display:none;place-items:center;color:var(--cx-dim);background:var(--a-bg,#26272c);cursor:pointer}
 .cxItem .cxDots svg{width:13px;height:13px}.cxItem:hover .cxDots,.cxItem:focus-within .cxDots{display:grid}.cxItem .cxDots:hover{color:var(--cx-text)}
