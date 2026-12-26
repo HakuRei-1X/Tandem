@@ -183,6 +183,8 @@ let saved = {}; try { saved = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); }
 // One-time move from Opus 5.5 to 5.6; choosing 5.5 again afterwards sticks.
 if (!saved.opus56 && saved.claude?.model === 'claude-opus-5-5') saved.claude.model = 'claude-opus-5-6';
 let trimOn = saved.trim !== false; // Long tool results are shortened (trim.mjs).
+let ckptOn = saved.checkpoints === true; // Rewind snapshots of project folders are opt-in; they use disk space.
+ckpt.setOn(ckptOn);
 // One-time move to a fresh start at 100K tokens; another size chosen afterwards sticks.
 if (!saved.fresh100) for (const k of ['codex', 'claude']) if (saved[k] && [150000, 200000].includes(saved[k].autoCompact)) saved[k].autoCompact = 100000;
 // Older builds saved the whole message object as msgId; keep only its id.
@@ -397,7 +399,7 @@ function flushState() {
     clearTimeout(saveT);saveT=null;
     const L = hist.codex.length + ',' + hist.claude.length + ',' + hist.commands.length + ',' + (hist.codex.at(-1)?.text?.length||0) + ',' + (hist.claude.at(-1)?.text?.length||0); if (L !== flushState.last) { flushState.last = L; persistHist(); }
     const keep = a => ({ __: 0, draft:a.draft, permission:a.permission==='full'?'ask':a.permission, cwd: a.cwd, prefaced: a.prefaced, model: a.model, effort: a.effort, usage: a.usage, ctx: a.ctx, autoCompact: a.autoCompact, carry: a.carry, chatOnly: !!a.chatOnly, paused: !!a.paused, queue: [a.queue, ...(a.later || [])].filter(Boolean) });
-    try { writeAtomic(STATE_FILE, JSON.stringify({ displayName, opus56: true, fresh100: true, trim: trimOn, codex: keep(agents.codex), claude: keep(agents.claude), phoneOn: typeof phoneOn !== 'undefined' && phoneOn, phoneMode: typeof phoneMode !== 'undefined' ? phoneMode : 'wifi' })); } catch {}
+    try { writeAtomic(STATE_FILE, JSON.stringify({ displayName, opus56: true, fresh100: true, trim: trimOn, checkpoints: ckptOn, codex: keep(agents.codex), claude: keep(agents.claude), phoneOn: typeof phoneOn !== 'undefined' && phoneOn, phoneMode: typeof phoneMode !== 'undefined' ? phoneMode : 'wifi' })); } catch {}
 }
 
 // ---------- SSE ----------
@@ -2210,7 +2212,7 @@ const server = http.createServer(async (req, res) => {
       if(b.action==='snapshot'){
         // Without a checkpoint the team still builds, like a chat does. It only says that there is no Undo.
         const hash=await ckpt.before(cwd,'team build',+process.env.TANDEM_TEAM_WAIT||45000);
-        return json(hash?{hash}:{hash:'',why:{'folder too broad':'this is a whole drive or a main folder such as Desktop or Downloads','git unavailable':'Git is not installed'}[ckpt.why(cwd)]||'saving a copy of this folder took too long'});
+        return json(hash?{hash}:{hash:'',why:!ckpt.isOn()?'rewind checkpoints are off, so nothing was saved':{'folder too broad':'this is a whole drive or a main folder such as Desktop or Downloads','git unavailable':'Git is not installed'}[ckpt.why(cwd)]||'saving a copy of this folder took too long'});
       }
       if(b.action==='changes'){
         const after=validHash(b.after)?b.after:validHash(b.before)?await ckpt.before(cwd,'team build end',+process.env.TANDEM_TEAM_WAIT||45000):'';
@@ -2324,13 +2326,14 @@ const server = http.createServer(async (req, res) => {
         if(b.every)for(const a of Object.values(agents))if(a.run&&a.run.policy.source!=='discord')for(const r of [...a.run.approvals.values()])if(r.rule.id==='all-commands'||b.every==='all'&&r.view.cmd)dismissApproval(a,r,true);
       }
       if(typeof b.trim==='boolean'){trimOn=b.trim;flushState()}
+      if(typeof b.checkpoints==='boolean'){ckptOn=b.checkpoints;ckpt.setOn(ckptOn);flushState()}
       if(b.clear){allowRules={};try{fs.writeFileSync(RULES_FILE,'{}');}catch{}}
       else if(b.remove&&Object.hasOwn(allowRules,String(b.remove.key))){
         const k=String(b.remove.key),left=allowRules[k].filter(x=>x!==b.remove.id);if(left.length)allowRules[k]=left;else delete allowRules[k];
         try{fs.writeFileSync(RULES_FILE,JSON.stringify(allowRules,null,1));}catch(e){return json({error:'Could not save: '+e.message},500)}
       }
       if(b.sessionOff){harness.session(true);for(const a of Object.values(agents)){if(a.run)a.run.every=false;a.everyIn=null;emitAgent(a)}}
-      return json({rules:allowRules,trim:trimOn,every:harness.every(),session:anyEvery()});
+      return json({rules:allowRules,trim:trimOn,checkpoints:ckptOn,every:harness.every(),session:anyEvery()});
     }
     case '/send': {
       const text = String(b.text || '').trim(); if (!text) return json({ ok: false });

@@ -11,6 +11,10 @@ import { fileURLToPath } from 'node:url';
 
 const STORE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'checkpoints');
 export const big = createBig(STORE);
+// Opt-in: no snapshots are taken until the user turns rewind checkpoints on (Permissions > All models).
+let on = false;
+export const setOn = v => { on = !!v; };
+export const isOn = () => on;
 const idOf = cwd => path.basename(dirFor(cwd), '.git');
 const skip = new Map(); // cwd -> reason (too broad, no git, too slow)
 const queues = new Map(); // shadow dir -> promise chain
@@ -87,9 +91,10 @@ async function commit(cwd, label) {
 
 // Snapshot the folder now. Resolves to the commit hash, or '' when checkpoints are off for this folder.
 // Big creative files are copied next to it (bigsafe.mjs). `told` hears the hash before that copying.
-export const snapshot = (cwd, label = 'turn', told) => queued(cwd, async () => { const h = await commit(cwd, label).catch(() => ''); told?.(h); if (h) await big.keep(idOf(cwd), path.resolve(cwd), h).catch(() => {}); return h; });
+export const snapshot = (cwd, label = 'turn', told) => on ? queued(cwd, async () => { const h = await commit(cwd, label).catch(() => ''); told?.(h); if (h) await big.keep(idOf(cwd), path.resolve(cwd), h).catch(() => {}); return h; }) : (told?.(''), Promise.resolve(''));
 // Before a model starts: 5 seconds at most for the project files (a team waits longer), and up to a minute more while big files are still being copied.
 export async function before(cwd, label, most = 5000) {
+  if (!on) return '';
   let h = '', t; const wait = ms => new Promise(r => { t = setTimeout(() => r(undefined), ms); }), p = snapshot(cwd, label, x => h = x).catch(() => '');
   let r = await Promise.race([p, wait(most)]); clearTimeout(t);
   if (r === undefined && h) { r = await Promise.race([p, wait(60000)]); clearTimeout(t); }
@@ -97,7 +102,7 @@ export async function before(cwd, label, most = 5000) {
 }
 export const copies = cwd => big.list(idOf(cwd));
 export const putBack = (cwd, id) => queued(cwd, async () => { await big.keep(idOf(cwd), path.resolve(cwd), '').catch(() => {}); return big.put(idOf(cwd), path.resolve(cwd), String(id)); });
-export const keepNow = cwd => queued(cwd, () => ready(cwd) ? big.keep(idOf(cwd), path.resolve(cwd), '') : { error: 'Choose a project folder, not a whole drive.' });
+export const keepNow = cwd => on ? queued(cwd, () => ready(cwd) ? big.keep(idOf(cwd), path.resolve(cwd), '') : { error: 'Choose a project folder, not a whole drive.' }) : { error: 'Rewind checkpoints are off. Turn them on in Permissions > All models.' };
 
 // Put every file back as it was at `hash`. Files created after it are deleted; excluded folders are left alone.
 // Resolves to {ok, undo, error}; undo is a snapshot taken just before, so the rewind itself can be undone.
