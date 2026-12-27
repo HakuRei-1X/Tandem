@@ -1,6 +1,7 @@
 {
-  "for": "1.8.11",
+  "for": "1.8.12",
   "items": [
+    "When models try an app they can now type into its boxes, and they also try an app you asked them to fix.",
     "Ask for a logo, icon or poster and get real PNG files, at any size up to 8192 and see-through where it is empty. Works for every model that can use files.",
     "When Claude Code or Codex is not installed yet, every model now says so and shows a button that opens the setup.",
     "Models also try the apps and pages they make: they click the buttons, type, and load the page again to see if your data is still there.",
