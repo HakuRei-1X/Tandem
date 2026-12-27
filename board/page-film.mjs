@@ -17,10 +17,21 @@ window.__film={async to(t){let guard=0;for(;;){let next=null;for(const [i,x] of 
 now=t;const l=frames;frames=new Map();for(const f of l.values())run(f,[now]);await null;css();if(typeof window.seek==='function')await window.seek(t/1000);
 for(const v of document.querySelectorAll('video'))if(v.duration){const to=v.loop?t/1000%v.duration:Math.min(t/1000,v.duration);if(Math.abs(v.currentTime-to)>.001)await new Promise(ok=>{v.pause();v.onseeked=ok;v.currentTime=to})}},
 long(){let ms=0;for(const a of document.getAnimations()){const e=a.effect?.getComputedTiming().endTime;if(e!==Infinity)ms=Math.max(ms,+e||0)}return {said:+(window.duration||document.documentElement.dataset.duration||document.body?.dataset.duration)||0,css:ms/1000}}}})()`;
+const KEYS={Space:32,Enter:13,Escape:27,Tab:9,Backspace:8,Shift:16,ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40};
+// "0.5:Space,1:ArrowRight+0.8,2:click=Play,3:click=400x300,3:type=Rei" as steps in time. +0.8 holds the key that long.
+export function deeds(text){
+  const out=[];for(const one of String(text||'').split(',').map(x=>x.trim()).filter(Boolean)){
+    const m=/^(\d+(?:\.\d+)?):(.+)$/.exec(one),at=m&&+m[1]*1000,w=m?.[2];if(!m||at>120000||out.length>=80)throw Error('Write it like 0.5:Space,1:ArrowRight+0.8,2:click=Play,3:click=400x300,4:type=hello');
+    const p=/^(click|move)=(?:(\d+)x(\d+)|(.+))$/.exec(w),k=/^([A-Za-z]+|\d)(?:\+(\d+(?:\.\d+)?))?$/.exec(w);
+    if(p)out.push({at,said:one,click:p[1]==='click',...(p[4]?{on:p[4]}:{x:+p[2],y:+p[3]})});else if(w.startsWith('type='))out.push({at,said:one,type:w.slice(5)});
+    else if(k&&(k[1].length===1||Object.hasOwn(KEYS,k[1])))out.push({at,said:one,key:k[1]},{at:at+(+k[2]||.08)*1000,said:one,key:k[1],up:true});
+    else throw Error('Not a key or an action: '+w+'. Keys: letters, digits, '+Object.keys(KEYS).join(', ')+'. Or click=, move=, type=.');
+  }return out.sort((a,b)=>a.at-b.at);
+}
 export async function openPage(file,{root,width=1920,height=1080,scale=1,phone=false,signal}){
   const exe=browser();if(!exe)throw Error('Edge or Chrome is needed for this.');
   root=fs.realpathSync.native(root);const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'tandem-page-')),env={...process.env};for(const k of Object.keys(env))if(/_API_KEY$|_TOKEN$|^TANDEM_/i.test(k))delete env[k];
-  const p=spawn(exe,['--headless=new','--remote-debugging-port=0','--user-data-dir='+tmp,'--no-first-run','--no-default-browser-check','--disable-extensions','--disable-sync','--disable-background-networking','--disable-component-update','--mute-audio','--hide-scrollbars',...(process.env.TANDEM_FILM_CPU?['--disable-gpu']:['--use-angle=d3d11','--disable-gpu-compositing','--ignore-gpu-blocklist']),'--enable-unsafe-swiftshader','--force-color-profile=srgb','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows','--disable-features=CalculateNativeWinOcclusion','--force-webrtc-ip-handling-policy=disable_non_proxied_udp','--host-resolver-rules=MAP * ~NOTFOUND, '+LIBS.map(h=>'EXCLUDE '+h).join(', '),'about:blank'],{stdio:'ignore',windowsHide:true,env});
+  const p=spawn(exe,['--headless=new','--remote-debugging-port=0','--user-data-dir='+tmp,'--no-first-run','--no-default-browser-check','--disable-extensions','--disable-sync','--disable-background-networking','--disable-component-update','--mute-audio','--hide-scrollbars','--disable-smooth-scrolling',...(process.env.TANDEM_FILM_CPU?['--disable-gpu']:['--use-angle=d3d11','--disable-gpu-compositing','--ignore-gpu-blocklist']),'--enable-unsafe-swiftshader','--force-color-profile=srgb','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows','--disable-features=CalculateNativeWinOcclusion','--force-webrtc-ip-handling-policy=disable_non_proxied_udp','--host-resolver-rules=MAP * ~NOTFOUND, '+LIBS.map(h=>'EXCLUDE '+h).join(', '),'about:blank'],{stdio:'ignore',windowsHide:true,env});
   p.on('error',()=>{});try{os.setPriority(p.pid,os.constants.priority.PRIORITY_BELOW_NORMAL)}catch{}
   let ws,ended=false;const kill=()=>{try{spawnSync('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}try{fs.rmSync(tmp,{recursive:true,force:true,maxRetries:6,retryDelay:150})}catch{}},close=()=>{if(ended)return;ended=true;process.off('exit',close);signal?.removeEventListener('abort',close);try{ws?.close()}catch{}kill()};
   process.once('exit',close);signal?.addEventListener('abort',close,{once:true});
@@ -48,8 +59,24 @@ export async function openPage(file,{root,width=1920,height=1080,scale=1,phone=f
     const real=fs.realpathSync.native(file),rel=path.relative(root,real).split(path.sep);if(rel[0]==='..'||path.isAbsolute(rel.join('/')))throw Error('The page must be inside the project folder.');
     const ready=new Promise(r=>{loaded=r});await send('Page.navigate',{url:HOST+rel.map(encodeURIComponent).join('/')});await Promise.race([ready,new Promise(r=>setTimeout(r,20000).unref())]);
     for(const end=Date.now()+12000;Date.now()<end&&(busy>0||Date.now()-quiet<300);)await sleep(50);await js('Promise.all([document.fonts?.ready,...[...document.images].map(i=>i.decode?.().catch(()=>{}))]).then(()=>0)').catch(()=>{});
-    return {js,to:t=>js('__film.to('+t+')'),long:()=>js('__film.long()'),tall:()=>js('Math.min(12000,Math.max(document.documentElement.scrollHeight,document.body?.scrollHeight||0))'),wrong,close,
+    let at=0;const to=async t=>{await js('__film.to('+t+')');at=t};
+    // Games and scripts move a little on every frame, so go there frame by frame. A page too heavy for that jumps the rest.
+    const play=async t=>{const end=Date.now()+15000;while(at<t-1){const n=Math.min(t,at+250);if(Date.now()>end)return to(t);await js('(async()=>{for(let x='+at+'+1000/60;x<'+n+';x+=1000/60)await __film.to(x);await __film.to('+n+')})()');at=n}if(at===0)await to(0)};
+    const mouse=(type,x,y,o={})=>send('Input.dispatchMouseEvent',{type,x,y,...o});
+    // A click or Enter can open another page.
+    const calm=async()=>{await sleep(120);for(const end=Date.now()+8000;Date.now()<end&&(busy>0||Date.now()-quiet<100);)await sleep(40)};
+    // One key, click or typed word, like a person would do it. Gives false when the thing to click is not there.
+    const act=async a=>{
+      if(a.type)return !!await send('Input.insertText',{text:a.type});
+      if(a.key){const k=/^[a-z]$/i.test(a.key)?{key:a.key.toLowerCase(),code:'Key'+a.key.toUpperCase(),windowsVirtualKeyCode:a.key.toUpperCase().charCodeAt(0)}:/^\d$/.test(a.key)?{key:a.key,code:'Digit'+a.key,windowsVirtualKeyCode:48+ +a.key}:{key:a.key==='Space'?' ':a.key,code:a.key==='Shift'?'ShiftLeft':a.key,windowsVirtualKeyCode:KEYS[a.key]},text=k.key.length===1?k.key:a.key==='Enter'?'\r':undefined;await send('Input.dispatchKeyEvent',{type:a.up?'keyUp':text?'keyDown':'rawKeyDown',...k,...(a.up?{}:{text})});if(a.key==='Enter')await calm();return true}
+      let {x,y}=a;if(a.on){const find='(()=>{const w='+JSON.stringify(a.on)+';let e=null;try{e=document.querySelector(w)}catch{}if(!e){const l=w.toLowerCase(),all=[...document.querySelectorAll("button,a,[role=button],input,summary,label,[onclick]")].filter(e=>e.getClientRects().length),t=e=>(e.innerText||e.value||e.getAttribute("aria-label")||"").trim().toLowerCase();e=all.find(e=>t(e)===l)||all.find(e=>t(e).includes(l))}if(!e)return null;e.scrollIntoView({block:"nearest",behavior:"instant"});const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()';let r=await js(find);for(let i=0;r&&i<12;i++){await sleep(40);const q=await js(find);if(!q||q.x===r.x&&q.y===r.y){r=q;break}r=q} // The page may still be moving.
+        if(!r)return false;({x,y}=r)}
+      await mouse('mouseMoved',x,y);if(a.click){const o={button:'left',clickCount:1};await mouse('mousePressed',x,y,{...o,buttons:1});await mouse('mouseReleased',x,y,o);await calm()}return true;
+    };
+    return {js,to,play,act,long:()=>js('__film.long()'),tall:()=>js('Math.min(12000,Math.max(document.documentElement.scrollHeight,document.body?.scrollHeight||0))'),wrong,close,
       size:(w,h)=>send('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:scale,mobile:phone}),
+      // The whole page at its real width and height: scrolled through once, so parts that appear on scroll are there.
+      whole:async(f,h)=>{const v=height;for(let y=0;y<h;y+=v*.7){await js('scrollTo({top:'+y+',behavior:"instant"})');await sleep(60);await play(at+250)}await js('scrollTo({top:0,behavior:"instant"})');await sleep(60);await play(at+1500);fs.writeFileSync(f,Buffer.from((await send('Page.captureScreenshot',{format:'jpeg',quality:92,captureBeyondViewport:true,clip:{x:0,y:0,width,height:h,scale:1}})).data,'base64'))},
       shot:async(f,png)=>fs.writeFileSync(f,Buffer.from((await send('Page.captureScreenshot',png?{format:'png'}:{format:'jpeg',optimizeForSpeed:true,quality:96})).data,'base64'))};
   }catch(e){close();throw e}
 }

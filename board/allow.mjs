@@ -38,12 +38,15 @@ export function looks(cmd,cwd){
   // Models often start with "cd <this project> &&".
   const go=/^\s*cd\s+("([^"]+)"|'([^']+)'|([^\s"']+))\s*&&\s*/.exec(String(cmd||''));if(go){const to=(go[2]||go[3]||go[4]).replace(/^\/([a-z])\//i,'$1:/');if(/^[a-z]:/i.test(to)&&path.resolve(to).toLowerCase()===path.resolve(cwd).toLowerCase())cmd=cmd.slice(go[0].length)}
   cmd=String(cmd||'').replace(/\s+2>\s*(&1|\/dev\/null)(?=[\s;&|]|$)/g,' '); // Hiding messages changes nothing.
+  // Quotes around a plain name change nothing, and the model's own temporary folder is as fine to look into as the project.
+  cmd=cmd.replace(/"\$\{?TMPDIR\}?"(?=[\s;&|]|$)|\$\{?TMPDIR\}?(?=[\s;&|]|$)/g,'.').replace(/"([\w.:\/-]+)"/g,'$1');
   if(!programs(cmd,cwd)||/["'*?\[\]~#!]/.test(cmd))return false;let root;try{root=fs.realpathSync.native(cwd).toLowerCase()}catch{return false}
   // A link inside the project must not lead out of it.
   const here=a=>{try{const p=fs.realpathSync.native(path.resolve(cwd,a)).toLowerCase();return p===root||p.startsWith(root.endsWith(path.sep)?root:root+path.sep)}catch{return false}};
   return cmd.split(/&&|\|\||[;|]/).every(part=>{
     if(part.includes('&'))return false;const [p,...w]=part.trim().split(/\s+/),flags=w.filter(x=>x.startsWith('-')),names=w.filter(x=>!x.startsWith('-'));
     if(LOOKS.version.test(p)&&w.length===1&&w[0]==='--version')return true;
+    if(p==='node'&&w.length===2&&w[0]==='--check')return names.length===1&&here(w[1]); // Reads a script without running it.
     if(/^(which|where|echo)$/.test(p))return w.every(x=>/^[\w.,:=+-]+$/.test(x)&&(p==='echo'||/^\w[\w.+-]*$/.test(x))); // Where a program is, or plain words.
     if(LOOKS.plain.test(p))return !flags.some(x=>/^(-[a-zA-Z]*[fF]|--(follow|retry|files0-from))/.test(x))&&names.every(x=>/^\d+$/.test(x)&&/^(head|tail)$/.test(p)||here(x));
     if(p==='git'&&w[0]==='--no-pager'){w.shift();flags.shift()}

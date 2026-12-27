@@ -5,7 +5,8 @@ const sl=ms=>new Promise(r=>setTimeout(r,ms));let good=0,bad=0;const ok=(x,w,i)=
 const t=await start({port:+process.argv[2]}),P=t.project;
 // ---- the rules
 const f=path.join(t.run,'allow-'+Date.now()+'.json'),a=createAllow(f),c=x=>a.covers(P,'',x);
-ok(!c('npm test')&&!c('rm -r x'),'asks at first');a.every(true);ok(c('npm test')&&!c('rm -r x'),'risky ones still ask on the middle level');
+ok(!c('npm test')&&!c('rm -r x'),'asks at first');{fs.writeFileSync(path.join(P,'one.js'),'1');const yes=['ls -la; ls "$TMPDIR" | head','cat "one.js"','node --check one.js'],no=['cat "../x"','ls "$TMPDIR/../.."','cat "$HOME"','node --check -e 1','node one.js','rm "$TMPDIR"','git "push"','cat "/etc/passwd"'];ok(yes.every(c)&&!no.some(c),'only looking asks nothing, also with quotes and in its own temporary folder',[yes.filter(x=>!c(x)),no.filter(c)]);fs.rmSync(path.join(P,'one.js'))}
+a.every(true);ok(c('npm test')&&!c('rm -r x'),'risky ones still ask on the middle level');
 a.every('all');ok(c('npm test')&&c('rm -r x')&&createAllow(f).every()==='all','Never ask covers every command, also after a restart');a.every(false);ok(!c('npm test')&&a.every()===false,'and it can be taken back');
 const {share,limit}=createHarness({allow:a,dir:t.run}),sent=[],run={id:'r1',use:{in:200000,out:0},limit:150000,next:150000,gates:new Map(),send:o=>sent.push(o),name:'X'};share.runs.set('k',run);
 let go=share.meter(run);await sl(20);ok(sent[0]?.ask?.kind==='tokens','a limit still pauses');limit(0);ok(await Promise.race([go,sl(500)])===true&&sent[1]?.asked,'turning it off frees the reply that waits',sent);

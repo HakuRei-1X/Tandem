@@ -3,7 +3,7 @@
 // other models. A Blender script, or writing over a file, asks the user first. Everything outside the project is refused.
 import path from 'node:path';import {fileURLToPath} from 'node:url';import {spawn} from 'node:child_process';import {fits} from './allow.mjs';
 const SCRIPT=path.join(path.dirname(fileURLToPath(import.meta.url)),'studio.mjs');
-export const STUDIO='studio',STUDIO_TOOL={id:'mcp__tandem__media_tools',link:STUDIO,tool:'media_tools',about:'Look at or film a web page, work with video, or use Blender, on files in the project. Your sandbox cannot run these as a command, so use this. Arguments as a list, for example ["page","look","index.html","--at","1,3"]. An empty list shows all options.',
+export const STUDIO='studio',STUDIO_TOOL={id:'mcp__tandem__media_tools',link:STUDIO,tool:'media_tools',about:'Look at or film a web page, work with video, or use Blender, on files in the project. Your sandbox cannot run these as a command, so use this. Arguments as a list, for example ["page","look","index.html","--at","1,3"]. To test a game or buttons, add "--do","0.5:Space,1:ArrowRight+0.8,2:click=Play": the pictures then show it being played. An empty list shows all options.',
   input:{type:'object',properties:{args:{type:'array',items:{type:'string'},description:'The words after studio.mjs, each on its own'}},required:['args']}};
 // 'yes' runs, 'ask' needs the user, anything else is the reason why not.
 export function judge(args,cwd){

@@ -1,6 +1,8 @@
 {
-  "for": "1.8.7",
+  "for": "1.8.8",
   "items": [
+    "Models can play what they make: they press keys and click in a hidden browser and look at the pictures, so games and buttons get a real test. No extra setup.",
+    "Fewer questions: commands that only look, such as listing the project folder, run without asking. Steps read like plain words.",
     "Autopilot keeps going when you are away. A question nobody answers is skipped after 3 minutes, and you can let ordinary commands run without asking.",
     "Websites and games in Display work like in a browser: links to other pages, pictures and data loaded by code, scripts that use each other. They update when any of their files changes.",
     "Web search works for local and connected models. In 1.8.4 and 1.8.5 it always failed.",

@@ -167,9 +167,20 @@
   const KINDS={read:['read','Reading','Read'],edit:['edit','Editing','Edited'],multiedit:['edit','Editing','Edited'],notebookedit:['edit','Editing','Edited'],write:['make','Creating','Created'],
     grep:['find','Searching','Searched'],glob:['find','Finding files','Found files'],run:['run','Running','Ran'],bash:['run','Running','Ran'],powershell:['run','Running','Ran'],shell:['run','Running','Ran'],
     websearch:['web','Searching the web','Searched the web'],webfetch:['web','Opening','Opened'],image:['make','Creating an image','Created an image'],agent:['tool','Asking a helper','Asked a helper'],task:['tool','Asking a helper','Asked a helper']};
-  const kind=s=>KINDS[String(s.tool||'').toLowerCase()]||['tool','Using '+one(s.tool||'a tool'),'Used '+one(s.tool||'a tool')];
+  // Tandem's own page, video and Blender tools, whether a model calls them by name or through a command.
+  const MEDIA={'page look':['read','Looking at','Looked at'],'page film':['make','Filming','Filmed'],'video info':['read','Checking','Checked'],'video watch':['read','Watching','Watched'],'video pace':['read','Checking the pace of','Checked the pace of'],'video words':['read','Listening to','Listened to'],'video cut':['edit','Cutting','Cut'],'video silence':['edit','Cutting the silence from','Cut the silence from'],'video join':['make','Joining','Joined'],'video shrink':['make','Shrinking','Shrank'],'video subtitles':['make','Writing subtitles for','Wrote subtitles for'],'video burn':['make','Adding subtitles to','Added subtitles to'],'blender look':['read','Looking at','Looked at'],'blender render':['make','Rendering','Rendered'],'blender export':['make','Exporting','Exported'],'blender run':['run','Running in Blender','Ran in Blender']};
+  function media(s){
+    const t=String(s.text||''),named=/(^|__)media_tools$/.test(s.tool||'');let w;
+    if(named)w=[...(t.split('"args":')[1]||'').matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(m=>m[1].replace(/\\(.)/g,'$1'));
+    else{const m=/studio\.mjs["']?\s+(page|video|blender)\s+([a-z]+)([^|;&]*)/.exec(t);if(!m)return null;w=[m[1],m[2],...[...m[3].matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map(x=>x[1]??x[2]??x[3])]}
+    const key=w[0]+' '+w[1],k=Object.hasOwn(MEDIA,key)?MEDIA[key]:named?['tool','Checking the media tools','Checked the media tools']:null;return k&&{k,file:MEDIA[key]&&w[2]&&!w[2].startsWith('-')?w[2].split(/[\\/]/).filter(Boolean).slice(-2).join('/'):''};
+  }
+  // "github__create_issue" reads as "github: create issue".
+  const plain=t=>{const m=/^(?:mcp__)?(.+?)__(.+)$/.exec(t);return m?m[1]+': '+m[2].replace(/_/g,' '):t};
+  const kind=s=>media(s)?.k||KINDS[String(s.tool||'').toLowerCase()]||['tool','Using '+plain(one(s.tool||'a tool')),'Used '+plain(one(s.tool||'a tool'))];
   const FILES=/^(?:read|edit|multiedit|notebookedit|write|webfetch)$/i;
   function short(s){
+    const md=media(s);if(md)return md.file;
     const text=one(s.text).replace(/^\$ /,'');
     if(!FILES.test(s.tool||'')||/^https?:/.test(text))return text;
     return text.split(', ').map(x=>x.split(/[\\/]/).filter(Boolean).slice(-2).join('/')).join(', ');

@@ -76,6 +76,7 @@ await step('pages',async()=>{
 await step('models',async()=>{
   await p.eval("tandemTabs.box.value='';0");await say('hello there');ok(!/Tools on this PC for/.test(last()),'an ordinary message carries nothing extra');
   if(has.ff){await say('cut the silence out of my video');const x=last();ok(/Tools on this PC for video/.test(x)&&/studio\.mjs/.test(x)&&!/blender look/.test(x),'a message about video names the video tools',x.slice(0,900));const h=/\[Tools on this PC[\s\S]*?lists every option\.[^\]]*\]/.exec(x)?.[0]||'';ok(h.length<900,'in a short note',h.length);console.log('note: '+h.length+' characters')}
+  await say('make a snake game i can play');ok(/Tools on this PC for pages/.test(last())&&/--do /.test(last()),'a message about a game says how to play it as a test',last().slice(0,600));
   if(has.bl){await say('now make a chair in blender');ok(/blender: look/.test(last()),'a message about 3D names Blender')}
 });
 const errs=p.errors.filter(e=>!/409/.test(e));ok(!errs.length,'no page errors',errs);await p.close();await t.stop();console.log(n+' passed, '+bad+' failed');process.exit()
