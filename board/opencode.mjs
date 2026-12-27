@@ -134,9 +134,9 @@ export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,sp
       if(!sid)sid=(await c.call('session/new',{cwd,mcpServers:servers})).sessionId;
       const set=await c.call('session/set_config_option',{sessionId:sid,configId:'model',value:model});
       if(set?.configOptions?.find(x=>x.id==='model')?.currentValue!==model)throw Error('OpenCode does not have '+model+' any more. Choose another model.');c.started();
-      send({session:sid});quiet=false;await ask(words);
+      send({session:sid});quiet=false;const first=await ask(words);
       while(more.length)await more.shift();while(late.length){part();await ask(late.shift());while(more.length)await more.shift()}
-      await new Promise(r=>setTimeout(r,60));part();if(!said.trim())send({delta:'Done.'});end({done:true});
+      await new Promise(r=>setTimeout(r,60));part();if(said.trim()&&first?.stopReason==='max_tokens')send({delta:'\n\nThe answer reached its length limit here. Say "continue" to get the rest.'});if(!said.trim())send({delta:'Done.'});end({done:true});
     }catch(e){end({error:e.message})}
   }
   return {turn,look,row,manage};

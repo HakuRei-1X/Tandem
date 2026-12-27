@@ -1778,7 +1778,7 @@
   }
   const left=x=>({title:x.title,who:'Nobody',files:'',text:'LEFT OUT by the user. Do not ask for this task again.'});
   // ---------- rescue: when a model gets stuck, goes silent or runs out, the next one takes over ----------
-  const SICK=/^(Kept repeating|Too many steps in a row|No sign of life|No answer\.$|No answer within)|out of usage|usage limit|hit your .{0,30}limit|rate.?limit|limiting requests|no credit left|out of quota|insufficient_quota|too many requests|overloaded|ended without a reply|Too many (extra answers|models are working) at once/i;
+  const SICK=/^(Kept repeating|Too many steps in a row|No sign of life|No answer\.$|No answer within)|out of usage|usage limit|hit your .{0,30}limit|rate.?limit|limiting requests|no credit left|out of quota|insufficient_quota|too many requests|overloaded|ended without a reply|broke in the middle of the answer|stopped before the reply was finished|Too many (extra answers|models are working) at once/i;
   const EMPTY=/usage|limit|credit|quota|too many requests|overloaded/i;
   // Codex and Claude share one allowance over all their models. A connected service counts per model.
   const purse=m=>['codex','claude'].includes(m.provider)&&!isLocalAgent(m)?m.provider:m.id;
@@ -2318,7 +2318,7 @@
       if(!m.text&&!rejoin(t,m))throw Error('No answer.');
       m.stats=((performance.now()-t0)/1000).toFixed(1)+'s'+(m.ctx?' · context '+ctxText(m.ctx):'');
     }catch(e){if(leaving)return new Promise(()=>{}); // The page is going away; the next one carries on.
-      m.error=ctl.sick||(e.name==='AbortError'||ctl.signal.aborted?'Stopped':e.message);if(ctl.steer){m.error='';m.stats='redirected'}else if(m.error==='Stopped'&&!ctl.one)r.stopped=true}
+      m.error=ctl.sick||(e.name==='AbortError'||ctl.signal.aborted?'Stopped':e.message==='network error'?'The connection to the model broke in the middle of the answer. Send your message again.':e.message);if(ctl.steer){m.error='';m.stats='redirected'}else if(m.error==='Stopped'&&!ctl.one)r.stopped=true}
     finally{r.ctls.delete(ctl);r.by.delete(m.id);if(!leaving){m.streaming=false;m.end=Date.now();m.note='';
       if(j){j.done=true;j.error=m.error;delete j.job}
       countTokens(t,mem,m,worked);
@@ -2406,12 +2406,12 @@
     const at=mem.model.indexOf(':'),res=cloud?await ask(m,'/connect',{action:'chat',...recalls(t,m),think:thinkLimit(m),id:mem.model.slice(0,at),model:mem.model.slice(at+1),messages,cwd:t.cwd,aside:aside(m),...(pics.length?{images:pics}:{})},ctl)
       :await ask(m,'/local-chat',{...cfg,...recalls(t,m),agent:true,think:thinkLimit(m),max_tokens:room,messages,cwd:t.cwd,aside:aside(m),tools:duo.tools&&!aside(m),effort:aside(m)?undefined:effortOf(mem,roleLevel(t,mem,m)),...(pics.length?{images:pics}:{})},ctl);
     if(!res.ok&&!res.body)throw Error('Local model did not answer.');
-    const began=Date.now(),use={in:0,out:0,known:false};
+    const began=Date.now(),use={in:0,out:0,known:false};let full=false;
     for await(const p of window.chatPackets(res)){
       if(p.error)throw Error(typeof p.error==='string'?p.error:p.error.message||'Local error');
       if(p.tandemTool){m.steps.push({id:'t'+m.steps.length,tool:'Tool',text:p.tandemTool+(p.cached?' (reused)':''),ok:true});draw(m);continue}
       if(p.usage?.total_tokens||p.usage?.completion_tokens){use.known=true;use.in+=p.usage.prompt_tokens||0;use.out+=p.usage.completion_tokens||0}
-      const d=p.choices?.[0]?.delta;muse(m,d?.reasoning_content||d?.reasoning);
+      const d=p.choices?.[0]?.delta;muse(m,d?.reasoning_content||d?.reasoning);if(p.choices?.[0]?.finish_reason)full=p.choices[0].finish_reason==='length';
       const x=p.choices?.[0]?.delta?.content??p.choices?.[0]?.message?.content;if(typeof x==='string'&&x){m.text+=x;draw(m)}
     }
     const sizeOf=cloud?window.tandemConnect.size(mem.model):Math.min(kit.sizes[mem.model]||1e9,duo.cap(cfg));
@@ -2419,6 +2419,7 @@
     m.use=use.known?{in:use.in,out:use.out}:{in:Math.ceil(JSON.stringify(messages).length/4),out:Math.ceil((m.text.length+(m.thinks||[]).reduce((n,x)=>n+x.text.length,0))/4),about:true};
     const inline=/^(?:\s*<think>)?([\s\S]*?)<\/think>/.exec(m.text);if(inline?.[1].trim()&&!m.thinks?.length)m.thinks=[{text:inline[1].trim().slice(0,MOSTTHINK),after:'',from:0,to:0}];
     m.text=m.text.replace(/<think>[\s\S]*?<\/think>\s*/g,'').replace(/^[\s\S]*?<\/think>\s*/,'').trim();
+    if(full&&!aside(m))m.text=(m.text+'\n\nThe answer reached its length limit here. Say "continue" to get the rest.').trim(); // Said, or it looks as if the model stopped for no reason.
     if(!cloud&&!t.temp&&m.text&&!aside(m)&&m.prompt!=='/status')post('/activity',{action:'record',msg:m.id,inputTokens:m.use.in,outputTokens:m.use.out,estimated:!use.known,effort:thinks(mem),duration:Date.now()-began,chat:t.id,model:cfg.model,length:m.prompt.length,output:m.text.length,tokens:use.in+use.out}).catch(()=>{});
     if(!cloud&&!aside(m))window.askLocalQuestion?.({text:m.text,model:mem.label,send:a=>send(t,a,false,[mem])});
   }

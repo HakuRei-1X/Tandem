@@ -145,7 +145,9 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
     // 400 is final for omp, so a refused key or an empty account is not tried again and again.
     if(!r){res.writeHead(400,{'content-type':'application/json'});return res.end(JSON.stringify({error:{message:run.problem}}))}
     run.problem='';res.writeHead(200,{'content-type':r.headers.get('content-type')||'text/event-stream','cache-control':'no-store'});
-    try{await pipeline(Readable.fromWeb(r.body),listen(run,JSON.stringify(b,(k,v)=>k==='url'||k==='image_url'&&typeof v==='string'?'x'.repeat(4000):v).length),res)}catch{if(!res.destroyed)res.destroy()}
+    try{await pipeline(Readable.fromWeb(r.body),listen(run,JSON.stringify(b,(k,v)=>k==='url'||k==='image_url'&&typeof v==='string'?'x'.repeat(4000):v).length),res);run.lost=''}catch(e){
+      // omp tries again by itself. When it gives up it writes the reason into the answer, so the end of the turn asks here.
+      if(e.code!=='ERR_STREAM_PREMATURE_CLOSE'&&e.name!=='AbortError')run.lost='The connection to the model broke in the middle of the answer. Send your message again.';if(!res.destroyed)res.destroy()}
   }
   // Extra folders of a chat: {path,edit}. Looking is fine in all of them, changing only where the user said so.
   const place=(run,p)=>inside(run.cwd,p)?{root:run.cwd,edit:true}:(run.more||[]).map(f=>({root:f.path,edit:f.edit})).find(f=>inside(f.root,p));
@@ -315,7 +317,8 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
       await new Promise(r=>setTimeout(r,60));
       // Written in the last moment, after its last step: it answers that now.
       while(run.mid.length&&!run.problem){const list=[...run.mid];part(list);r=await call('session/prompt',{sessionId:sid,prompt:[{type:'text',text:list.map(q=>q.text).join('\n\n')}]});await new Promise(r=>setTimeout(r,60))}
-      if(run.problem)throw Error(run.problem);
+      if(run.problem||run.lost)throw Error(run.problem||run.lost);
+      if(said.trim()&&r?.stopReason==='max_tokens')run.send({delta:'\n\nThe answer reached its length limit here. Say "continue" to get the rest.'});
       if(!said.trim())run.send({delta:r?.stopReason==='max_tokens'?'I ran out of room before finishing. Ask me to continue.':'Done.'});
       end({done:true});
     }catch(e){end({error:run.problem||e.message})}

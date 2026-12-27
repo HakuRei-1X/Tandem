@@ -126,7 +126,7 @@ export function createAntigravity({guardRisky=async()=>{},exe,env,spawn,kill,abo
       if(n(r?.usage?.inputTokens)||n(r?.usage?.outputTokens))send({use:{in:n(r.usage.inputTokens),out:n(r.usage.outputTokens)}});
       await new Promise(r=>setTimeout(r,60));left.at=0;
       if(r?.stopReason==='refusal'&&!said.trim())throw Error('Antigravity refused this request.');
-      if(!said.trim())send({delta:'Done.'});end({done:true});
+      if(said.trim()&&r?.stopReason==='max_tokens')send({delta:'\n\nThe answer reached its length limit here. Say "continue" to get the rest.'});if(!said.trim())send({delta:'Done.'});end({done:true});
     }catch(e){if(e.message===NOT_IN){known={at:0,models:[],names:{},signedIn:false}}end({error:e.message})}
   }
   return {turn,look,row,manage,status};

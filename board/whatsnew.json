@@ -1,6 +1,7 @@
 {
-  "for": "1.8.14",
+  "for": "1.8.15",
   "items": [
+    "Local and connected models say when an answer reached its length limit, or when the connection broke halfway.",
     "When a model runs out of usage or stops halfway, the chat now says so. Your backup model or team goes on, instead of taking half the work as done.",
     "Ask for a resume, invoice or letter as PDF and get a real PDF file, without extra programs or questions.",
     "When models try an app they can now type into its boxes, and they also try an app you asked them to fix.",
