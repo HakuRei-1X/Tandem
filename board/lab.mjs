@@ -45,6 +45,8 @@ export function createLab({spawn,run,folder,browser,picture,own=()=>0}){
     // ---------- app builder ----------
     async pages(b){const cwd=folder(b.cwd),l=(await files(cwd)).filter(f=>/\.html?$/i.test(f));return {pages:l.sort((a,b)=>(/(^|\/)index\.html?$/i.test(b)?1:0)-(/(^|\/)index\.html?$/i.test(a)?1:0)||a.split('/').length-b.split('/').length||a.localeCompare(b)).slice(0,300)}},
     async show(b){const cwd=folder(b.cwd);page(cwd,b.page);return {url:await site.show(cwd,true)+String(b.page).split(/[\\/]/).map(encodeURIComponent).join('/')}},
+    async view(b){const cwd=folder(b.cwd);page(cwd,b.page);return {url:await site.view(cwd,b.fresh===true)+String(b.page).split(/[\\/]/).map(encodeURIComponent).join('/')}},
+    async changed(b){return {changed:site.changed(folder(b.cwd))}},
     // Changes when any file the page could use changes, so it is shown again.
     async stamp(b){const cwd=folder(b.cwd);let s='';for(const f of (await files(cwd)).filter(f=>/\.(html?|css|[cm]?js|json|svg|png|jpe?g|webp|gif)$/i.test(f)).slice(0,1500)){const x=fs.statSync(path.join(cwd,f),{throwIfNoEntry:false});if(x)s+=f+x.mtimeMs+x.size}return {stamp:hash(s)}},
     async source(b){const cwd=folder(b.cwd),f=page(cwd,b.page),s=fs.readFileSync(f,'utf8');return {hash:hash(s),line:+b.at>=0?s.slice(0,+b.at).split('\n').length:0,undo:(undo.get(f)||[]).length}},

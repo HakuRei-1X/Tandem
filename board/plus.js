@@ -293,6 +293,19 @@
   }
   const COMMANDS={'/btw':(t,a)=>side(t,a),'/pin':(t,a)=>a?pin(t,a):rules(t),'/todo':(t,a)=>{if(a){todo(t,a);toast('Added.')}else todos(t)},'/find':(t,a)=>search(a),'/prompts':()=>prompts(),'/later':t=>sendLater(t),'/snip':()=>snip(),'/compare':t=>compare(t),'/card':t=>card(t)};
   const command=(t,cmd,arg)=>{const f=COMMANDS[cmd];if(!f)return false;f(t,arg);return true};
+  // Autopilot is there to work alone. A question nobody answers must not hold it forever: that step is left out.
+  const open=new Map();
+  function skipOpen(){
+    if(!window.tandemTabs?.kit)return;const now=Date.now(),here=new Set();
+    for(const t of T().tabs())if(t.auto)for(const m of t.msgs.slice(-12))for(const a of m.streaming&&m.asks||[]){
+      const k=a.run+a.id;here.add(k);if(!open.has(k))open.set(k,now);
+      if(now-open.get(k)<(window.tandemAwayMs||(t.auto.skipped?60000:180000)))continue;
+      open.set(k,now);t.auto.skipped=(t.auto.skipped||0)+1;
+      post('/harness',{action:'answer',run:a.run,id:a.id,say:a.kind==='tokens'?'no':'away'}).catch(()=>{});
+    }
+    for(const k of open.keys())if(!here.has(k))open.delete(k);
+  }
+  setInterval(skipOpen,3000);
   setInterval(()=>{
     if(!window.tandemTabs?.kit)return;due();pace();
     for(const t of T().tabs())for(const m of t.msgs.slice(-8)){

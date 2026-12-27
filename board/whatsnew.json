@@ -1,6 +1,8 @@
 {
-  "for": "1.8.6",
+  "for": "1.8.7",
   "items": [
+    "Autopilot keeps going when you are away. A question nobody answers is skipped after 3 minutes, and you can let ordinary commands run without asking.",
+    "Websites and games in Display work like in a browser: links to other pages, pictures and data loaded by code, scripts that use each other. They update when any of their files changes.",
     "Web search works for local and connected models. In 1.8.4 and 1.8.5 it always failed.",
     "Codex can look at pages, film them and work with video too. Before, its sandbox blocked that.",
     "Not signed in or no internet? The chat now says so in plain words, and shows when it tries again.",

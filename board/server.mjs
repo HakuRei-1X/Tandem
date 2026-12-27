@@ -909,7 +909,7 @@ function requestApproval(a,id,title,details,answer,cmd) {
   if(a.run.policy.pc&&/^mcp__tandem-pc__/.test(title))return answer(true); // The user confirmed this one task.
   const link=/^mcp__(.+?)__/.exec(title)?.[1];if(link&&mcp.names().includes(link)&&(mcp.free(link)||harness.free(a.run.tab))&&a.run.policy.source!=='discord'&&!nda.find(agentCwd(a)))return answer(true); // A connector you said need not ask.
   const rule=ruleFor(title,cmd,details,agentCwd(a));
-  if (a.run.policy.source!=='discord' && (cmd&&harness.free(a.run.tab) || rule.id==='all-commands'&&(harness.every()||chatEvery(a)) || ruleAllowed(allowRules[ruleKey(a)]||[],rule))) { autoNote(a,rule.label); if(!cmd)return answer(true); return void care.guard(agentCwd(a),cmd,a.name).catch(()=>{}).then(()=>answer(true)); }
+  if (a.run.policy.source!=='discord' && (cmd&&harness.free(a.run.tab) || rule.id==='all-commands'&&(harness.every()||chatEvery(a)||harness.calm(a.run.tab)) || ruleAllowed(allowRules[ruleKey(a)]||[],rule))) { autoNote(a,rule.label); if(!cmd)return answer(true); return void care.guard(agentCwd(a),cmd,a.name).catch(()=>{}).then(()=>answer(true)); }
   const key=crypto.randomUUID(), view={key,agent:a.key,title:clean(title,150),details:clean(details,12000),cwd:agentCwd(a),source:a.run.policy.source,rule:rule.label,command:rule.id==='all-commands',cmd:!!cmd};
   const request={id,key,view,answer,rule};
   requests.set(id,request); approvalViews.set(key,view);
@@ -2417,6 +2417,11 @@ const answerTo = async (req, res) => {
         if(b.job.on&&b.confirmed!==true)return json({error:'Confirm this in Tandem.'},403);
         harness.job(b.job.chat,b.job.on);
         if(b.job.on)for(const a of Object.values(agents))if(a.run?.tab===b.job.chat)for(const r of [...a.run.approvals.values()])if(r.view.cmd)dismissApproval(a,r,true);
+      }
+      // Autopilot: ordinary commands in one chat, while it is on.
+      if(b.calm&&typeof b.calm.on==='boolean'&&/^[a-z0-9]{4,40}$/.test(b.calm.chat)){
+        if(b.calm.on&&b.confirmed!==true)return json({error:'Confirm this in Tandem.'},403);
+        harness.calm(b.calm.chat,b.calm.on);
       }
       if(typeof b.trim==='boolean'){trimOn=b.trim;flushState()}
       if(typeof b.checkpoints==='boolean'){ckptOn=b.checkpoints;ckpt.setOn(ckptOn);flushState()}

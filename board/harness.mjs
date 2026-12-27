@@ -225,13 +225,15 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
     if(!v)return {wait:true};
     if(v==='no'&&g.ask.kind==='web')return {allow:false,reason:'The user did not open this one. Go on without it, use what you have, and do the whole task. Mention it in one line at the end.'};
     if(v==='no')return {allow:false,reason:'The user said no to this. Do not try it another way. Ask what they want instead.'};
+    // Autopilot, and nobody at the PC: the rest of the work goes on.
+    if(v==='away')return {allow:false,reason:'The user is away and could not answer, so this did not run. Leave it out and do not try it another way. Do the rest of the task, and say in one line at the end what was left out.'};
     if(v==='always'&&g.ask.kind==='command')allow.add(run.cwd,g.ask.where,g.ask.text);
     run.yes.add(id);return {allow:true};
   }
   function answer(b){
     const run=[...runs.values()].find(r=>r.id===b.run),g=run?.gates.get(String(b.id));
     if(!g||g.value)return {error:'This question has already ended.'};
-    if(!['once','always','no','session'].includes(b.say))return {error:'Unknown answer.'};
+    if(!['once','always','no','session','away'].includes(b.say))return {error:'Unknown answer.'};
     if(b.say==='session'&&g.ask.kind==='web'&&run.chat){sessionLinks.add(run.chat+'|web:');for(const [k,x] of run.gates)if(x!==g&&!x.value&&x.ask.kind==='web'){x.done('once');run.send({asked:{id:k,say:'once'}})}}
     else if(b.say==='session'&&g.ask.kind==='tool')sessionLinks.add(run.chat+'|'+g.ask.name);else if(b.say==='session'){if(g.ask.kind!=='command'||!allow.offer(run.cwd,g.ask.text))return {error:'This one always asks.'};run.every=true;if(run.chat)sessionEvery.add(run.chat)}
     g.done(b.say);run.send({asked:{id:String(b.id),say:b.say}});return {ok:true};
@@ -323,5 +325,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
     session(off){if(off){sessionEvery.clear();allow.jobs(true);for(const r of runs.values())r.every=false}return allow.jobs()||sessionEvery.size>0||[...runs.values()].some(r=>r.every)},
     // Every command in one chat, until its work is done. What it asks at this moment is answered with it.
     job(chat,on){const now=allow.job(chat,on);if(on)for(const r of runs.values())if(r.chat===chat)for(const [id,g] of r.gates)if(!g.value&&['command','web','tool'].includes(g.ask.kind)){g.done('once');r.send({asked:{id,say:'once'}})}return now},free:chat=>allow.free(chat),
+    // Ordinary commands in one chat, without a question. Risky ones still ask.
+    calm(chat,on){if(!chat)return false;if(on===true){sessionEvery.add(chat);for(const r of runs.values())if(r.chat===chat)for(const [id,g] of r.gates)if(!g.value&&g.ask.kind==='command'&&chatAll(r,g.ask.text)){g.done('once');r.send({asked:{id,say:'once'}})}}else if(on===false){sessionEvery.delete(chat);for(const r of runs.values())if(r.chat===chat)r.every=false}return sessionEvery.has(chat)},
     every(on){const now=allow.every(on);if(on)for(const r of runs.values())for(const [id,g] of r.gates)if(!g.value&&(g.ask.kind==='command'&&allow.covers(r.cwd,g.ask.where,g.ask.text)||g.ask.kind==='web'&&now==='all')){g.done('once');r.send({asked:{id,say:'once'}})}return now},busy:()=>runs.size>0,ready:()=>!!exe(),stop(){for(const r of runs.values())r.over=true;server?.close()}};
 }

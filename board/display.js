@@ -327,7 +327,7 @@ const Display = (() => {
   async function render(keep) {
     const id = ++draw, live = () => id === draw, v = dv, top = keep ? (v.firstElementChild?.scrollTop || v.scrollTop) : 0;
     renderTabs(); dispose(); endShot(); closeFind(); native = null; ready = false; activeUrl = ''; grab = null; clearTimeout(slowNote); pane.classList.remove('dsLoading');
-    const t = current(); if (!t || !isWeb(t.src) || !HOST) hostPage('hide'); footer(); showAddr(); paintNav(); updateShots(); watch.stamp = null;
+    const t = current(); if (!t || !isWeb(t.src) || !HOST) hostPage('hide'); footer(); showAddr(); paintNav(); updateShots(); watch.stamp = null; watch.site = '';
     if (!t) return start(v);
     if (!isUrl(t.src) && !FILE_BASE) return msg(v, 'Connecting…');
     const src = t.src, url = isUrl(src) ? src : fileSrc(src), kind = kindOf(t.name || src);
@@ -351,7 +351,9 @@ const Display = (() => {
       const text = await r.text(); if (!live()) return;
       if (/\u0000/.test(text.slice(0, 2000))) return msg(v, 'This kind of file can only be opened by its own app.', isUrl(src) ? '' : 'Open with its own app', outside);
       const flip = on => () => { t.code = on; save(); render(); }, seg = kind === 'html' || kind === 'md' ? [[kind === 'md' ? 'Read' : 'Page', flip(false), { on: !t.code }], ['Code', flip(true), { on: !!t.code }]] : [];
-      if (kind === 'html' && !t.code) { const page = await whole(text, src); if (!live()) return; v.innerHTML = '<iframe sandbox="allow-scripts allow-forms" title="Page"></iframe>'; $('iframe', v).srcdoc = page; footer(isUrl(src) ? '' : 'Updates when the file changes', seg); }
+      if (kind === 'html' && !t.code) { const at = await served(src); if (!live()) return; if (at) { v.innerHTML = '<iframe sandbox="allow-scripts allow-same-origin allow-forms" title="Page"></iframe>'; let fr = $('iframe', v); fr.src = at.url; watch.site = at.cwd;
+        // The last page may hang and hold this one up. Then it starts once more, away from it.
+        const late = setTimeout(async () => { if (!live()) return; const b = await served(src, true); if (b && live()) { const x = fr.cloneNode(); x.src = b.url; fr.replaceWith(x); fr = x; } }, 8000); fr.onload = () => clearTimeout(late); return footer('Updates when its files change', seg); } const page = await whole(text, src); if (!live()) return; v.innerHTML = '<iframe sandbox="allow-scripts allow-forms" title="Page"></iframe>'; $('iframe', v).srcdoc = page; footer(isUrl(src) ? '' : 'Updates when the file changes', seg); }
       else if (kind === 'md' && !t.code) { v.innerHTML = '<div class="dsScroll"><div class="mdv md">' + md(text) + '</div></div>'; footer(bytes(size || text.length), seg); }
       else code(v, text, extOf(t.name || src), size, seg);
       if (top && v.firstElementChild) v.firstElementChild.scrollTop = top;
@@ -365,6 +367,12 @@ const Display = (() => {
   // A page made of several files: its own styles, scripts and pictures are put inside it, because the sealed frame cannot read files.
   // Pages here are closed off from Tandem, so they have no storage of their own. This one lasts as long as the page is open.
   const STORE = `for(const k of ['localStorage','sessionStorage'])try{window[k]}catch{const m=new Map,api={getItem:k=>m.has(String(k))?m.get(String(k)):null,setItem(k,v){m.set(String(k),String(v))},removeItem(k){m.delete(String(k))},clear(){m.clear()},key:i=>[...m.keys()][i]??null};Object.defineProperty(window,k,{configurable:true,value:new Proxy(api,{get:(o,p)=>p==='length'?m.size:p in o?o[p]:m.get(p),set:(o,p,v)=>(m.set(p,String(v)),true),deleteProperty:(o,p)=>(m.delete(p),true),has:(o,p)=>p in o||m.has(p),ownKeys:()=>[...m.keys()],getOwnPropertyDescriptor:(o,p)=>m.has(p)?{value:m.get(p),enumerable:true,configurable:true,writable:true}:undefined})})}`;
+  // A page of a project opens as a real site, so its other pages, scripts, pictures and data work. Any other page stays closed in (whole).
+  async function served(src, fresh) {
+    if (isUrl(src) || isBlob(src)) return null; const n = s => String(s || '').replace(/\\/g, '/').replace(/\/+$/, ''), f = n(src), T = window.tandemTabs, inIt = c => c && f.toLowerCase().startsWith(n(c).toLowerCase() + '/');
+    const own = T?.find(T.active)?.cwd, cwd = inIt(own) ? own : (T?.tabs() || []).map(t => t.cwd).filter(inIt).sort((a, b) => b.length - a.length)[0]; if (!cwd) return null;
+    try { const r = await (await post('/lab', { action: 'view', cwd, fresh, page: f.slice(n(cwd).length + 1) })).json(); return r.url ? { url: r.url, cwd } : null; } catch { return null; }
+  }
   async function whole(text, src) {
     if (isUrl(src)) return text; const dir = parentOf(src).replace(/\\/g, '/'), doc = new DOMParser().parseFromString(text, 'text/html');
     const near = ref => { if (!ref || /^([a-z][\w+.-]*:|\/|#)/i.test(ref)) return ''; let p; try { p = decodeURIComponent(ref.split(/[?#]/)[0]); } catch { return ''; } return /(^|[\\/])\.\.([\\/]|$)/.test(p) ? '' : dir + '/' + p.replace(/^\.\//, ''); };
@@ -418,7 +426,7 @@ const Display = (() => {
   setInterval(async () => {
     const t = current(), id = draw; if (!t || !watch.stamp || t.dir || isUrl(t.src) || document.hidden || tab !== 'display' || !dv.clientWidth || watch.busy) return;
     watch.busy = true;
-    try { const r = await fetch(fileSrc(t.src), { method: 'HEAD' }), now = r.ok && r.headers.get('x-board-mtime'); if (now && id === draw && watch.stamp !== now) render(true); } catch {} finally { watch.busy = false; }
+    try { const r = await fetch(fileSrc(t.src), { method: 'HEAD' }), now = r.ok && r.headers.get('x-board-mtime'); if (now && id === draw && watch.stamp !== now) render(true); else if (watch.site && id === draw) { const c = await (await post('/lab', { action: 'changed', cwd: watch.site })).json(); if (c.changed && id === draw) render(true); } } catch {} finally { watch.busy = false; }
   }, 1500);
 
   async function model(v, url, ext) {

@@ -53,9 +53,9 @@ export function createSite(){
   const start=()=>starting||=new Promise((ok,no)=>{srv=http.createServer((q,s)=>{
     const end=(code,text='')=>{s.writeHead(code,{'content-type':'text/plain; charset=utf-8'});s.end(text)};
     try{
-      if(q.headers.host!=='127.0.0.1:'+port)return end(403);if(!['GET','HEAD'].includes(q.method))return end(405);
+      if(q.headers.host!=='127.0.0.1:'+port&&!/^p[0-9a-f]{12}x\d{1,3}\.localhost:\d+$/.test(q.headers.host||''))return end(403);if(!['GET','HEAD'].includes(q.method))return end(405);
       const u=new URL(q.url,'http://127.0.0.1'),[,token,...rest]=u.pathname.split('/'),x=shown.get(token);if(!x)return end(404);
-      let rel=decodeURIComponent(rest.join('/'));if(!rel||rel.endsWith('/'))rel+='index.html';const f=inside(x.cwd,rel),st=f&&fs.statSync(f,{throwIfNoEntry:false});if(!st||!st.isFile())return end(404,'Not found');x.used=Date.now();
+      let rel=decodeURIComponent(rest.join('/'));if(!rel||rel.endsWith('/'))rel+='index.html';const f=inside(x.cwd,rel),st=f&&fs.statSync(f,{throwIfNoEntry:false});if(!st||!st.isFile())return end(404,'Not found');x.used=Date.now();if(x.files.size<800)x.files.set(f,st.mtimeMs+':'+st.size);
       const ext=path.extname(f).slice(1).toLowerCase(),head={'content-type':MIME[ext]||'application/octet-stream','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'same-origin','access-control-allow-origin':'http://127.0.0.1:'+port};
       if(x.pick&&/^html?$/.test(ext)&&st.size<5e6){const html=fs.readFileSync(f,'utf8'),m=mark(html),tag='<script>'+PICK+'</script>',i=m.search(/<body[^>]*>/i),at=i<0?0:i+/<body[^>]*>/i.exec(m)[0].length;const out=m.slice(0,at)+tag+m.slice(at);s.writeHead(200,head);return s.end(out)}
       const r=/^bytes=(\d*)-(\d*)$/.exec(q.headers.range||'');if(r&&(r[1]||r[2])){const a=r[1]?+r[1]:Math.max(0,st.size-+r[2]),z=Math.min(st.size-1,r[1]&&r[2]?+r[2]:st.size-1);if(a>z)return end(416);s.writeHead(206,{...head,'content-range':'bytes '+a+'-'+z+'/'+st.size,'content-length':z-a+1});return pour(fs.createReadStream(f,{start:a,end:z}),s)}
@@ -63,7 +63,11 @@ export function createSite(){
     }catch{end(400)}
   });srv.on('error',e=>{starting=null;no(e)});srv.listen(0,'127.0.0.1',()=>{port=srv.address().port;srv.unref();ok()})});
   return {
-    async show(cwd,pick=false){await start();for(const [k,x] of shown)if(Date.now()-x.used>6*3600000)shown.delete(k);let e=[...shown].find(([,x])=>x.cwd===cwd&&x.pick===pick);if(!e){e=[randomBytes(18).toString('hex'),{cwd,pick,used:Date.now()}];shown.set(...e)}return 'http://127.0.0.1:'+port+'/'+e[0]+'/'},
+    async show(cwd,pick=false){await start();for(const [k,x] of shown)if(Date.now()-x.used>6*3600000)shown.delete(k);let e=[...shown].find(([,x])=>x.cwd===cwd&&x.pick===pick);if(!e){e=[randomBytes(18).toString('hex'),{cwd,pick,used:Date.now(),files:new Map()}];shown.set(...e)}return 'http://127.0.0.1:'+port+'/'+e[0]+'/'},
+    // For Display. A host name for each project, so the browser gives it a process and a storage of its own. fresh: another one, when a page hangs.
+    async view(cwd,fresh){const u=await this.show(cwd),k=u.split('/')[3],x=shown.get(k);x.files.clear();if(fresh)x.n=((x.n||0)+1)%999;return u.replace('127.0.0.1','p'+k.slice(0,12)+'x'+(x.n||0)+'.localhost')},
+    // Whether a file the shown page really used is different now.
+    changed(cwd){const x=[...shown.values()].find(x=>x.cwd===cwd&&!x.pick);if(!x)return false;for(const [f,was] of x.files){const s=fs.statSync(f,{throwIfNoEntry:false});if(s&&s.mtimeMs+':'+s.size!==was)return true}return false},
     close(){srv?.close();srv=null;starting=null;shown.clear()}
   };
 }
