@@ -24,6 +24,8 @@ async function turn(prompt,{canEdit,model,t,tool,askPermission}){
   let ill='';try{ill=JSON.parse(fs.readFileSync(path.join(STATE,'sick.json'),'utf8'))[model]||''}catch{}
   if(ill==='delay')await sleep(4000);
   if(ill==='rate')throw Error('Rate limit reached. Too many requests per minute.');
+  if(ill==='out')throw Error("Not logged in · Please run /login in Claude Code in a terminal on the machine where this ran · Programs started in a Claude app session can't use the app's sign-in, but subagents can");
+  if(ill==='gone'){out({type:'system',subtype:'api_retry',attempt:3,max_retries:10,error_status:null,error:'unknown'});await sleep(3000);throw Error('API Error: Unable to connect to API (ECONNREFUSED)')}
   if(ill==='credits')throw Error('This account has no credit left.');
   if(ill==='limit')throw Error('You have hit your weekly limit, usage limit reached');if(ill==='loop')for(let i=0;i<9;i++)await tool('Read',{file_path:path.join(cwd,'readme.txt')},true);if(ill==='mute')await sleep(60000);if(ill==='fail')for(let i=0;i<14;i++)await tool('Glob',{pattern:'x'+i},false);
   if(flag('FAIL')&&!/MANYJOB/.test(prompt))throw Error('Scripted error');

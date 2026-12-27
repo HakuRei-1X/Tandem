@@ -67,6 +67,22 @@ function claudeCtx(o){
   const u=o.usage,w=Object.values(o.modelUsage||{}).map(x=>+x?.contextWindow||0);if(!u||o.num_turns>1)return;
   const used=(u.input_tokens||0)+(u.cache_read_input_tokens||0)+(u.cache_creation_input_tokens||0)+(u.output_tokens||0);return used?{used,size:Math.max(0,...w)}:undefined;
 }
+// What Codex and Claude Code say when they are signed out or offline is meant for a terminal. This is the same in plain words.
+const OUT=/not logged in|run \/login|missing bearer|no_credential|invalid authentication credentials|(?:access|refresh|oauth) token .{0,60}(?:expired|revoked|invalid|could not be refreshed)|please (?:log out and )?(?:sign|log) in again/i,
+  GONE=/workspace routing discovery failed|error sending request|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|getaddrinfo|unable to connect to|connection error|stream disconnected|network is unreachable/i;
+export function plainError(provider,said){
+  const name={claude:'Claude',codex:'Codex'}[provider];if(!name)return said;
+  if(OUT.test(said))return name+' is not signed in. Open Set up (in the menu with your name), press Sign in next to '+name+' and send your message again.';
+  if(GONE.test(said))return name+' could not be reached. Check your internet connection, then send your message again.';
+  return said;
+}
+// They try again by themselves for a while. The chat says so instead of looking stuck.
+export function trying(provider,o){
+  const c=provider==='codex'&&o.type==='error'&&/^Reconnecting\D*(\d+)\/(\d+)([^]*)/.exec(String(o.message||'')),r=provider==='claude'&&o.type==='system'&&o.subtype==='api_retry';if(!c&&!r)return null;
+  if(c&&/missing bearer/i.test(c[3]))return {out:c[3]};
+  const n=c?c[1]:o.attempt,all=c?c[2]:o.max_retries,busy=c?/\b(429|5\d\d)\b/.test(c[3]):+o.error_status>=429;
+  return {note:(busy?(provider==='codex'?'Codex':'Claude')+' is busy right now':'The connection to '+(provider==='codex'?'Codex':'Claude')+' is not working')+'. Trying again ('+n+' of '+all+')…'};
+}
 export function extraEvent(provider,o){
   if(provider==='claude'){
     if(o.type==='stream_event'&&o.event?.type==='content_block_delta'&&o.event.delta?.type==='text_delta')return {delta:o.event.delta.text};
@@ -283,6 +299,7 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
     if(making&&(o.event?.type==='content_block_start'||o.event?.delta?.type==='input_json_delta'&&Date.now()-beat>1500)){beat=Date.now();send({making})}
     if(o.type==='stream_event'&&o.event?.type==='message_start'&&text&&!text.endsWith('\n\n')){text+='\n\n';send({delta:'\n\n'})}
     for(const x of extraSteps(b.provider,o)){steps++;if(subs&&/^(Agent|Task)$/.test(x.step?.tool||''))continue;const c=x.step&&o.message?.content?.find?.(c=>c?.id===x.step.id);if(c)Object.assign(x.step,editDiff(c.name,c.input,cwd));send(x);if(c&&stuck(c.name,c.input)){finish({error:STUCK});return stop()}if(x.stepDone&&failing(x.stepDone.ok)){finish({error:FAILED});return stop()}}
+    const again=!local&&trying(b.provider,o);if(again?.out){finish({error:plainError(b.provider,again.out)});return stop()}if(again)send(again);
     const e=extraEvent(b.provider,o);if(!e)return;
     if(e.use){if(usedUp)for(const k of ['in','out','cached'])if(e.use[k]!==undefined)e.use[k]+=usedUp[k]||0;for(const k of ['in','out','cached'])if(kids[k])e.use[k]=(e.use[k]||0)+kids[k];send({use:e.use})}
     if(!local&&(e.ctx||e.use&&run.last)){const size=Math.max(0,...Object.values(o.modelUsage||{}).map(x=>+x?.contextWindow||0));send({ctx:e.ctx||{used:run.last+(run.lastOut||0),size}})}
@@ -297,10 +314,10 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   p.on('close',code=>{running.delete(p);if(keep)using.delete(keep.id);
     if(capped===1&&!done){capped=2;err='';usedUp={...run.use};for(const k in kids)kids[k]=0;if(keep)keep={...keep,resume:true};try{p=begin()}catch{return finish({error:'Could not start '+b.provider+'.'})}running.add(p);if(keep)using.add(keep.id);return listen()}
     // The saved session is gone or cannot be used: start over with the whole conversation.
-    if(!done&&keep?.resume&&!text.trim()&&!steps&&/conversation|session|thread|rollout|tool_use|not found/i.test(err)){err='';keep=session(false);try{p=begin()}catch{return finish({error:'Could not start '+b.provider+'.'})}running.add(p);using.add(keep.id);return listen()}
+    if(!done&&keep?.resume&&!text.trim()&&!steps&&!OUT.test(err)&&/conversation|session|thread|rollout|tool_use|not found/i.test(err)){err='';keep=session(false);try{p=begin()}catch{return finish({error:'Could not start '+b.provider+'.'})}running.add(p);using.add(keep.id);return listen()}
     clearTimeout(timer);
     if(text.trim()||parted&&!code)finish({done:true,text:text.trim()});
-    else finish({error:(err.trim().split('\n').filter(Boolean).pop()||b.provider+' exited with code '+code).slice(0,300)})});
+    else{const why=err.trim().split('\n').filter(Boolean).pop()||b.provider+' exited with code '+code;finish({error:(local?why:plainError(b.provider,why)).slice(0,300)})}});
   };
   // Counts the thinking of the whole reply. True when it was just stopped.
   function thinks(o){

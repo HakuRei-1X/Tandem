@@ -16,7 +16,7 @@ import {RISKY,createAllow} from './allow.mjs';
 import {createOmp,trial} from './omp.mjs';
 import {startCore, core} from './core.mjs';
 import {parallelPlan} from './parallel.mjs';
-import {extraTurn,extraPrompt,extrasBusy,editDiff,freshEnv,freshOf,FRESH_LEAST} from './extras.mjs';
+import {plainError,extraTurn,extraPrompt,extrasBusy,editDiff,freshEnv,freshOf,FRESH_LEAST} from './extras.mjs';
 import {createJobs} from './jobs.mjs';
 import {STEER_NOTE,tell} from './steer.mjs';
 import {createOpencode} from './opencode.mjs';import {createAntigravity} from './antigravity.mjs';
@@ -1019,7 +1019,7 @@ function claudeEvent(a, o) {
       if((o.is_error||/^(?:you.ve |you have )?hit your /i.test(message))&&/hit your .{0,30}limit|out of usage credits|rate limit exceeded|usage limit reached/i.test(message)) {
         a.limitMsg=clean(message,250); r.failed=true;
         setUsage(a,{limited:a.limitMsg,rejectedReset:blockedUntil(a)||Date.now()+300000});
-      } else if(o.is_error) { r.failed=true; a.lastErr=clean(message,700); }
+      } else if(o.is_error) { r.failed=true; a.lastErr=clean(plainError('claude',message),700); }
       else if(!a.reply && o.result && a.kind!=='compact')agentText(a,o.result); // /compact's result is not a reply; a note says it worked
       r.finished=!r.failed;
       emitAgent(a);
@@ -1116,6 +1116,7 @@ function updateActivity(a) {
   emitAgent(a);
 }
 function codexError(a, msg) {
+  msg=plainError('codex',String(msg||''));
   msg = msg || 'Codex reported an error.';
   // The Codex app (or another Codex window) has this thread open, so it cannot be resumed here.
   // Continue in a new thread that starts with the recent conversation instead of failing.
@@ -2979,7 +2980,7 @@ server.listen(PORT, '127.0.0.1', () => { if (!argv.includes('--no-window')) open
 // index.html changes: tell open pages to reload. server.mjs changes: restart once no agent is working.
 const mtime = f => { try { return fs.statSync(path.join(HERE, f)).mtimeMs; } catch { return 0; } };
 const uiVersion=()=>['index.html','usage.js','home-hexes.js','usage.css','draw.js','daily.js','go.js','daily.css','work.js','work.css','browse.js','browse.css','guide.js','guide.css','display.js','display.css','surface.js','archive.js','fun.js','fun.css','picker.js','picker.css','spelling.js','asks.js','asks.css','tabs.js','tabs.css','menus.js','menus.css','plus.js','media.js','plus.css','care.js','project.js','pages.js','flow.js','lab.js','lab.css','studio.js','studio.css','versions.js','versions.css','welcome.js','welcome.css','profiles.js','ai.js','ai.css','connect.js','team-view.js','team-view.css','carousel.js','team-dialog.js','team-dialog.css'].map(mtime).join('/');
-const serverVersion=()=>['server.mjs','page-film.mjs','connect.mjs','setup.mjs','jobs.mjs','steer.mjs','opencode.mjs','antigravity.mjs','learn.mjs','recall.mjs','harness.mjs','harness-guard.mjs','allow.mjs','omp.mjs','providers.mjs','shellwords.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs','lab.mjs','studio.mjs','studio-desk.mjs','bigsafe.mjs','site.mjs','hunt.mjs','project.mjs','pc.mjs','kids.mjs','mcp.mjs','trim.mjs','subs.mjs'].map(mtime).join('/');
+const serverVersion=()=>['server.mjs','page-film.mjs','studio-link.mjs','connect.mjs','setup.mjs','jobs.mjs','steer.mjs','opencode.mjs','antigravity.mjs','learn.mjs','recall.mjs','harness.mjs','harness-guard.mjs','allow.mjs','omp.mjs','providers.mjs','shellwords.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs','lab.mjs','studio.mjs','studio-desk.mjs','bigsafe.mjs','site.mjs','hunt.mjs','project.mjs','pc.mjs','kids.mjs','mcp.mjs','trim.mjs','subs.mjs'].map(mtime).join('/');
 // Esc pressed during full computer use: pc-mcp writes a stop file. Stop that turn and switch control off.
 function pcStopFile(a) { return path.join(HERE, 'pc-stop-' + a.key + '.flag'); }
 setInterval(() => { for (const a of Object.values(agents)) if (a.computerUse && fs.existsSync(pcStopFile(a))) {

@@ -18,4 +18,13 @@ try{
     ok(l.code===0&&fs.existsSync(/^[A-Z]:.*\.jpg$/m.exec(l.out.replace(/\r/g,''))?.[0]||'none'),'look makes a picture',l);const i=await S.info(path.join(P,'o.mp4')).catch(e=>e.message);ok(f.code===0&&i.seconds===3,'film makes a video of the right length',[f,i]);
     const q=await cli('video','pace','flat.mp4');ok(/6 shots/.test(q.out)&&/rhythm is flat/.test(q.out),'a video with equal shots is named as such',[g,q]);
   }
+  // Codex cannot start these in its sandbox, so Tandem runs them for it.
+  {
+    const L=await use('studio-link.mjs');
+    ok(L.judge(['page','look','a.html','--at','0'],P)==='yes'&&L.judge(['blender','run','a.blend','s.py'],P)==='ask'&&L.judge(['video','cut','a.mp4','--replace'],P)==='ask','looking runs, a script or writing over a file asks');
+    ok([['page','film','a.html','../b.mp4'],['blender','run','../a.blend','s.py'],['page','look','C:/Windows/a.html'],['video','cut','../a.mp4','--replace'],['page','open','a.html'],['page','look','a.html','-x'],'page look',[1]].every(x=>!/^(yes|ask)$/.test(L.judge(x,P))),'nothing outside the project, no other options');
+    const r=await L.runStudio(P,{args:['page','look','a.html','--at','0,1']});ok(!r.bad&&/\.jpg/.test(r.text),'a page is looked at for Codex',r);
+    let asked=0;const no=await L.runStudio(P,{args:['blender','run','a.blend','s.py']},{permit:async()=>{asked++;return {allow:false,reason:'No.'}}});ok(asked===1&&no.bad&&no.text==='No.','a no from the user is a no',no);
+    let end;const q=L.runStudio(P,{args:['page','look','a.html','--at','0,1']},{gone:x=>{end=x;return ()=>{}}});await sl(300);end();ok((await q).text==='Stopped.','Stop ends it');
+  }
 }catch(e){ok(false,'stopped',e.stack)}await t.stop();console.log(n+' passed, '+bad+' failed');process.exit(bad?1:0);

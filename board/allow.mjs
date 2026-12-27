@@ -56,13 +56,19 @@ export function looks(cmd,cwd){
 // "blender run" starts a script the model wrote and --replace writes over a file, so these ask like any command.
 const STUDIO=path.join(path.dirname(fileURLToPath(import.meta.url)),'studio.mjs').toLowerCase();
 const isFile=(a,b)=>{try{return path.isAbsolute(a)&&/^[a-z]:/i.test(a)&&fs.realpathSync.native(a).toLowerCase()===fs.realpathSync.native(b).toLowerCase()}catch{return false}};
+// Every file is in the project or in the model's own temporary folder, also when a link leads there.
+const real=p=>{for(let d=p,rest='';;){try{return path.join(fs.realpathSync.native(d),rest).toLowerCase()}catch{const up=path.dirname(d);if(up===d)return p.toLowerCase();rest=path.join(path.basename(d),rest);d=up}}},drive=p=>p.replace(/^\/([a-z])\//i,'$1:/');
+// The words after studio.mjs.
+export function fits(w,cwd){
+  if(w.includes('--replace'))return false;if(!w.length||w.length===1&&/^(video|blender|page)$/.test(w[0]))return true;
+  if(!(w[0]==='video'&&/^(info|watch|words|cut|silence|join|shrink|subtitles|burn|pace)$/.test(w[1])||w[0]==='page'&&/^(look|film)$/.test(w[1])||w[0]==='blender'&&/^(look|render|export)$/.test(w[1])))return false;
+  const ok=[cwd,path.join(os.tmpdir(),'tandem-work')].map(d=>real(path.resolve(d)));
+  return w.slice(2).every(x=>{if(/^--[a-z]+$/.test(x))return true;if(/^[\\/]{2}/.test(x)||x.startsWith('-'))return false;const p=real(path.resolve(cwd,drive(x)));return ok.some(d=>p===d||p.startsWith(d.endsWith(path.sep)?d:d+path.sep))});
+}
 // Models often put several in one command, and the long paths in a short name first: S="…/studio.mjs"; "$N" "$S" video info a.mp4
 export function makes(cmd,cwd){
   const parts=[''];for(const m of String(cmd||'').matchAll(/"[^"]*"|'[^']*'|&&|;|\r?\n|[^]/g))/^(&&|;|\r?\n)$/.test(m[0])?parts.push(''):parts[parts.length-1]+=m[0];
-  const names={},abs=p=>p.replace(/^\/([a-z])\//i,'$1:/');let some=false;
-  // Every file is in the project or in the model's own temporary folder, also when a link leads there.
-  const real=p=>{for(let d=p,rest='';;){try{return path.join(fs.realpathSync.native(d),rest).toLowerCase()}catch{const up=path.dirname(d);if(up===d)return p.toLowerCase();rest=path.join(path.basename(d),rest);d=up}}};
-  const ok=[cwd,path.join(os.tmpdir(),'tandem-work')].map(d=>real(path.resolve(d)));
+  const names={},abs=drive;let some=false;
   return parts.every(one=>{
     let c=one.trim().replace(/\s+2>&1(?=\s*(\||$))/,'').replace(/\s*\|\s*(head|tail)(\s+(-n\s*)?-?\d+)?$/,'').replace(/^&\s*/,'');if(!c)return true;
     // Moving to another folder would change what the file names mean.
@@ -72,9 +78,7 @@ export function makes(cmd,cwd){
     const w=[];let at=0;const part=/\s*(?:"\$\{?([A-Za-z]{1,8})\}?"|\$([A-Za-z]{1,8})|"([^"`$\r\n%!]*)"|'([^'\r\n]*)'|([\w.,:\/\\=+@-]+))(?=\s|$)/y;
     while(at<c.length){part.lastIndex=at;const m=part.exec(c);if(!m)return false;const n=m[1]||m[2];if(n&&(!Object.hasOwn(names,n)||m[2]&&/\s/.test(names[n])))return false;w.push(n?names[n]:m[3]??m[4]??m[5]);at=part.lastIndex}
     if(w.length<2||!isFile(abs(w[0]),process.execPath)||!isFile(abs(w[1]),STUDIO))return looks(c,cwd);
-    if(w.includes('--replace'))return false;some=true;if(w.length===2||w.length===3&&/^(video|blender|page)$/.test(w[2]))return true;
-    if(!(w[2]==='video'&&/^(info|watch|words|cut|silence|join|shrink|subtitles|burn|pace)$/.test(w[3])||w[2]==='page'&&/^(look|film)$/.test(w[3])||w[2]==='blender'&&/^(look|render|export)$/.test(w[3])))return false;
-    return w.slice(4).every(x=>{if(/^--[a-z]+$/.test(x))return true;if(/^[\\/]{2}/.test(x)||x.startsWith('-'))return false;const p=real(path.resolve(cwd,abs(x)));return ok.some(d=>p===d||p.startsWith(d.endsWith(path.sep)?d:d+path.sep))});
+    some=true;return fits(w.slice(2),cwd);
   })&&some;
 }
 // A folder outside the project: rules for a program do not reach it, only the exact words said yes to there.

@@ -1,6 +1,8 @@
 {
-  "for": "1.8.4",
+  "for": "1.8.5",
   "items": [
+    "Codex can look at pages, film them and work with video too. Before, its sandbox blocked that.",
+    "Not signed in or no internet? The chat now says so in plain words, and shows when it tries again.",
     "Animate anything: a model can build an animated page in 2D, 2.5D or 3D and turn it into an MP4 or GIF with exact frames. It looks at its own pictures first, at phone size too for websites.",
     "Research is real now: Claude, Codex, local and connected models can search the web. What they find becomes decisions that every worker gets and the check goes through.",
     "Long roadmaps: write /loop and the job, and the model goes on by itself until everything is done. It stops for real questions, when it is stuck, and when you press Stop.",
