@@ -108,8 +108,8 @@ export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,sp
       }else if(t.kind==='fetch')ask={kind:'web',text:String(i.url||t.title||'').slice(0,500)};
       else return false;
       if(nda.find(cwd)&&(ask.kind==='web'||ask.kind==='command'&&SENDS.test(ask.text)))return false;
-      if(ask.kind==='web'&&allow.every()==='all')return true;
-      if(ask.kind==='command'){if(allow.covers(cwd,ask.where,ask.text)||chatAll(run,ask.text)){await guardRisky(cwd,ask.text,b.name);return true}ask.always=allow.offer(cwd,ask.text,ask.where)}
+      if(ask.kind==='web'&&allow.free(run.chat))return true;
+      if(ask.kind==='command'){if(allow.covers(cwd,ask.where,ask.text,run.chat)||chatAll(run,ask.text)){await guardRisky(cwd,ask.text,b.name);return true}ask.always=allow.offer(cwd,ask.text,ask.where)}
       const id=String(t.toolCallId||randomBytes(6).toString('hex'));let done;const said=new Promise(r=>done=r),g={ask,said,done,value:null};run.gates.set(id,g);said.then(v=>g.value=v);
       send({ask:{id,...ask}});const v=await said;if(v==='always'&&ask.kind==='command')allow.add(cwd,ask.where,ask.text);
       return v!=='no';

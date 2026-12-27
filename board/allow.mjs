@@ -81,13 +81,18 @@ export function createAllow(file){
   let all={};try{const v=JSON.parse(fs.readFileSync(file,'utf8'));if(v&&typeof v==='object')all=v}catch{}
   const key=cwd=>path.resolve(cwd).toLowerCase(),word=(where,text)=>where+'\n'+text;
   const save=()=>{try{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify(all,null,1));fs.renameSync(file+'.tmp',file)}catch{}};
+  const jobs=new Set(); // Chats whose running work may use every command until it is done. Never saved here.
   const of=cwd=>Object.hasOwn(all,key(cwd))?all[key(cwd)]:{programs:[],exact:[]};
   return {
     // false: ask. true: only risky ones ask. 'all': nothing asks.
     every(on){if(typeof on==='boolean'||on==='all'){if(on)all['*']={every:on};else delete all['*'];save()}const v=all['*']?.every;return v==='all'?v:v===true},
+    job(chat,on){if(!chat)return false;if(on===true)jobs.add(chat);else if(on===false)jobs.delete(chat);return jobs.has(chat)},
+    jobs(off){if(off)jobs.clear();return jobs.size>0},
+    // Nothing asks: you chose that for everything, or for the work in this chat.
+    free(chat){return this.every()==='all'||jobs.has(chat)},
     // What the "Always" button would remember: programs, the exact words, or nothing for a risky command.
     offer(cwd,text,where=''){if(RISKY.test(text))return null;const p=!away(where)&&programs(text,cwd);return p?{programs:p}:{exact:true}},
-    covers(cwd,where,text){if(this.every()==='all')return true;if(RISKY.test(text))return false;if(!where&&(looks(text,cwd)||makes(text,cwd)))return true;if(this.every())return true;const r=of(cwd);if(r.exact.includes(word(where,text)))return true;const p=!away(where)&&programs(text,cwd);return !!p&&p.every(x=>r.programs.includes(x))},
+    covers(cwd,where,text,chat){if(this.free(chat))return true;if(RISKY.test(text))return false;if(!where&&(looks(text,cwd)||makes(text,cwd)))return true;if(this.every())return true;const r=of(cwd);if(r.exact.includes(word(where,text)))return true;const p=!away(where)&&programs(text,cwd);return !!p&&p.every(x=>r.programs.includes(x))},
     add(cwd,where,text){const o=this.offer(cwd,text,where);if(!o)return false;const r=structuredClone(of(cwd));if(o.programs)r.programs=[...new Set([...r.programs,...o.programs])].slice(-60);else r.exact=[...new Set([...r.exact,word(where,text)])].slice(-60);all[key(cwd)]=r;save();return true},
     list(cwd,remove){
       if(!cwd)return [];const r=of(cwd);

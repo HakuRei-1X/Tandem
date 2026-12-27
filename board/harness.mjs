@@ -48,7 +48,7 @@ export function targets(tool,input,root){
   return {paths:out};
 }
 const HIDDEN=/[\\/]\.(git|omp|claude|codex)([\\/]|$)/i; // Changing these could make a program run later without a question.
-export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>false,allow,dir,guard,exe,env,connect,local,spawn,kill,about}){
+export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>false,allow,dir,guard,exe,env,connect,local,spawn,kill,about,versionOf=()=>''}){
   const homes=new Set(),leaving=new Map(),runs=new Map(),bridges=new Map(),sessionEvery=new Set(),sessionLinks=new Set();let server=null,origin='';
   const text=async(req,max=64<<20)=>{const a=[];let n=0;for await(const c of req){n+=c.length;if(n>max)throw Error('Too large.');a.push(c)}return Buffer.concat(a).toString('utf8')};
   async function up(){
@@ -156,7 +156,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
     const link=/^mcp__(.+?)__(.+)$/i.exec(tool);
     if(link&&run.mcp?.has(link[1])){
       if(nda.find(run.cwd))return {no:'This project is under NDA, so connectors are off here.'};const no=closedCall('mcp__'+link[1],input||{},{cwd:run.cwd});if(no)return {no};
-      if(connectors.free?.(link[1])||allow.every()==='all'||sessionLinks.has(run.chat+'|'+link[1]))return {ok:true};
+      if(connectors.free?.(link[1])||allow.free(run.chat)||sessionLinks.has(run.chat+'|'+link[1]))return {ok:true};
       return {ask:{kind:'tool',name:link[1],text:link[1]+': '+link[2]+'\n'+JSON.stringify(input||{},null,1).slice(0,3000)}};
     }
     const need=Object.hasOwn(TOOLS,tool)?TOOLS[tool]:'';if(!need)return {no:'That tool is not available in Tandem.'};
@@ -212,9 +212,9 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
       const j=run.twice?.(tool,b.input)?{no:'You already did exactly this three times and nothing changed since. The answer is the same. Use what you have, or try something different.'}:judge(run,tool,b.input);
       if(j.no)return {allow:false,reason:j.no};
       if(j.ok)return {allow:true};
-      if(j.ask.kind==='command'&&allow.covers(run.cwd,j.ask.where,j.ask.text)){if(!run.yes.has(id))await guardRisky(run.cwd,j.ask.text,run.name);run.yes.add(id);return {allow:true}}
+      if(j.ask.kind==='command'&&allow.covers(run.cwd,j.ask.where,j.ask.text,run.chat)){if(!run.yes.has(id))await guardRisky(run.cwd,j.ask.text,run.name);run.yes.add(id);return {allow:true}}
       if(j.ask.kind==='command'&&chatAll(run,j.ask.text)){run.yes.add(id);return {allow:true}} // Allowed for this chat until Tandem restarts; risky commands still ask.
-      if(j.ask.kind==='web'&&allow.every()==='all'){run.yes.add(id);return {allow:true}}
+      if(j.ask.kind==='web'&&allow.free(run.chat)){run.yes.add(id);return {allow:true}}
       let done;const said=new Promise(r=>done=r);g={ask:j.ask,said,done,value:null};run.gates.set(id,g);said.then(v=>g.value=v);
       run.send({ask:{id,...j.ask,...(j.ask.kind==='command'?{always:allow.offer(run.cwd,j.ask.text,j.ask.where)}:{})}});
     }
@@ -239,7 +239,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
     let ctx=0,api='openai-completions';
     if(localSpec)ctx=localSpec.ctx||0;
     else{const l=at>0?await connect.limits(name.slice(0,at),name.slice(at+1)):{error:'Choose a model.'};if(l.error)return json({error:l.error},409);ctx=l.ctx;if(l.responses)api='openai-responses'}
-    const url=await up(),token=randomBytes(24).toString('hex'),own=path.join(dir,createHash('sha256').update((localSpec?'local:':'')+name).digest('hex').slice(0,12)),size=Math.min(ctx||32768,Number.isFinite(b.max)&&b.max>=12000?b.max:+b.fresh>=12000?+b.fresh:Infinity);
+    const url=await up(),token=randomBytes(24).toString('hex'),own=path.join(dir,createHash('sha256').update((localSpec?'local:':'')+name).digest('hex').slice(0,12)+(versionOf(program)?'-v'+versionOf(program):'')),size=Math.min(ctx||32768,Number.isFinite(b.max)&&b.max>=12000?b.max:+b.fresh>=12000?+b.fresh:Infinity);
     if(size<12000)return json({error:'This model reads '+size+' tokens at most, and tools need 12,000. Raise its context size, or switch Tools off for this chat.'},409);
     // Subagents each get a place of their own: two programs starting in one place at once get in each other's way.
     let home=own;if(b.kid){for(let i=1;homes.has(home=own+'-'+i);)i++;homes.add(home);res.once('close',()=>homes.delete(home));res.once('finish',()=>homes.delete(home))}
@@ -314,6 +314,8 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
   }
   return {turn,answer,limit,share:{runs,allow,chatAll,inside,hidden:HIDDEN,gate,meter,bridge,bridgeNow,up},allowed:(cwd,remove)=>allow.list(cwd,remove),
     // true: every command that is not risky runs without a question. 'all': every command does. What is asked at this moment is answered with it.
-    session(off){if(off){sessionEvery.clear();for(const r of runs.values())r.every=false}return sessionEvery.size>0||[...runs.values()].some(r=>r.every)},
+    session(off){if(off){sessionEvery.clear();allow.jobs(true);for(const r of runs.values())r.every=false}return allow.jobs()||sessionEvery.size>0||[...runs.values()].some(r=>r.every)},
+    // Every command in one chat, until its work is done. What it asks at this moment is answered with it.
+    job(chat,on){const now=allow.job(chat,on);if(on)for(const r of runs.values())if(r.chat===chat)for(const [id,g] of r.gates)if(!g.value&&['command','web','tool'].includes(g.ask.kind)){g.done('once');r.send({asked:{id,say:'once'}})}return now},free:chat=>allow.free(chat),
     every(on){const now=allow.every(on);if(on)for(const r of runs.values())for(const [id,g] of r.gates)if(!g.value&&(g.ask.kind==='command'&&allow.covers(r.cwd,g.ask.where,g.ask.text)||g.ask.kind==='web'&&now==='all')){g.done('once');r.send({asked:{id,say:'once'}})}return now},busy:()=>runs.size>0,ready:()=>!!exe(),stop(){for(const r of runs.values())r.over=true;server?.close()}};
 }

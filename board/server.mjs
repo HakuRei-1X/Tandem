@@ -13,6 +13,7 @@ import {createUsageHistory,codexLimits,claudeLimits,expireLimits} from './usage-
 import {createHarness,findOmp} from './harness.mjs';
 import {closed,closedCommand,codexLock,named} from './private.mjs';
 import {RISKY,createAllow} from './allow.mjs';
+import {createOmp,trial} from './omp.mjs';
 import {startCore, core} from './core.mjs';
 import {parallelPlan} from './parallel.mjs';
 import {extraTurn,extraPrompt,extrasBusy,editDiff,freshEnv,freshOf,FRESH_LEAST} from './extras.mjs';
@@ -83,7 +84,7 @@ startCore(HERE,PORT+4,{TANDEM_LOCAL_CHATS:path.join(HERE,'local-chats')});
 const localAgent=createAgent(path.join(place(process.env.LOCALAPPDATA||HOME,'Tandem'),'local-agent-'+PORT+'.json'));
 
 // ---------- config ----------
-function readCfg() {
+function readCfg(chosen=true) {
   const cfg = {
     claude_exe: findTool('claude'),
     codex_exe: findTool('codex'),
@@ -100,6 +101,7 @@ function readCfg() {
   } catch {}
   // A saved place that is gone, for example after the tool was updated or installed anew, must not hide the one that works.
   for (const n of ['codex', 'claude']) if (path.isAbsolute(cfg[n + '_exe'] || '') && !fs.existsSync(cfg[n + '_exe'])) { const f = findTool(n); if (path.isAbsolute(f)) cfg[n + '_exe'] = f; }
+  if (!chosen) return cfg; // Without the programs you picked yourself.
   const own = picked(); for (const n of ['codex', 'claude', 'opencode', 'omp', 'agy']) { const f = toolChoice.get(n, own); if (f) cfg[n + '_exe'] = f; }
   return cfg;
 }
@@ -138,8 +140,13 @@ const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 // Local llama.cpp models that can drive Claude Code / Codex, through the gateway in localproxy.mjs.
 const LOCAL_PORT = PORT + 3, LOCAL_KEY = crypto.randomUUID();
 startLocalProxy(LOCAL_PORT, LOCAL_KEY);
-const harness=createHarness({connectors:{tools:()=>mcp.tools(),use:(...x)=>mcp.use(...x),free:n=>mcp.free(n)},guardRisky:(...x)=>care.guard(...x),trim:()=>trimOn,allow:createAllow(path.join(HERE,'harness','allowed.json')),dir:path.join(HERE,'harness'),guard:path.join(HERE,'harness-guard.mjs'),exe:()=>findOmp(process.env,readCfg().omp_exe),env:cliEnv,connect,spawn,about:ABOUT,
+const harness=createHarness({connectors:{tools:()=>mcp.tools(),use:(...x)=>mcp.use(...x),free:n=>mcp.free(n)},guardRisky:(...x)=>care.guard(...x),trim:()=>trimOn,allow:createAllow(path.join(HERE,'harness','allowed.json')),dir:path.join(HERE,'harness'),guard:path.join(HERE,'harness-guard.mjs'),versionOf:f=>omp.mine(f),exe:()=>findOmp(process.env,readCfg().omp_exe),env:cliEnv,connect,spawn,about:ABOUT,
   local:s=>({id:s.id,base:'http://127.0.0.1:'+LOCAL_PORT,key:LOCAL_KEY}),kill:p=>{try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}}});
+// Versions of omp: looked for once a day, added only when you choose one.
+const omp=createOmp({dir:path.join(HERE,'omp-versions'),choice:f=>f===undefined?toolChoice.get('omp'):toolChoice.set('omp',f),own:()=>findOmp(process.env,readCfg(false).omp_exe),busy:()=>harness.busy(),news:v=>emitLocal({t:'omp',version:v}),
+  exec:(f,args)=>new Promise(ok=>cp.execFile(f,args,{windowsHide:true,timeout:60000,env:cliEnv()},(e,out)=>ok({out:String(out||'')}))),
+  test:f=>trial(f,{guard:path.join(HERE,'harness-guard.mjs'),env:cliEnv,spawn,kill:p=>{try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}}})});
+setTimeout(()=>omp.auto(),90000).unref();setInterval(()=>omp.auto(),3600000).unref();
 const kept=createKept({here:HERE});
 const care=createCare({here:HERE,spawn,ckpt,every:()=>harness.every(),chatLog:{list:()=>chatLog.list(),handle:b=>chatLog.handle(b)},flush:()=>flushState(),wallInUse:()=>[...wallUsed]});
 const project=createProject({here:HERE,spawn,run:(...x)=>run(...x),ckpt,nda,tools:()=>{const c=readCfg();return {claude:c.claude_exe,codex:c.codex_exe}}});
@@ -804,7 +811,7 @@ function start(a, job, kind = 'chat', pcOnce = false) {
     turn:++seq,state:'working',stateText:'Working',activity:'',liveModel:policy.model||''});
   const activeMessage = job.msgId && hist[a.key].find(m=>m.id===job.msgId);
   if (activeMessage) { activeMessage.current=true; updMsg(a,activeMessage); }
-  const r=a.run={turn,policy,isolated,cur:null,streamed:new Set(),cmds:new Map(),approvals:new Map(),finished:false};
+  const r=a.run={turn,policy,isolated,cur:null,streamed:new Set(),cmds:new Map(),approvals:new Map(),finished:false,tab:job.source==='desktop'?job.chat||'':''};
   const ask=(id,title,details,answer,cmd)=>requestApproval(a,id,title,details,answer,cmd);
   emitAgent(a);
   p.on('error',e=>{a.errTail=clean(e.message);});
@@ -886,9 +893,9 @@ function requestApproval(a,id,title,details,answer,cmd) {
   if (a.run.policy.chat || a.stopping || requests.has(id)) return answer(false);
   if(cmd&&closedCommand(cmd,{cwd:agentCwd(a)})){addMsg(a,{role:'note',text:'Refused: this would open private files.'});return answer(false)}
   if(a.run.policy.pc&&/^mcp__tandem-pc__/.test(title))return answer(true); // The user confirmed this one task.
-  const link=/^mcp__(.+?)__/.exec(title)?.[1];if(link&&mcp.names().includes(link)&&(mcp.free(link)||harness.every()==='all')&&a.run.policy.source!=='discord'&&!nda.find(agentCwd(a)))return answer(true); // A connector you said need not ask.
+  const link=/^mcp__(.+?)__/.exec(title)?.[1];if(link&&mcp.names().includes(link)&&(mcp.free(link)||harness.free(a.run.tab))&&a.run.policy.source!=='discord'&&!nda.find(agentCwd(a)))return answer(true); // A connector you said need not ask.
   const rule=ruleFor(title,cmd,details,agentCwd(a));
-  if (a.run.policy.source!=='discord' && (cmd&&harness.every()==='all' || rule.id==='all-commands'&&(harness.every()||chatEvery(a)) || ruleAllowed(allowRules[ruleKey(a)]||[],rule))) { autoNote(a,rule.label); if(!cmd)return answer(true); return void care.guard(agentCwd(a),cmd,a.name).catch(()=>{}).then(()=>answer(true)); }
+  if (a.run.policy.source!=='discord' && (cmd&&harness.free(a.run.tab) || rule.id==='all-commands'&&(harness.every()||chatEvery(a)) || ruleAllowed(allowRules[ruleKey(a)]||[],rule))) { autoNote(a,rule.label); if(!cmd)return answer(true); return void care.guard(agentCwd(a),cmd,a.name).catch(()=>{}).then(()=>answer(true)); }
   const key=crypto.randomUUID(), view={key,agent:a.key,title:clean(title,150),details:clean(details,12000),cwd:agentCwd(a),source:a.run.policy.source,rule:rule.label,command:rule.id==='all-commands',cmd:!!cmd};
   const request={id,key,view,answer,rule};
   requests.set(id,request); approvalViews.set(key,view);
@@ -2389,6 +2396,11 @@ const answerTo = async (req, res) => {
         harness.every(b.every);
         if(b.every)for(const a of Object.values(agents))if(a.run&&a.run.policy.source!=='discord')for(const r of [...a.run.approvals.values()])if(r.rule.id==='all-commands'||b.every==='all'&&r.view.cmd)dismissApproval(a,r,true);
       }
+      if(b.job&&typeof b.job.on==='boolean'&&/^[a-z0-9]{4,40}$/.test(b.job.chat)){
+        if(b.job.on&&b.confirmed!==true)return json({error:'Confirm this in Tandem.'},403);
+        harness.job(b.job.chat,b.job.on);
+        if(b.job.on)for(const a of Object.values(agents))if(a.run?.tab===b.job.chat)for(const r of [...a.run.approvals.values()])if(r.view.cmd)dismissApproval(a,r,true);
+      }
       if(typeof b.trim==='boolean'){trimOn=b.trim;flushState()}
       if(typeof b.checkpoints==='boolean'){ckptOn=b.checkpoints;ckpt.setOn(ckptOn);flushState()}
       if(b.clear){allowRules={};try{fs.writeFileSync(RULES_FILE,'{}');}catch{}}
@@ -2782,7 +2794,18 @@ case '/turn-changes': {
     case '/usagecheck': { claudeUsageCheck(); return json({ ok: true }); }
     case '/setup': {
       if (!local) return json({ error: 'Desktop only' }, 403);
-      try { const r = await setup(b); if (r.codex?.installed) codexReady(r.codex); if (/^(?:job|answer|files|folders)$/.test(b.action)) return json(r); if (b.only === 'gh' || !b.only) ghChecked = 0; if (b.only === 'claude' || !b.only && !b.action) askVersion(); return json(r); } catch (e) { return json({ error: e.message }); }
+      try { const r = await setup(b); if (r.codex?.installed) codexReady(r.codex); if (r.omp?.installed) r.omp.newer = omp.newer(r.omp.version); if (/^(?:job|answer|files|folders)$/.test(b.action)) return json(r); if (b.only === 'gh' || !b.only) ghChecked = 0; if (b.only === 'claude' || !b.only && !b.action) askVersion(); return json(r); } catch (e) { return json({ error: e.message }); }
+    }
+    case '/omp': {
+      if (!local) return json({ error: 'Desktop only' }, 403);
+      try {
+        if (b.action === 'list') return json(await omp.overview(!!b.force));
+        if (b.action === 'work') return json({ work: omp.state() });
+        if (b.action === 'use') return json(await omp.use(String(b.id || '')));
+        if (b.action === 'remove') return json(await omp.remove(String(b.id || '')));
+        if (b.action === 'cancel') return json(omp.cancel());
+        return json({ error: 'Unknown action' }, 400);
+      } catch (e) { return json({ error: e.name === 'TimeoutError' || e.message === 'fetch failed' ? 'Could not reach GitHub.' : e.message }); }
     }
     case '/tandem-github': {
       if (!local) return json({ error: 'Desktop only' }, 403);
@@ -2937,7 +2960,7 @@ server.listen(PORT, '127.0.0.1', () => { if (!argv.includes('--no-window')) open
 // index.html changes: tell open pages to reload. server.mjs changes: restart once no agent is working.
 const mtime = f => { try { return fs.statSync(path.join(HERE, f)).mtimeMs; } catch { return 0; } };
 const uiVersion=()=>['index.html','usage.js','home-hexes.js','usage.css','draw.js','daily.js','go.js','daily.css','work.js','work.css','browse.js','browse.css','guide.js','guide.css','display.js','display.css','surface.js','archive.js','fun.js','fun.css','picker.js','picker.css','spelling.js','asks.js','asks.css','tabs.js','tabs.css','menus.js','menus.css','plus.js','media.js','plus.css','care.js','project.js','pages.js','flow.js','lab.js','lab.css','studio.js','studio.css','versions.js','versions.css','welcome.js','welcome.css','profiles.js','ai.js','ai.css','connect.js','team-view.js','team-view.css','carousel.js','team-dialog.js','team-dialog.css'].map(mtime).join('/');
-const serverVersion=()=>['server.mjs','connect.mjs','setup.mjs','jobs.mjs','steer.mjs','opencode.mjs','antigravity.mjs','learn.mjs','recall.mjs','harness.mjs','harness-guard.mjs','allow.mjs','providers.mjs','shellwords.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs','lab.mjs','studio.mjs','studio-desk.mjs','bigsafe.mjs','site.mjs','hunt.mjs','project.mjs','pc.mjs','kids.mjs','mcp.mjs','trim.mjs','subs.mjs'].map(mtime).join('/');
+const serverVersion=()=>['server.mjs','connect.mjs','setup.mjs','jobs.mjs','steer.mjs','opencode.mjs','antigravity.mjs','learn.mjs','recall.mjs','harness.mjs','harness-guard.mjs','allow.mjs','omp.mjs','providers.mjs','shellwords.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs','lab.mjs','studio.mjs','studio-desk.mjs','bigsafe.mjs','site.mjs','hunt.mjs','project.mjs','pc.mjs','kids.mjs','mcp.mjs','trim.mjs','subs.mjs'].map(mtime).join('/');
 // Esc pressed during full computer use: pc-mcp writes a stop file. Stop that turn and switch control off.
 function pcStopFile(a) { return path.join(HERE, 'pc-stop-' + a.key + '.flag'); }
 setInterval(() => { for (const a of Object.values(agents)) if (a.computerUse && fs.existsSync(pcStopFile(a))) {

@@ -51,6 +51,7 @@
     if(waiting===r.id)return {text:s.installed?'Signing in…':'Installing…',wait:1,act:'Check again'};
     if(!s.installed)return {text:'Not installed',act:'Install',tip:r.from==='winget'?'Installs it with Windows Package Manager':'Runs the official installer from '+r.from};
     if(s.signedIn===false)return {text:'Not signed in',act:'Sign in',tip:'You sign in on '+r.name+"'s own page"};
+    if(r.id==='omp')return {ok:1,text:s.newer?s.newer+' is out':'Ready'+(s.version?' · '+s.version:''),act:'Versions',tip:'Choose a version or go back to an earlier one'};
     return {ok:1,text:(r.id==='gh'&&s.login?'@'+s.login:s.signedIn===null?'Installed':'Ready')};
   }
   const s0=id=>state[id]&&!state[id].failed&&waiting!==id;
@@ -100,6 +101,7 @@
       const d=id==='cloud'?$('#connectDlg'):$('#localChat');d.addEventListener('close',()=>check(id),{once:true});
       return id==='cloud'?window.tandemConnect.show():window.openLocalLLM(true);
     }
+    if(id==='omp'&&state.omp.installed&&waiting!==id){window.tandemPlus.care.ompVersions();const top=[...document.querySelectorAll('dialog[open]')].at(-1);if(top&&top!==dlg)top.addEventListener('close',()=>check(id),{once:true});return}
     if(waiting===id){clearTimeout(timer);waiting='';return check(id)}
     const s=state[id],r=await call({action:s.installed?'login':'install',id,window:id==='agy'&&s.installed||undefined});
     if(r.page){post('/openext',{target:r.page});return fail(Error('Windows Package Manager is not on this PC, so the download page is opening instead.'))}

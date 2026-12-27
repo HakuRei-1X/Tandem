@@ -28,6 +28,7 @@ async function turn(prompt,{canEdit,model,t,tool,askPermission}){
   if(/You keep a small memory/.test(prompt)){const talk=prompt.split('[Conversation]')[1],f=[...talk.matchAll(/USER: .*?KEEP (\w+) ([^\n]+)/g)].map(m=>({text:m[2],about:m[1]})),rm=[...talk.matchAll(/USER: .*?DROP (\w+)/g)].map(m=>(prompt.match(new RegExp('^(\\w{4,6}) \\(\\w+\\) .*'+m[1],'m'))||[])[1]).filter(Boolean);text='Sure!\n'+JSON.stringify({add:f,remove:rm})}
   else if(/SHOWIT (\S+)/.test(s))text='Here it is.\n\nSHOW: '+s.match(/SHOWIT (\S+)/).pop();
   else if(/WROTE (\S+)/.test(s)){const n=[...s.matchAll(/WROTE (\S+)/g)].pop()[1];await tool('Write',{file_path:path.join(cwd,n),content:'x'},true);text='I built it.'}
+  else if(/\bRISKYASK\b/.test(s)&&askPermission){const a=[];for(let i=1;i<4;i++){a.push(await askPermission('rm -r old'+i)?'yes':'no');await sleep(300)}text='Risky '+a.join(' ')+'.'} // Three commands that always ask.
   else if(/\bASK_PERMISSION\b/.test(s)&&askPermission)text='Permission '+(await askPermission()?'allowed':'denied')+'.';
   else if(/\bASK_USER\b/.test(s)&&toolsEnv())text='You answered: '+await askTandem();
   else if(/MAKEPAGE/.test(s)&&role==='builder'){const f=path.join(cwd,'index.html');fs.writeFileSync(f,'<meta name=viewport content="width=device-width"><h1>Team '+Date.now()+'</h1><button onclick="nope.go()">Press</button>');await tool('Write',{file_path:f,content:'x'},true);text='I built it.'}
@@ -36,6 +37,7 @@ async function turn(prompt,{canEdit,model,t,tool,askPermission}){
   else if(role==='planner'){await tool('Glob',{pattern:'**/*'},true);text=/\bFORGOTTASKS\b/.test(s)&&!s.includes('[It has no tasks block')?'My plan: make one file. Do you approve it?':/\bNOTASKS\b/.test(s)?'No code changes are needed.':'Here is the plan.\n\n'+fence(PLAN)}
   else if(role==='auditor'){await tool('Read',{file_path:path.join(cwd,'task1.txt')},fs.existsSync(path.join(cwd,'task1.txt')));text=audit(s)}
   else if(role==='builder'){
+    if(/\bRISKYJOB\b/.test(s)&&askPermission)await askPermission('rm -r old');
     // The task names its file; prefer a "Task" section over the overall goal above it.
     const names=[...s.matchAll(/\b(task\d+\.txt)\b/g)].map(m=>m[1]),name=(s.match(/\btask\b[^\n]*?\b(task\d+\.txt)\b/i)||[])[1]||names[0]||'built.txt',file=path.join(cwd,name);
     if(!canEdit)text='I have no edit tools.';
@@ -89,7 +91,7 @@ if(who==='claude'){
       const text=await turn(prompt,{canEdit,model:process.env.ANTHROPIC_MODEL||model,
         t:async w=>{start();ev({type:'content_block_delta',index:0,delta:{type:'text_delta',text:w}})},
         tool:async(name,input,ok)=>{const tid='toolu_'+(++k)+'_'+mid.slice(4,10);out({type:'assistant',message:{id:mid+'t'+k,content:[{type:'tool_use',id:tid,name,input}]}});await sleep(120);out({type:'user',message:{content:[{type:'tool_result',tool_use_id:tid,content:ok?'ok':'File not found',is_error:!ok}]}})},
-        askPermission:host?()=>new Promise(r=>{const rid='req'+(++n);waits.set(rid,r);out({type:'control_request',request_id:rid,request:{subtype:'can_use_tool',tool_name:'Bash',input:{command:'npm run fake-build'},description:'Run the fake build'}})}):null});
+        askPermission:host?(cmd='npm run fake-build')=>new Promise(r=>{const rid='req'+(++n);waits.set(rid,r);out({type:'control_request',request_id:rid,request:{subtype:'can_use_tool',tool_name:'Bash',input:{command:cmd},description:'Run the fake build'}})}):null});
       if(open)ev({type:'content_block_stop',index:0});
       out({type:'assistant',message:{id:mid,content:[{type:'text',text}],usage:{input_tokens:10,output_tokens:5}}});
       if(keep)append(file,{type:'assistant',cwd,sessionId:id,message:{role:'assistant',content:[{type:'text',text}]}});
@@ -152,7 +154,7 @@ if(who==='claude'){
     let k=0;try{const text=await turn(prompt,{canEdit:opts.sandbox!=='read-only',model:opts.model||'codex-default',t:async w=>note('item/agentMessage/delta',{itemId:'m1',delta:w}),
       tool:async(name,input,good)=>{const iid='c'+(++k),edit=/Edit|Write/.test(name),item=edit?{id:iid,type:'fileChange',changes:[{path:input.file_path,kind:{type:'update'},diff:'+line'}]}:{id:iid,type:'commandExecution',command:name+' '+(input.file_path||input.pattern)};
         note('item/started',{item:{...item,status:'inProgress'}});await sleep(120);note('item/completed',{item:{...item,status:good?'completed':'failed',exitCode:edit?undefined:good?0:1}})},
-      askPermission:()=>new Promise(r=>{const q=++rid;waits.set(q,r);out({id:q,method:'item/commandExecution/requestApproval',params:{itemId:'x',cwd,command:'npm run fake-build',reason:'Run the fake build'}})})});
+      askPermission:(cmd='npm run fake-build')=>new Promise(r=>{const q=++rid;waits.set(q,r);out({id:q,method:'item/commandExecution/requestApproval',params:{itemId:'x',cwd,command:cmd,reason:'Run the fake build'}})})});
       note('item/completed',{item:{id:'m1',type:'agentMessage',text}});rec('assistant',text);note('turn/completed',{turn:{id:turnId,status:'completed'}});
     }catch(e){note('turn/completed',{turn:{id:turnId,status:'failed',error:{message:e.message}}})}
   });

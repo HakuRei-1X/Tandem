@@ -1539,6 +1539,15 @@
   }
   const mark=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>>>0;return s.length+'.'+h.toString(36)};
   const learning=new Map();
+  // Every command in this chat without a question, until its work is done. Kept here too, so Carry on after a restart still has it.
+  const freeJobs=()=>{try{return JSON.parse(localStorage.tandemJobFree||'[]')}catch{return []}},isFree=t=>freeJobs().includes(t.id);
+  const keepFree=(t,on)=>{const l=freeJobs().filter(x=>x!==t.id);localStorage.tandemJobFree=JSON.stringify(on?[...l,t.id].slice(-20):l)};
+  async function freeJob(t,on){
+    try{const d=await(await post('/allowrules',{job:{chat:t.id,on},confirmed:on})).json();if(d.error)throw Error(d.error);return true}catch(e){if(on)toast(e.message||'Cannot reach Tandem.');return false}
+  }
+  async function allowJob(t){if(!t||!runs.has(t.id))return;keepFree(t,true);if(await freeJob(t,true))toast('Every command runs without asking until this is done.');else keepFree(t,false)}
+  const allowAgentJob=k=>allowJob([...runs.keys()].map(tab).find(t=>t?.msgs.some(m=>m.streaming&&memberOf(t,m)?.kind==='agent'&&memberOf(t,m).provider===k)));
+  const JOB_TIP='Every command in this chat, also deleting and pushing, until this work is done. Then it asks again. Private files stay closed.';
   function newRun(t){
     learning.get(t.id)?.abort();
     const r={ctls:new Set(),by:new Map(),stopped:false,gate:null,stop(user){r.stopped=true;r.gate?.done({stop:true});r.wake?.();for(const c of r.ctls)c.abort();if(user&&t.queue?.length){t.held=true;toast('Stopped. Your queued messages are on hold.')}}};
@@ -1604,8 +1613,10 @@
     r.live=live||(job.win?null:{job:{text:job.text,targets:job.targets.map(m=>m.id),rounds:job.rounds,team:job.team,tasks:job.tasks,goal:job.goal,again:job.again,pc:job.pc,...(job.pics&&JSON.stringify(job.pics).length<1.5e6?{pics:job.pics}:{})},members:members(t).map(plain),setup:job.team?structuredClone(t.team):undefined,last:t.msgs.at(-1)?.id,at:Date.now(),turns:[],api:[],gates:[],give:{},skip:{}});
     r.count={};r.apis=r.gates=0;saveLive();paintSide();paintPage();
     for(const q of live?.side||[])if(!q.done)sideGo(t,r,q); // Questions that were being answered when the page reloaded.
+    if(!live&&!job.goal)keepFree(t,false); // New work starts with your usual rules. Only the same work going on keeps its yes.
     (async()=>{
       try{
+        if(isFree(t))await freeJob(t,true);
         if(job.team&&r.live.setup?.flow?.on)await flowRun(t,job.goal||job.text,r,job.pics,job.again);
         else if(job.team){await teamRun(t,job.goal||job.text,r,job.pics,job.tasks);if((!t.pipe||r.told)&&!r.stopped&&t.type==='group')await answerMentions(t,r,old)}
         else if(job.text&&!job.pc&&saving(t,job.targets)){await saverRun(t,job.text,r,add)}
@@ -1619,6 +1630,7 @@
       }catch(e){t.msgs.push({id:uid('m'),time:Date.now(),who:'tandem',label:'Team',provider:'local',model:'',text:'',error:e.message});if(t.pipe)t.pipe.stage='failed'}
       finally{
         while(r.asking&&!r.stopped){const a=r.asking;await a;if(a===r.asking)break}
+        if(isFree(t)&&(runs.get(t.id)===r||!runs.has(t.id))){await freeJob(t,false);if(!r.stopped&&t.pipe?.stage!=='failed'&&t.flow?.stage!=='run')keepFree(t,false)}
         keepWishes(t,r);
         // When you sent something new that stopped this, the board may already belong to the next run.
         if(runs.get(t.id)===r||!runs.get(t.id)?.live?.setup){if(r.stopped&&t.pipe&&!['done','failed'].includes(t.pipe.stage))t.pipe.stage='stopped';if(t.flow?.stage==='run')t.flow.stage=r.stopped?'stopped':'failed'}
@@ -2220,6 +2232,7 @@
     }
     if(a.kind==='tool')button('Allow in this chat','Every use of this connector in this chat, until Tandem is closed.',say('session'));
     if(a.kind==='command')button('Allow every command','Never ask before a command again, in every project and for every model. Change it in Permissions.',()=>window.tandemPermits.setEvery('all'));
+    if(a.kind==='command'&&(!always||runs.get(cur()?.id)?.live?.setup))button('Allow all until it is done',JOB_TIP,()=>allowJob(cur()));
     button(a.kind==='command'?'Run once':'Allow','',say('once'),true);return g;
   }
   function paintAsks(t){
@@ -2231,7 +2244,8 @@
       const key='gate'+t.id+gate.id;let g=old.get(key);
       if(!g){
         g=document.createElement('div');g.key=key;g.className='cxGate';g.innerHTML='<b>Build this plan?</b><span>Or type what to change below.</span><button type="button">Cancel</button><button type="button" class="go">Build it</button>';if(gate.flow){$('b',g).textContent=gate.flow+' is done. Go on?';$('.go',g).textContent='Go on'}
-        const [no,yes]=$$('button',g);no.onclick=()=>runs.get(t.id)?.stop(true);yes.onclick=()=>runs.get(t.id)?.gate?.done({ok:true});
+        const [no,yes]=$$('button',g),free=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.checked=isFree(t);free.className='cxFree';free.title=JOB_TIP;free.append(box,'Run every command without asking until it is done');g.append(free);
+        no.onclick=()=>runs.get(t.id)?.stop(true);yes.onclick=async()=>{yes.disabled=true;if(box.checked!==isFree(t)){if(box.checked)await allowJob(t);else{keepFree(t,false);await freeJob(t,false)}}runs.get(t.id)?.gate?.done({ok:true})};
       }
       want.push(g);
     }
@@ -3302,7 +3316,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     target.stick=false;e.scrollIntoView({block:'center',inline:'nearest'});e.classList.add('cxFound');setTimeout(()=>e.classList.remove('cxFound'),2500);
   };
   const recalled=d=>{const t=tab(d.chat),m=t?.msgs.find(x=>x.id===d.msg);if(!m)return;m.recall=d.from.join(', ').slice(0,200);draw(m)};
-  window.tandemTabs={recalled,kit:{asks,home,room:roomFor,mode:toolMode,send,turn,newRun,runs,stopOne,doing,edit:workEdit,repaint:paintPage,past:goOn,members,openMenu,choices,plain,haiku,takeFiles,jumpTo,setFolder,agentMember,feed,jump,addText,unread,mark:id=>{if(tab(id)){unread.add(id);paintSide()}},side:paintSide,closeChat,reopenChat,hasDraft,waiting,addProject,reuseSetup,drop,redraw:()=>{rememberDraft();els.clear();paneEls.clear();col.replaceChildren();paintPage()}},hue,doing,permits,attach,computer,box,showPanel:()=>{if(panelOff('cxLog'))setPanel('cxLog',true)},working:k=>[...runs.keys()].some(id=>tab(id)&&members(tab(id)).some(m=>m.provider===k&&m.kind==='agent')),get cwd(){return cur()?.cwd||''},get waiting(){return [...clips.values()].some(a=>a.pics.length||a.files.length||a.texts.length||a.wait)},has:k=>!!cur()&&members(cur()).some(m=>m.kind==='agent'&&m.provider===k),invite:k=>{const t=cur();if(t&&!busyChat(t))addModel(t,agentMember(k))},newChat,setMembers,persist,paint:paintPage,uses:paintUses,get unified(){return cxView()==='unified'},find:tab,open,enter,older,get active(){return showing()?T.active:''},tabs:()=>T.tabs,create,combine,flush,markdown};
+  window.tandemTabs={recalled,allowAgentJob,kit:{asks,home,room:roomFor,mode:toolMode,send,turn,newRun,runs,stopOne,doing,edit:workEdit,repaint:paintPage,past:goOn,members,openMenu,choices,plain,haiku,takeFiles,jumpTo,setFolder,agentMember,feed,jump,addText,unread,mark:id=>{if(tab(id)){unread.add(id);paintSide()}},side:paintSide,closeChat,reopenChat,hasDraft,waiting,addProject,reuseSetup,drop,redraw:()=>{rememberDraft();els.clear();paneEls.clear();col.replaceChildren();paintPage()}},hue,doing,permits,attach,computer,box,showPanel:()=>{if(panelOff('cxLog'))setPanel('cxLog',true)},working:k=>[...runs.keys()].some(id=>tab(id)&&members(tab(id)).some(m=>m.provider===k&&m.kind==='agent')),get cwd(){return cur()?.cwd||''},get waiting(){return [...clips.values()].some(a=>a.pics.length||a.files.length||a.texts.length||a.wait)},has:k=>!!cur()&&members(cur()).some(m=>m.kind==='agent'&&m.provider===k),invite:k=>{const t=cur();if(t&&!busyChat(t))addModel(t,agentMember(k))},newChat,setMembers,persist,paint:paintPage,uses:paintUses,get unified(){return cxView()==='unified'},find:tab,open,enter,older,get active(){return showing()?T.active:''},tabs:()=>T.tabs,create,combine,flush,markdown};
 
   // Opens the chat used last (or a new one). Never closes the main menu if that is showing.
   const begin=()=>{const id=[T.active,saved.active].find(x=>x&&tab(x))||sorted().find(t=>!t.closed)?.id;if(id)open(id);else newChat()};
