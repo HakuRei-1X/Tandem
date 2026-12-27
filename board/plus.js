@@ -15,7 +15,7 @@
   // ---------- pinned rules ----------
   function pin(t,text){
     text=String(text||'').trim().slice(0,1000);if(!text)return;t.rules||=[];
-    if(t.rules.includes(text))return toast('That rule is pinned already.');if(t.rules.length>=12)return toast('12 rules at most. Remove one first.');
+    if(t.rules.includes(text))return toast('That rule is pinned already.');if(t.rules.length>=20)return toast('20 rules at most. Remove one first.');
     t.rules.push(text);T().persist(t);T().paint();toast('Pinned. Every model in this chat gets this rule with each message.');
   }
   function rules(t){
@@ -146,10 +146,21 @@
     const a=l[0],b=l.at(-1),pace=(b[1]-a[1])/(b[0]-a[0]);if(b[0]-a[0]<600000||pace<=0)return '';
     const at=Date.now()+(1-u.five)/pace,reset=+u.fiveReset*(u.fiveReset<1e12?1000:1);return reset&&at>=reset?'Lasts until it resets at '+hhmm(reset):'At this pace, used up around '+hhmm(at);
   }
+  // The first limit that will run out before it resets, for the small window. Said once in the app when less than an hour is left.
+  function runsOut(){
+    for(const k of ['claude','codex']){const x=forecast(k);if(x.startsWith('At this pace'))return (k==='codex'?'Codex':'Claude')+': '+x.replace(/^At/,'at')}return '';
+  }
+  function warnPace(){
+    for(const k of ['claude','codex']){
+      const u=S.agents?.[k]?.usage,l=read('tandemPace',{})[k]||[];if(!forecast(k).startsWith('At this pace'))continue;
+      const a=l[0],b=l.at(-1),left=(1-u.five)/((b[1]-a[1])/(b[0]-a[0])),told=read('tandemPaceTold',{});if(left>3600000||told[k]===u.fiveReset)continue;
+      told[k]=u.fiveReset;save('tandemPaceTold',told);toast((k==='codex'?'Codex':'Claude')+' runs out around '+hhmm(Date.now()+left)+' at this pace. It resets at '+hhmm(+u.fiveReset*(u.fiveReset<1e12?1000:1))+'.');
+    }
+  }
   function pace(){
     const all=read('tandemPace',{});let ch=false;
     for(const k of ['codex','claude']){const v=S.agents?.[k]?.usage?.five;if(!(v>=0))continue;let l=(all[k]||[]).filter(x=>Date.now()-x[0]<3600000);if(l.length&&v<l.at(-1)[1])l=[];if(!l.length||Date.now()-l.at(-1)[0]>=120000){l.push([Date.now(),v]);ch=true}all[k]=l}
-    if(ch)save('tandemPace',all);
+    if(ch){save('tandemPace',all);warnPace()}
   }
 
   // ---------- send later ----------
@@ -290,5 +301,5 @@
       if(m.streaming&&!m.asks?.length&&Date.now()-(m.heard||m.time)>300000&&!told.has(m.id)){told.add(m.id);const text=m.label+' has been silent for 5 minutes. Press Stop, then Retry, if it does not go on.';document.hasFocus()?toast(text):tell(t.name+' may be stuck',text)}
     }
   },15000);
-  window.tandemPlus={settingsPage:settings,buttons,command,before,done,menu,forecast,dialog,quiet,small,put,show,tell,el,btn,oneLine,autoPick,due,newSubject,top:[],settings:more,items:flat,recentTools,items0:{push:(...l)=>{for(const x of l){PLACE[x[0]]=x[4];ITEMS.push(x.slice(0,4))}}},groups:[{id:'gProject',label:'Project',hint:'Apps, notes and sharing',items:[]},{id:'gTandem',label:'Tandem',hint:'Backup, safety and help',items:[]}],COMMANDS};
+  window.tandemPlus={settingsPage:settings,buttons,command,before,done,menu,forecast,runsOut,dialog,quiet,small,put,show,tell,el,btn,oneLine,autoPick,due,newSubject,top:[],settings:more,items:flat,recentTools,items0:{push:(...l)=>{for(const x of l){PLACE[x[0]]=x[4];ITEMS.push(x.slice(0,4))}}},groups:[{id:'gProject',label:'Project',hint:'Apps, notes and sharing',items:[]},{id:'gTandem',label:'Tandem',hint:'Backup, safety and help',items:[]}],COMMANDS};
 })();

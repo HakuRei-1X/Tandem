@@ -1,0 +1,18 @@
+// Autopilot works toward a goal over several rounds. node pilot.mjs <port> one|team
+import {start} from './launch.mjs';import {open} from './page.mjs';
+const kind=process.argv[3]||'one';let n=0,bad=0;const ok=(v,l,x='')=>{v?n++:bad++;console.log((v?'PASS ':'FAIL ')+l+(v?'':' '+(JSON.stringify(x)||'').slice(0,1800)))},sl=ms=>new Promise(r=>setTimeout(r,ms));
+const t=await start({port:+process.argv[2]}),p=await open(t,{width:1300,height:850}),cur='tandemTabs.find(tandemTabs.active)';
+const C={id:'claude|claude-opus-5-6',kind:'model',provider:'claude',model:'claude-opus-5-6',label:'Opus'},S={...C,id:'claude|claude-sonnet-5-6',model:'claude-sonnet-5-6',label:'Sonnet'},X={id:'codex|gpt-test-a',kind:'model',provider:'codex',model:'gpt-test-a',label:'Astra'};
+const chat=(m,more='')=>p.eval(`(()=>{tandemTabs.newChat();const t=${cur};tandemTabs.setMembers(t,${JSON.stringify(m)});t.cwd=${JSON.stringify(t.project)};t.tools='edit';${more}tandemTabs.persist(t);tandemTabs.paint()})()`);
+const pilot=async g=>{await p.eval(`tandemPlus.project.autopilot(${cur})`);await sl(300);await p.eval(`(()=>{const a=document.querySelector('textarea.plWide');a.value=${JSON.stringify(g)};[...a.closest('dialog,.modal,section,div').parentElement.querySelectorAll('button')].find(b=>b.textContent==='Start').click()})()`);await sl(500)};
+const idle=async()=>{for(let q=0,i=0;i<200&&q<8;i++){q=await p.eval(`tandemTabs.kit.runs.has(tandemTabs.active)`)?0:q+1;await sl(250)}},msgs=()=>p.eval(cur+".msgs.map(m=>m.label+(m.role?'/'+m.role:'')+': '+String(m.text||m.error||'').slice(0,160))"),auto=()=>p.eval(`JSON.stringify(${cur}.auto||null)`);
+try{await p.waitFor('window.tandemTabs&&tandemTabs.active&&TOKEN');await sl(900);
+  if(kind==='one'){
+    for(const [m,l] of [[[C],'Claude'],[[X],'Codex'],[[C,X],'two models']]){await chat(m);await pilot('PILOTJOB build the shop');await idle();const l2=await msgs();ok(l2.filter(x=>/pilot part/.test(x)).length>=3&&l2.some(x=>/GOAL DONE/.test(x)&&!/^You/.test(x))&&await auto()==='null',l+': goes on until the goal is done',[l2,await auto()])}
+    await chat([C]);await pilot('PILOTSTUCK do it');await idle();ok((await msgs()).length===3&&/needs your help/.test((await msgs()).at(-1))&&await auto()==='null','it stops when it is blocked',[await msgs(),await auto()]);
+    await chat([C]);await pilot('PILOTMORE do it');await idle();ok((await msgs()).filter(x=>/pilot part/.test(x)).length===5&&await auto()==='null','it ends after its rounds',[await msgs(),await auto()]);
+  }else{const T="t.mode='team';t.team={planner:'claude|claude-opus-5-6',builders:['claude|claude-sonnet-5-6'],auditor:'claude|claude-opus-5-6',approve:true,fixes:0};";
+    await chat([C,S],T);await pilot('Build the shop page and check it');await idle();const l=await msgs(),stage=await p.eval(cur+'.pipe?.stage');ok(stage==='done'&&await auto()==='null'&&/goal is reached/.test(l.at(-1)),'a team that asks about plans goes on by itself, and stops when the check passes',[stage,l]);ok(l.filter(x=>/^You: Autopilot, round/.test(x)).length===0&&l.filter(x=>/planner: Here is the plan/.test(x)).length===1,'a failed check is fixed without a whole new plan',l);
+    await chat([C,S],T);await p.click('.cxComposer textarea');await p.type('','Build the shop page');await p.key('Enter');await p.waitFor(cur+".pipe?.stage==='wait'",20000);ok(true,'without Autopilot the plan still waits for a yes');await p.click('.cxStop')}
+  ok(!p.errors.length,'no errors on the page',p.errors);
+}catch(e){ok(false,'stopped',e.message+' '+JSON.stringify(await msgs().catch(()=>'')).slice(0,900))}await p.close();await t.stop();console.log(n+' passed, '+bad+' failed');process.exit(bad?1:0);

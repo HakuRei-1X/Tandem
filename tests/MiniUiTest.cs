@@ -43,6 +43,14 @@ class MiniUiTest : Mini {
     ]}}";
     return Api.Parse(input.Replace('\'','"').Replace("STILL",still?"true":"false"));
   }
+  string sent=""; protected override void Send(string json){sent=json;}
+  static object Asks(string id,string text,string warn,bool whole){
+    var row=new System.Collections.Generic.Dictionary<string,object>{{"id","a"},{"name","Clean the shop page"},{"who","Opus"},{"state","ask"},{"doing","Needs your OK"},{"q",new System.Collections.Generic.Dictionary<string,object>{{"run","r1"},{"ask",id},{"text",text},{"warn",warn},{"whole",whole}}}};
+    var work=new System.Collections.Generic.Dictionary<string,object>{{"id","b"},{"name","Map legend"},{"who","Codex"},{"state","work"},{"doing","Checking the labels"},{"since",49000}};
+    return new System.Collections.Generic.Dictionary<string,object>{{"now",90000},{"claude",new System.Collections.Generic.Dictionary<string,object>{{"usage",new System.Collections.Generic.Dictionary<string,object>{{"five",0.86},{"week",0.4}}}}},{"mini",new System.Collections.Generic.Dictionary<string,object>{{"limits",true},{"still",true},{"pace","Claude: at this pace, used up around 15:20"},{"rows",new object[]{row,work}}}}};
+  }
+  void Press(string box){Rectangle r=Get<Rectangle>(box);var e=Btn(r.X+r.Width/2,r.Y+r.Height/2);OnMouseDown(e);OnMouseUp(e);}
+  void Seen(int ms){typeof(Mini).GetField("askSeen",Private).SetValue(this,DateTime.Now.AddMilliseconds(-ms));}
   [STAThread] public static int Main(string[] args){
     try{
       var screen=Screen.PrimaryScreen.WorkingArea;
@@ -72,6 +80,17 @@ class MiniUiTest : Mini {
         m.ResizeFrom(m.Width-2,650);Check(m.Width==m.P(540)&&screen.Contains(m.Bounds),"large resize stays on screen");
         m.SetData(Api.Parse("{\"mini\":{\"rows\":[]}}"));
         Check(m.Height==m.P(38)+m.P(30)+m.P(6),"idle mode leaves no empty rows");
+      }
+      File.Delete(place);
+      using(var m=new MiniUiTest(screen,place)){
+        m.SetData(Asks("q1","rm -rf dist && git push --force","Deletes files for good. Overwrites the code online.",true));
+        m.Draw(Path.Combine(args[0],"ask.png"));int tall=m.Height;
+        m.Press("yesBox");Check(m.sent=="","a click right when the question appears does nothing");
+        m.Seen(900);m.Press("yesBox");Check(m.sent.Contains("\"ask\":\"q1\"")&&m.sent.Contains("\"say\":\"once\""),"Allow once answers this question");
+        Check(m.Height<tall&&m.Get<Rectangle>("yesBox").IsEmpty,"its buttons go away after the answer");
+        m.SetData(Asks("q2","npm test","",true));m.sent="";m.Seen(900);m.Press("noBox");Check(m.sent.Contains("\"ask\":\"q2\"")&&m.sent.Contains("\"say\":\"no\""),"the next question gets its own answer");
+        m.SetData(Asks("q3",new string('x',300),"",false));m.Draw(Path.Combine(args[0],"ask-long.png"));Check(!m.Get<bool>("askFits"),"a command that does not fit can only be read, not allowed");
+        m.Fold();Check(m.HitAt(new Point(m.Width/2,m.P(20)))>-6,"collapsed, nothing can be allowed by accident");
       }
       File.WriteAllText(place,(screen.Left+20)+","+(screen.Bottom-40));
       using(var m=new MiniUiTest(screen,place)){

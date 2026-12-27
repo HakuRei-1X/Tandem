@@ -1,3 +1,4 @@
+/* Class names instead of :has() for the page, the message bar and its header: those made every small change re-check the whole page. */
 /* Chats space (tabs.js): sidebar of saved chats + centred conversation. T3 Code-style controls in Tandem's own theme (glass, lines, wallpaper accent). */
 #spaces [data-space=chats][aria-pressed=true]{color:rgb(var(--acc));background:#9d86ff24}
 #spaces [data-space=chats].busy:after{content:'';width:6px;height:6px;border-radius:50%;background:rgb(var(--acc));margin-left:-2px;animation:softPulse 2s ease-in-out infinite}
@@ -224,6 +225,7 @@ html:not(.inTab) #tabPage{display:none}
 .cxAsk pre{flex:1 0 100%;max-height:260px;overflow:auto;margin:0;padding:9px 11px;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:var(--r,4px);font:13px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--cx-text)}
 .cxTools[aria-pressed=true]{color:rgb(var(--acc));border-color:rgba(var(--acc),.4)}
 .cxGate{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;padding:10px 12px;border:1px solid rgba(var(--acc),.4);border-radius:var(--r,4px);background:rgba(var(--acc),.08);font:13px var(--sans)}
+.cxGate .cxHarm{flex:1 0 100%;order:-1;color:var(--amber,#f2c46d);font-weight:600}.cxAsk>:is(b,small,pre){order:-1}
 .cxFree{display:flex;align-items:center;gap:8px;flex:1 0 100%;order:9;color:var(--cx-text);cursor:pointer}
 .cxNeed{flex:1 0 100%;order:8;display:grid;gap:4px}.cxNeed>div{display:flex;align-items:center;gap:8px;min-height:24px}.cxNeed b{min-width:52px}.cxNeed button{height:28px;padding:0 10px}.cxNeed [data-low=true] span{color:var(--amber)}
 .cxGate span{flex:1;min-width:12em;color:var(--cx-dim)}
@@ -647,8 +649,8 @@ html:not(.still) .cxGate .go{animation:fbCall .5s ease-out .2s 2}
 #tabPage .cxAdd:hover,#tabPage .cxKit:hover{background:rgba(var(--acc),.12);color:var(--cx-text)}
 #tabPage .cxComposer .cxBar .cxPill[aria-expanded=true]{border-color:rgba(var(--acc),.32);background:var(--cx-soft);color:var(--cx-text)}
 #tabPage .cxComposer .cxBar .cxStop{padding-inline:9px}
-#tabPage .cxBar:has(.cxToChip:nth-child(3)) .cxTo{display:flex;align-items:center;max-width:100%;min-width:0;overflow-x:auto;scrollbar-width:thin;gap:5px;padding:2px 3px}
-#tabPage .cxBar:has(.cxToChip:nth-child(3)) .cxTo>*{flex:none}
+#tabPage .cxBar .cxTo.many.many{display:flex;align-items:center;max-width:100%;min-width:0;overflow-x:auto;scrollbar-width:thin;gap:5px;padding:2px 3px}
+#tabPage .cxBar .cxTo.many.many>*{flex:none}
 
 /* Respond to the chat column, even if a wide PC has a large side panel. */
 @container chat (max-width:760px){
@@ -694,9 +696,9 @@ html:not(.still) .cxGate .go{animation:fbCall .5s ease-out .2s 2}
 .cxTabList .cxTab>span:not(.aiBadge){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cxTabList .cxTab:focus-visible{outline-offset:-2px}
 .cxTabs .cxGo[hidden]{display:none}
-#tabPage.split .cxHead:has(.cxTabs:not([hidden])) .cxName{flex-basis:10em}
+#tabPage.split.tabbed.tabbed .cxHead .cxName{flex-basis:10em}
 @container chat (max-width:527px){
-  #tabPage.split .cxHead:has(.cxTabs:not([hidden])) .cxName{flex-basis:9em}
+  #tabPage.split.tabbed.tabbed .cxHead .cxName{flex-basis:9em}
   #tabPage.split .cxTabs{max-width:154px}
   #tabPage .cxTabList{scroll-snap-type:x mandatory}
   #tabPage .cxTabList .cxTab{flex:0 0 100%;justify-content:center;padding-inline:4px;scroll-snap-align:start}
@@ -722,7 +724,7 @@ html:not(.still) .cxGate .go{animation:fbCall .5s ease-out .2s 2}
   #tabPage .cxMsg.you{margin-bottom:0}
 }
 @container chat (max-width:380px){
-  #tabPage.split .cxHead:has(.cxTabs:not([hidden])){flex-wrap:wrap}
+  #tabPage.split.tabbed.tabbed .cxHead{flex-wrap:wrap}
   #tabPage.split .cxTabs:not([hidden]){order:1;flex-basis:100%;max-width:none;justify-content:center}
   #tabPage .cxHead .cxName{min-width:3.5em}
   #tabPage .cxHead .cxPill{padding-inline:4px}
@@ -810,5 +812,5 @@ html:not(.still) .cxGate .go{animation:fbCall .5s ease-out .2s 2}
 /* A full row of models: Stop and Send sit beside the text, in one place, instead of dropping onto a row of their own. */
 #tabPage .cxComposer.actsUp .cxActs{position:absolute;right:8px;bottom:calc(var(--barh,46px) + 4px);z-index:2}
 #tabPage .cxComposer.actsUp :is(textarea,.cxHi>div){padding-right:176px}#tabPage .cxComposer.actsUp .tabHint{right:124px}
-#tabPage:has(.cxExpand:not([hidden])) .cxComposer .garnish button{right:92px}
+#tabPage.expands.expands .cxComposer .garnish button{right:92px}
 @container (max-width:600px){#tabPage .cxComposer.actsUp :is(textarea,.cxHi>div){padding-right:130px}}

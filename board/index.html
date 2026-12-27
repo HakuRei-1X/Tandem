@@ -783,8 +783,8 @@ function agentView(k) {
   if (a.busy && a.ram > 50e6) text += ' · ' + (a.ram / 1073741824).toFixed(1) + ' GB RAM';
   if (!a.busy && u.limited) text = u.limited;
   const colors = { done: '#79d79a', error: '#ff7d6e', stopped: '#ff9e91', limited: '#ff7d6e', idle: '#8d8d96' };
-  const meter = (cls, label, v, reset) => `<div class="meter ${cls}"><div class="row"><span>${label}</span><b>${v == null ? '--' : Math.round(v * 100) + '% used'}</b></div><div class="bar"><div class="${v >= .9 ? 'hot' : ''}" style="width:${v == null ? '0' : Math.max(2, Math.min(100, v * 100)) + '%'}"></div></div><div class="sub">${v == null ? (k === 'claude' ? 'Shows after Claude’s next reply' : 'Waiting for Codex logs') : (reset ? 'Resets ' + whenUnix(reset) + '  ·  ' : '') + (cls === 'm5' && window.tandemPlus?.forecast(k) || 'seen ' + ago(u.seen))}</div></div>`;
-  const check = k === 'claude' ? '<button class="mcheck" title="Check Claude\'s current usage now (one tiny Haiku request)"><svg width="12" height="12" viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' : '';
+  const meter = (cls, label, v, reset) => `<div class="meter ${cls}"><div class="row"><span>${label}</span><b>${v == null ? '--' : Math.round(v * 100) + '% used'}</b></div><div class="bar"><div class="${v >= .9 ? 'hot' : ''}" style="width:${v == null ? '0' : Math.max(2, Math.min(100, v * 100)) + '%'}"></div></div><div class="sub">${v == null ? (k === 'claude' ? 'Shows after Claude’s next reply' : 'Shows once you are signed in to Codex') : (reset ? 'Resets ' + whenUnix(reset) + '  ·  ' : '') + (cls === 'm5' && window.tandemPlus?.forecast(k) || 'seen ' + ago(u.seen))}</div></div>`;
+  const check = k === 'claude' || k === 'codex' ? '<button class="mcheck" data-agent="' + k + '" title="' + (k === 'claude' ? 'Check Claude\'s current usage now (one tiny Haiku request)' : 'Check Codex\'s current usage now (free)') + '"><svg width="12" height="12" viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' : '';
   return { ...modelChoices(k), state: text, color: a.busy ? (k === 'claude' ? '#e58d6c' : 'rgb(var(--acc))') : u.limited ? colors.limited : colors[a.state] || colors.idle, mode,
     meters: meter('m5', usageWindow(u.fiveMinutes,'5 hours').toUpperCase()+' LIMIT'+check, u.five, u.fiveReset) + meter('mw', usageWindow(u.weekMinutes,'Weekly').toUpperCase()+' LIMIT', u.week, u.weekReset),
     permit: NAMES[k] + ' permissions · ' + (a.computerUse ? 'Computer use · Esc to stop' : a.chatOnly ? 'Chat only (no files or commands)' : permissionLabels[mode]) + (a.busy ? ' · change when idle' : ''),
@@ -1174,7 +1174,7 @@ const approvals=(()=>{
     if(el.dataset.key===first.key+list.length)return;
     el.dataset.key=first.key+list.length;
     el.innerHTML=`<div role="alert"><b>${named?esc(NAMES[first.agent]||first.agent)+': ':''}${esc(first.title)}</b> · ${esc(first.source)} ${list.length>1?'(' +list.length+ ' requests)':''}</div>
-      <pre>${esc(first.details)}</pre><div class="acnote">${esc(first.cwd)}</div>
+      <pre>${esc(first.details)}</pre><div class="acnote">${esc(first.cwd)}</div>${first.cmd&&window.tandemHarm?.(first.details)?`<div class="cxHarm">${esc(window.tandemHarm(first.details))}</div>`:''}
       <div class="actions"><button class="btn" data-answer="deny">Deny</button><button class="btn" data-answer="allow">Allow once</button>${first.source==='discord'?'':`${first.cmd||first.command?'<button class="btn" data-every title="Never ask before a command again, in every project and for every model. Change it in Permissions.">Allow every command</button><button class="btn" data-job title="Every command in this chat, also deleting and pushing, until this work is done. Then it asks again. Private files stay closed.">Allow all until it is done</button>':''}${first.command?'<button class="btn" data-session title="Only in this chat, until Tandem restarts. Risky commands still ask.">Allow all in this chat</button>':''}<button class="btn primary" data-answer="always" title="Never ask again for this in ${esc(first.cwd)}">Always allow ${esc(first.rule||'')}</button>`}</div>`;
     const every=$('[data-every]',el);if(every)every.onclick=()=>window.tandemPermits.setEvery('all');
     const jobBtn=$('[data-job]',el);if(jobBtn)jobBtn.onclick=()=>window.tandemTabs.allowAgentJob(first.agent);
@@ -1193,7 +1193,7 @@ const approvals=(()=>{
       finally{if(el.dataset.key?.startsWith(first.key))$$('button',el).forEach(x=>x.disabled=false);}
     });
   }
-  return {paint,put(x){pending.set(x.key,x);paint();},remove(key){if(pending.delete(key))paint();},
+  return {paint,list:()=>[...pending.values()],put(x){pending.set(x.key,x);paint();},remove(key){if(pending.delete(key))paint();},
     restore(list){pending.clear();list.forEach(x=>pending.set(x.key,x));paint();}};
 })();
 
@@ -1250,7 +1250,8 @@ const Ghost=(()=>{
     const rest=complete(f);
     ghost.hidden=hint.hidden=!rest;
     ta.classList.toggle('ghosted',!!rest);
-    if(!rest){ghost.replaceChildren();return;}
+    if(!rest){f.drawn='';ghost.replaceChildren();return;}
+    const look=document.documentElement,now=[ta.value,rest,look.className,look.style.cssText,innerWidth].join('\0');if(f.drawn===now)return;f.drawn=now;
     const style=getComputedStyle(ta);
     ghost.style.font=style.font;
     ghost.style.padding=style.padding;

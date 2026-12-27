@@ -91,13 +91,21 @@
   // ---------- test before done, and autopilot ----------
   const tries=new Map(),marks=/^\W{0,4}GOAL (DONE|BLOCKED)\b/m;
   const say=(t,x)=>{toast(t.name+': '+x);if(!document.hasFocus())P.tell(t.name,x)};
+  // Why it ended stays in the chat: a short toast is easy to miss.
+  const over=(t,why)=>{delete t.auto;t.msgs.push({id:'m'+crypto.randomUUID().replace(/-/g,'').slice(0,12),time:Date.now(),who:'tandem',label:'Tandem',provider:'local',model:'',text:'Autopilot: '+why});T().persist(t);K().repaint();say(t,'autopilot: '+why)};
   function ended(t,m){
     if(m.event||t.id.startsWith('side'))return;const wait=setInterval(()=>{if(!T().find(t.id))return clearInterval(wait);if(K().runs.has(t.id))return;clearInterval(wait);if(t.ending)return;t.ending=true;after(t).finally(()=>{t.ending=false})},400);
   }
   async function after(t){
     const at=t.msgs.findLastIndex(m=>m.who==='you'),turn=t.msgs.slice(at+1).filter(m=>!m.event),last=turn.at(-1);if(!last||t.queue?.length)return;
     if(!turn.some(m=>m.error))await P.proof?.(t,turn);if(K().runs.has(t.id))return;
-    if(turn.some(m=>m.error)){if(t.auto){delete t.auto;T().persist(t);if(last.error!=='Stopped')say(t,'autopilot stopped, because a model could not go on.')}return}
+    if(turn.some(m=>m.error)){
+      if(!t.auto)return;const e=turn.findLast(m=>m.error)?.error||'';if(turn.some(m=>m.error==='Stopped')){delete t.auto;T().persist(t);return}
+      // A short hiccup gets one more try. A limit or a sign-in does not go away by itself.
+      if(!t.auto.bad&&!/limit|quota|credit|sign.?in|log.?in|\b(?:401|402|403|429)\b|could not start/i.test(e)){t.auto.bad=true;T().persist(t);return void K().send(t,'Continue')}
+      return over(t,'it stopped, because a model could not go on. The error is above. Start it again from Tools when that is solved.');
+    }
+    if(t.auto)delete t.auto.bad;
     if(t.testDone&&t.cwd&&turn.some(m=>m.files?.length)){
       toast('Testing the project…');const r=await call({action:'test',cwd:t.cwd});if(K().runs.has(t.id))return;
       if(!r.error&&!r.none)P.tested?.(t,last,{name:r.name,ok:!!r.ok,by:'Tandem'});if(r.error||r.none)toast(r.error||'This project has no tests Tandem can start.');else if(r.ok){tries.delete(t.id);say(t,r.name+' passed.')}else{
@@ -106,14 +114,16 @@
       }
     }
     if(!t.auto)return;const mark=turn.map(m=>marks.exec(m.text||'')?.[1]).filter(Boolean).at(-1);
-    if(mark){delete t.auto;T().persist(t);return say(t,mark==='DONE'?'autopilot reached the goal.':'autopilot needs your help.')}
-    if(t.auto.left<=0){delete t.auto;T().persist(t);return say(t,'autopilot used all its rounds. Look at what is left.')}
-    t.auto.left--;t.auto.n++;T().persist(t);K().send(t,'Autopilot, round '+t.auto.n+'. Goal: '+t.auto.goal+'\n\nGo on with what is not done yet. Check your own work. When everything in the goal is done and checked, end with a line that says only GOAL DONE. If you cannot go on without the user, say why and end with GOAL BLOCKED.');
+    const team=t.mode==='team'&&(t.team?.flow?.on?t.flow:t.pipe)?.stage;if(mark!=='BLOCKED'&&team==='done')return over(t,'the goal is reached.');
+    if(mark&&(mark==='BLOCKED'||!team))return over(t,mark==='DONE'?'the goal is reached.':'it needs your help. The reason is above.');
+    if(t.auto.left<=0)return over(t,'all its rounds are used up. Look at what is left.');
+    t.auto.left--;t.auto.n++;T().persist(t);if(team==='failed')return void K().send(t,'Continue'); // Only what is left, not a whole new plan.
+    K().send(t,'Autopilot, round '+t.auto.n+'. Goal: '+t.auto.goal+'\n\nGo on with what is not done yet. Check your own work. When everything in the goal is done and checked, end with a line that says only GOAL DONE. If you cannot go on without the user, say why and end with GOAL BLOCKED.');
   }
   function autopilot(t){
     const s=dialog('Autopilot');if(t.auto){note(s,'Working on: '+t.auto.goal);note(s,t.auto.left+' rounds left.');return s.append(btn('Turn off',()=>{delete t.auto;T().persist(t);shut(s);toast('Autopilot is off. This round still finishes, or press Stop.')}))}
     if(!idle(t))return shut(s);const a=el('textarea','plWide'),n=el('select','plPick');a.rows=5;a.placeholder='The goal, and how you can tell that it is done';a.value=T().box.value.trim();n.dataset.plain='1';n.setAttribute('aria-label','Rounds at most');for(const x of [3,5,10,20])n.append(new Option('At most '+x+' rounds',x));n.value='5';
-    note(s,'The models in this chat go on by themselves until the goal is done, they need you, a limit is reached or the rounds are used up. Every round uses tokens. Commands still ask as you set in Permissions.');
+    note(s,'The models in this chat go on by themselves until the goal is done, they need you, a limit is reached or the rounds are used up. Every round uses tokens. A team does not wait for you to approve its plan. Commands still ask as you set in Permissions.');
     s.append(a,n,btn('Start',()=>{const g=a.value.trim();if(!g)return a.focus();if(!K().members(t).length)return toast('Choose a model first.');t.auto={goal:g,left:+n.value-1,n:1};if(t.name==='New chat')t.name=oneLine(g,48);T().persist(t);shut(s);K().send(t,g+'\n\n[Autopilot: work on this until it is done, and check your own work. When everything is done and checked, end with a line that says only GOAL DONE. If you cannot go on without the user, say why and end with GOAL BLOCKED.]')},'btn go'));a.focus();
   }
   async function testPage(t){

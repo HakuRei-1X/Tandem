@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { claudeLock } from './private.mjs';
-const LIMIT = 20 * 60 * 1000;
+const LIMIT = 30 * 60 * 1000;
 const running = new Set();
 
 // Runs a one-off helper turn of Codex or Claude in the same folder. Helpers can read and search, not edit.

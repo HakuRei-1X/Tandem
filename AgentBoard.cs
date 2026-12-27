@@ -17,7 +17,7 @@ using System.Web.Script.Serialization;
 [assembly:System.Reflection.AssemblyTitle("Tandem")]
 [assembly:System.Reflection.AssemblyProduct("Tandem")]
 [assembly:System.Reflection.AssemblyDescription("Codex and Claude workspace")]
-[assembly:System.Reflection.AssemblyVersion("1.8.3.0")]
+[assembly:System.Reflection.AssemblyVersion("1.8.4.0")]
 
 static class Api {
   public static readonly string Session = Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N");
@@ -193,7 +193,18 @@ class Host : Form {
         var computer = new ComputerControl(wv);
         Application.ApplicationExit += (o,m)=>wallpaper.Dispose();
         FormClosed += (o,m)=>wallpaper.Dispose();
-        wv.CoreWebView2.ProcessFailed += (o,m)=>wallpaper.Dispose();
+        // The page crashed (often the graphics driver): open it again. The server and its work go on by themselves.
+        int crashes=0;DateTime crashed=DateTime.MinValue;
+        wv.CoreWebView2.ProcessFailed += (o,m)=>{
+          wallpaper.Dispose();var kind=m.ProcessFailedKind;
+          if(kind==Microsoft.Web.WebView2.Core.CoreWebView2ProcessFailedKind.BrowserProcessExited){
+            if(Api.Closing)return;Notice.Tell("The window of Tandem stopped working. Your chats are saved. Close this message, then open Tandem again.");
+            Api.Closing=true;ThreadPool.QueueUserWorkItem(_=>Api.Post("/quit"));var end=new System.Windows.Forms.Timer{Interval=1500};end.Tick+=(t1,t2)=>{end.Stop();Application.Exit();};end.Start();return;
+          }
+          if(kind!=Microsoft.Web.WebView2.Core.CoreWebView2ProcessFailedKind.RenderProcessExited)return;
+          if((DateTime.Now-crashed).TotalMinutes>2)crashes=0;crashed=DateTime.Now;if(++crashes>3)return;
+          var again=new System.Windows.Forms.Timer{Interval=700*crashes};again.Tick+=(t1,t2)=>{again.Dispose();try{core.Navigate(Api.Base+"/");}catch{}};again.Start();
+        };
         wv.CoreWebView2.NavigationStarting += (o,m) => {
           if(m.Uri!=Api.Base+"/") {m.Cancel=true;return;}
           computer.Clear(); page.Clear(); wallpaper.Dispose();
@@ -326,13 +337,15 @@ class Host : Form {
 
 // The small window in the corner while Tandem is minimized: what each chat is doing, and which one needs you.
 class Mini : Form {
-  sealed class Item { public string Id="",Name="",Who="",Doing="",State="work"; public double Since; public Rectangle Box; }
+  sealed class Item { public string Id="",Name="",Who="",Doing="",State="work",Run="",Ask="",Text="",Warn=""; public bool Whole; public double Since; public Rectangle Box; }
   object data; Rectangle area; int frame, hover=-2; bool down, moved, dismissed, placed; Point from; readonly string placeFile; readonly float k;
   double target=1; string accentHex="";
   readonly System.Windows.Forms.Timer anim=new System.Windows.Forms.Timer();
   readonly Font fName,fText,fBold,fHead;
   readonly List<Item> items=new List<Item>(); readonly List<string> meters=new List<string>();
-  int more,edge; Rectangle closeBox,foldBox,startBounds;
+  int more,edge; Rectangle closeBox,foldBox,startBounds,noBox,yesBox;
+  // The first question can be answered right here. A new one ignores clicks for a moment, so a late click never says yes to it.
+  int askAt=-1; string askKey="",sentKey="",paceText=""; bool askFits; DateTime askSeen; readonly Font fCode;
   bool compact,still;
   readonly ToolTip tips=new ToolTip { InitialDelay=500, ReshowDelay=250, ShowAlways=true };
   static readonly Color bg=Color.FromArgb(23,24,28),fg=Color.FromArgb(240,240,244),dim=Color.FromArgb(158,160,171),amber=Color.FromArgb(242,196,109),red=Color.FromArgb(255,125,110),green=Color.FromArgb(121,215,154);
@@ -346,7 +359,7 @@ class Mini : Form {
   public Mini(Rectangle workArea, string placeFile) {
     this.placeFile=placeFile; area=workArea;
     using(var g=Graphics.FromHwnd(IntPtr.Zero))k=Math.Max(1f,g.DpiX/96f);
-    fName=new Font("Segoe UI Semibold",13.5f*k,GraphicsUnit.Pixel); fText=new Font("Segoe UI",12f*k,GraphicsUnit.Pixel); fBold=new Font("Segoe UI Semibold",12f*k,GraphicsUnit.Pixel); fHead=new Font("Segoe UI Semibold",12.5f*k,GraphicsUnit.Pixel);
+    fName=new Font("Segoe UI Semibold",13.5f*k,GraphicsUnit.Pixel); fText=new Font("Segoe UI",12f*k,GraphicsUnit.Pixel); fBold=new Font("Segoe UI Semibold",12f*k,GraphicsUnit.Pixel); fHead=new Font("Segoe UI Semibold",12.5f*k,GraphicsUnit.Pixel); fCode=new Font("Consolas",12f*k,GraphicsUnit.Pixel);
     AutoScaleMode=AutoScaleMode.None; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual;
     BackColor = bg; DoubleBuffered = true; Size = new Size(P(340), P(96)); Text="Tandem status";
     Location = new Point(area.Right - Width - P(16), area.Bottom - Height - P(16));
@@ -396,6 +409,7 @@ class Mini : Form {
         compact=!compact;hover=-2;tips.SetToolTip(this,"");Arrange();SaveLayout();Invalidate();SyncAnimation();return;
       }
       if(h==-1){ dismissed=true; Hide(); return; }
+      if(h==-6||h==-7){Answer(h==-7);return;}
       string id=h>=0?items[h].Id:"";
       ThreadPool.QueueUserWorkItem(_=>Api.Post("/open", id.Length>0?"{\"chat\":\""+id+"\"}":"{}"));
       Win.RestoreBoard();
@@ -407,12 +421,20 @@ class Mini : Form {
     if(rc!=0)Clip2(); // Before Windows 11 the corners are cut here instead.
     rounded=rc==0;
   }
+  void Answer(bool yes) {
+    if(askAt<0||askAt>=items.Count||(DateTime.Now-askSeen).TotalMilliseconds<700)return;
+    var it=items[askAt];
+    if(yes&&!askFits){ThreadPool.QueueUserWorkItem(_=>Api.Post("/open","{\"chat\":\""+it.Id+"\"}"));Win.RestoreBoard();return;}
+    string json=new JavaScriptSerializer().Serialize(new Dictionary<string,object>{{"said",new Dictionary<string,object>{{"run",it.Run},{"ask",it.Ask},{"say",yes?"once":"no"}}}});
+    sentKey=askKey;hover=-2;Send(json);Arrange();Invalidate();
+  }
+  protected virtual void Send(string json){ThreadPool.QueueUserWorkItem(_=>Api.Post("/open",json));}
   int EdgeAt(int x){return x<P(6)?-1:x>=Width-P(6)?1:0;}
   void SaveLayout(){
     try{File.WriteAllText(placeFile,Left+","+Bottom+","+(int)Math.Round(Width/k)+","+(compact?"1":"0"));}catch{}
   }
   protected override void Dispose(bool disposing){
-    if(disposing){anim.Dispose();tips.Dispose();fName.Dispose();fText.Dispose();fBold.Dispose();fHead.Dispose();}
+    if(disposing){anim.Dispose();tips.Dispose();fName.Dispose();fText.Dispose();fBold.Dispose();fHead.Dispose();fCode.Dispose();}
     base.Dispose(disposing);
   }
   bool rounded;
@@ -422,6 +444,7 @@ class Mini : Form {
     if(!ClientRectangle.Contains(p))return -2;
     if(closeBox.Contains(p))return -1;
     if(foldBox.Contains(p))return -4;
+    if(!compact&&askAt>=0){if(noBox.Contains(p))return -6;if(yesBox.Contains(p))return -7;}
     if(!compact)for(int i=0;i<items.Count;i++)if(items[i].Box.Contains(p))return i;
     return -3;
   }
@@ -450,7 +473,9 @@ class Mini : Form {
     still=Api.B(mini,"still");
     double see=Api.N(mini,"see"); target=double.IsNaN(see)?1:see/100; if(Api.B(mini,"off")&&Visible)Hide();
     var rows=Api.G(mini,"rows") as object[] ?? new object[0]; string said="";
-    foreach(var r in rows){ var it=new Item{Id=Api.S(r,"id"),Name=Api.S(r,"name"),Who=Api.S(r,"who"),Doing=Api.S(r,"doing"),State=Api.S(r,"state"),Since=Api.N(r,"since")}; items.Add(it); said+=it.Who+","; }
+    foreach(var r in rows){ var it=new Item{Id=Api.S(r,"id"),Name=Api.S(r,"name"),Who=Api.S(r,"who"),Doing=Api.S(r,"doing"),State=Api.S(r,"state"),Since=Api.N(r,"since"),Run=Api.S(r,"q","run"),Ask=Api.S(r,"q","ask"),Text=Api.S(r,"q","text"),Warn=Api.S(r,"q","warn"),Whole=Api.B(r,"q","whole")}; items.Add(it); said+=it.Who+","; }
+    paceText=Api.S(mini,"pace"); askAt=items.FindIndex(x=>x.State=="ask"&&x.Ask.Length>0&&x.Text.Length>0); string key=askAt<0?"":items[askAt].Run+"|"+items[askAt].Ask;
+    if(key!=askKey){askKey=key;askSeen=DateTime.Now;}
     more=double.IsNaN(Api.N(mini,"more"))?0:(int)Api.N(mini,"more");
     foreach(var a in new[]{"codex","claude"}){
       string name=a=="codex"?"Codex":"Claude"; bool busy=Api.B(d,a,"busy"), five=!double.IsNaN(Api.N(d,a,"usage","five")), week=!double.IsNaN(Api.N(d,a,"usage","week"));
@@ -461,9 +486,17 @@ class Mini : Form {
     Arrange();SyncAnimation();Invalidate();
   }
   void Arrange() {
-    int y=P(38); foreach(var it in items){it.Box=new Rectangle(P(6),y,Width-P(12),P(46));y+=P(48);}
+    int y=P(38); noBox=yesBox=Rectangle.Empty;
+    for(int i=0;i<items.Count;i++){
+      var it=items[i]; int h=P(46);
+      if(i==askAt&&sentKey!=askKey){
+        int tw=Width-P(12)-P(40), lines=CodeLines(it.Text,tw); askFits=it.Whole&&lines<=4; h+=Math.Min(4,lines)*P(16)+P(10)+(it.Warn.Length>0?P(20):0)+P(40);
+        int by=y+h-P(34),bw=(tw-P(8))/2; noBox=new Rectangle(P(36),by,bw,P(28)); yesBox=new Rectangle(P(36)+bw+P(8),by,bw,P(28));
+      }
+      it.Box=new Rectangle(P(6),y,Width-P(12),h);y+=h+P(2);
+    }
     if(items.Count==0)y+=P(30); if(more>0)y+=P(20);
-    if(meters.Count>0)y+=P(9)+meters.Count*P(24); y+=P(6);
+    if(meters.Count>0)y+=P(9)+meters.Count*P(24); if(paceText.Length>0)y+=P(22); y+=P(6);
     closeBox=new Rectangle(Width-P(34),P(6),P(26),P(26));
     foldBox=new Rectangle(Width-P(64),P(6),P(26),P(26));
     if(compact)y=P(38);
@@ -480,6 +513,16 @@ class Mini : Form {
   int W(string s, Font f) { return TextRenderer.MeasureText(s,f,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine).Width; }
   void T(Graphics g,string s,Font f,Color c,int x,int y,int w,int h) { if(w>0)TextRenderer.DrawText(g,s,f,new Rectangle(x,y,w,h),c,TF); }
   void Fill(Graphics g, Color c, float x, float y, float w, float h, float r) { using(var b=new SolidBrush(c))using(var p=Round(new RectangleF(x,y,w,h),r))g.FillPath(b,p); }
+  // The whole command, broken anywhere so that nothing is left out.
+  List<string> Code(string s,int w) {
+    var l=new List<string>(); int one=Math.Max(1,(int)(w/(TextRenderer.MeasureText(new string('0',40),fCode,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix).Width/40f)));
+    for(int i=0;i<s.Length;i+=one)l.Add(s.Substring(i,Math.Min(one,s.Length-i))); return l;
+  }
+  int CodeLines(string s,int w){return Code(s,w).Count;}
+  void Key(Graphics g,Rectangle r,string label,bool main,int id) {
+    bool on=hover==id; Fill(g,main?(on?ControlPaint.Light(acc,.25f):acc):Color.FromArgb(on?44:26,255,255,255),r.X,r.Y,r.Width,r.Height,P(4));
+    TextRenderer.DrawText(g,label,fBold,r,main?bg:fg,TextFormatFlags.NoPadding|TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix);
+  }
   static string Time(double ms) { int s=(int)Math.Max(0,ms/1000); return s<60?s+"s":s<3600?s/60+"m "+(s%60).ToString("00")+"s":s/3600+"h "+(s/60%60)+"m"; }
 
   protected override void OnPaint(PaintEventArgs e) {
@@ -511,6 +554,13 @@ class Mini : Form {
       T(g,it.Name,fName,fg,tx,b.Y+P(5),right-ww-P(8)-tx,P(20));
       string who=it.Who.Length>0?it.Who+" · ":""; int hw=Math.Min(W(who,fText),(right-tx)/2); T(g,who,fText,dim,tx,b.Y+P(24),hw+P(1),P(18));
       T(g,it.Doing,it.State=="ask"?fBold:fText,it.State=="work"?Color.FromArgb(205,207,215):c,tx+hw+(who.Length>0?P(4):0),b.Y+P(24),right-tx-hw-P(4),P(18));
+      if(i==askAt&&!noBox.IsEmpty){
+        int cy=b.Y+P(48),cw=Width-P(12)-P(40); var code=Code(it.Text,cw); if(code.Count>4){code=code.GetRange(0,4);code[3]=code[3].Substring(0,Math.Max(0,code[3].Length-2))+" …";}
+        Fill(g,Color.FromArgb(16,17,20),P(32),cy,cw+P(8),code.Count*P(16)+P(4),P(4)); cy+=P(2);
+        foreach(var line in code){TextRenderer.DrawText(g,line,fCode,new Rectangle(P(36),cy,cw+P(4),P(16)),fg,TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter);cy+=P(16);}
+        if(it.Warn.Length>0)T(g,it.Warn,fBold,red,P(36),cy+P(4),cw,P(18));
+        Key(g,noBox,"Don't allow",false,-6); Key(g,yesBox,askFits?"Allow once":"Read it",true,-7);
+      }
       y=b.Bottom+P(2);
     }
     if(more>0){T(g,"and "+more+" more",fText,dim,P(36),y,Width-P(50),P(18));y+=P(20);}
@@ -521,6 +571,7 @@ class Mini : Form {
         Meter(g,"5h",Api.N(data,a,"usage","five"),P(66),y,half); Meter(g,"week",Api.N(data,a,"usage","week"),P(66)+half+P(12),y,half); y+=P(24);
       }
     }
+    if(paceText.Length>0)T(g,paceText,fText,amber,P(14),y,Width-P(28),P(20));
   }
   void Meter(Graphics g,string label,double v,int x,int y,int w) {
     int lw=W(label,fText); T(g,label,fText,dim,x,y,lw+P(2),P(22)); string n=double.IsNaN(v)?"–":Math.Round(v*100)+"%"; int nw=P(32); T(g,n,fBold,v>=0.9?red:fg,x+w-W(n,fBold),y,nw,P(22));
@@ -575,13 +626,13 @@ static class Program {
     {
       // Give a closing instance time to release its ports. Never adopt another session.
       for(int i=0;i<20 && Api.Get("/ping",500)!=null;i++)Thread.Sleep(150);
-      if(Api.Get("/ping",500)!=null){Notice.Tell("The previous Tandem server is still running. Close the previous instance and reopen Tandem.");return;}
+      if(Api.Get("/ping",500)!=null){Notice.Tell("Tandem is already running, maybe for another Windows user on this PC, or it is still closing. Close it there or wait a moment, then open Tandem again.");return;}
       var psi = new ProcessStartInfo(File.Exists(Path.Combine(root,"node.exe"))?Path.Combine(root,"node.exe"):"node.exe", "\"" + Path.Combine(root, "board", "server.mjs") + "\" --x " + b.X + " --y " + b.Y + " --w " + b.Width + " --h " + b.Height + " --host") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = root };
       psi.EnvironmentVariables["TANDEM_SESSION"]=Api.Session; psi.EnvironmentVariables.Remove("NODE_OPTIONS"); psi.EnvironmentVariables.Remove("CLAUDECODE");
       psi.EnvironmentVariables.Remove("TANDEM_PORT");
       try { StartBackend(psi); } catch (Exception ex) { Notice.Tell("Could not start Tandem with Node.js:\n" + ex.Message); return; }
-      for (int i = 0; i < 40 && Api.Get("/ping", 500) == null; i++) Thread.Sleep(250);
-      if(Api.Get("/mini",4000)==null){Notice.Tell("Tandem could not confirm its private server session. Reopen Tandem.");return;}
+      for (int i = 0; i < 120 && Api.Get("/ping", 500) == null; i++) Thread.Sleep(250); // The first start can be slow: a virus scanner reads every file.
+      if(Api.Get("/mini",4000)==null){Notice.Tell("Tandem took too long to start. Open it again. If this keeps happening, restart the PC, or let your virus scanner trust Tandem's folder.");return;}
       psi.Arguments += " --no-window"; backend = psi;
     }
 

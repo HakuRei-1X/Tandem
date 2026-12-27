@@ -46,14 +46,15 @@ def facts():
     for i in bpy.data.images:
         if i.source == 'FILE' and not i.packed_file and i.users and i.filepath and not os.path.exists(bpy.path.abspath(i.filepath, library=i.library)): bad.append('Texture is missing: ' + i.filepath)
     u = s.unit_settings; rows.sort(key=lambda x: -x['tris'])
-    return dict(scene=dict(objects=len(s.objects), triangles=total, materials=len([m for m in bpy.data.materials if m.users]), frames=[s.frame_start, s.frame_end], engine=s.render.engine.replace('BLENDER_', '').lower(), camera=s.camera.name if s.camera else '', unit=(u.system.lower() + ' units') if u.system != 'NONE' else 'no units'), list=rows[:40], more=max(0, len(rows) - 40), problems=bad[:40])
+    moving = [o.name for o in s.objects if o.animation_data and (o.animation_data.action or o.animation_data.nla_tracks)]
+    return dict(moving=moving[:40], scene=dict(blender=bpy.app.version_string, objects=len(s.objects), triangles=total, materials=len([m for m in bpy.data.materials if m.users]), frames=[s.frame_start, s.frame_end], engine=s.render.engine.replace('BLENDER_', '').lower(), camera=s.camera.name if s.camera else '', unit=(u.system.lower() + ' units') if u.system != 'NONE' else 'no units'), list=rows[:40], more=max(0, len(rows) - 40), problems=bad[:40])
 
-def corners():
-    return [o.matrix_world @ Vector(c) for o in shown() if o.type not in HIDE for c in o.bound_box] or [Vector((x, y, z)) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
+def corners(only=None):
+    return [o.matrix_world @ Vector(c) for o in (only or shown()) if o.type not in HIDE for c in o.bound_box] or [Vector((x, y, z)) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
 
 # A camera on that side, just far enough to see everything.
-def aim(direction):
-    pts = corners(); mid = Vector([(min(p[i] for p in pts) + max(p[i] for p in pts)) / 2 for i in range(3)]); s = bpy.context.scene; x = s.render; shape = x.resolution_x / max(1, x.resolution_y)
+def aim(direction, only=None, pts=None):
+    pts = pts or corners(only); mid = Vector([(min(p[i] for p in pts) + max(p[i] for p in pts)) / 2 for i in range(3)]); s = bpy.context.scene; x = s.render; shape = x.resolution_x / max(1, x.resolution_y)
     data = bpy.data.cameras.new('TandemView'); cam = bpy.data.objects.new('TandemView', data); s.collection.objects.link(cam); data.angle = math.radians(40); wide = math.tan(math.radians(20)); w = wide * min(1, shape); h = wide * min(1, 1 / shape)
     d = Vector(direction).normalized(); turn = (-d).to_track_quat('-Z', 'Y'); back = turn.inverted(); far = 0.01
     for p in pts: q = back @ (p - mid); far = max(far, q.z + abs(q.x) * 1.12 / w, q.z + abs(q.y) * 1.12 / h)
@@ -79,7 +80,15 @@ def card():
     except Exception: pass
 
 # Four looks in one picture: from the corner, the front, the side and above. Fast, without the scene's own lights.
-def picture(png):
+def picture(png, want={}):
+    only = None; times = want.get('frames') or []; eye = bpy.context.scene.camera
+    if want.get('object'):
+        o = bpy.context.scene.objects.get(want['object'])
+        if not o: raise RuntimeError('There is no object named ' + want['object'] + '. There are: ' + ', '.join(x.name for x in list(bpy.context.scene.objects)[:40]))
+        only = [x for x in [o, *o.children_recursive] if x.type not in HIDE] or [o]
+        for x in shown(): # The others would stand in front of it. The file is not saved after this.
+            if x not in only and x is not o: x.hide_render = True
+    if want.get('camera') and not eye: raise RuntimeError('This scene has no camera.')
     s = bpy.context.scene; engine(s, 'workbench'); sh = s.display.shading; sh.light = 'STUDIO'; sh.color_type = 'TEXTURE' if any(i.users and i.source == 'FILE' for i in bpy.data.images) else 'MATERIAL'; sh.show_cavity = True; sh.show_shadows = False; sh.show_object_outline = True
     world = bpy.data.worlds.new('TandemGrey'); world.color = (.03, .032, .04); s.world = world; s.render.film_transparent = False; s.render.use_compositing = False; s.render.use_sequencer = False; s.render.use_border = False; s.render.resolution_x = 560; s.render.resolution_y = 420; s.render.resolution_percentage = 100; s.render.use_multiview = False
     f = s.render.image_settings; 
@@ -88,9 +97,16 @@ def picture(png):
     try: s.view_settings.view_transform = 'Standard'
     except TypeError: pass
     import numpy as np; tiles = []
-    for d in ((1, -1.3, .8), (0, -1, 0), (1, 0, 0), (0, -.001, 1)):
-        cam = aim(d); s.camera = cam; s.render.filepath = png + '.tile.png'; bpy.ops.render.render(write_still=True)
-        i = bpy.data.images.load(s.render.filepath); a = np.empty(560 * 420 * 4, dtype=np.float32); i.pixels.foreach_get(a); tiles.append(a.reshape(420, 560, 4)); bpy.data.images.remove(i); os.remove(s.render.filepath); bpy.data.objects.remove(cam)
+    dirs = ((1, -1.3, .8), (0, -1, 0), (1, 0, 0), (0, -.001, 1)); pts = None
+    if times: # One place for the camera that sees all of the movement.
+        pts = []
+        for f1 in times: s.frame_set(f1); bpy.context.view_layer.update(); pts += corners(only)
+    for n in range(4):
+        if times: s.frame_set(times[min(n, len(times) - 1)])
+        mine = bool(want.get('camera')); cam = eye if mine else aim(dirs[0] if times else dirs[n], only, pts); s.camera = cam; s.render.filepath = png + '.tile.png'; bpy.ops.render.render(write_still=True)
+        i = bpy.data.images.load(s.render.filepath); a = np.empty(560 * 420 * 4, dtype=np.float32); i.pixels.foreach_get(a); tiles.append(a.reshape(420, 560, 4)); bpy.data.images.remove(i); os.remove(s.render.filepath)
+        if not mine: bpy.data.objects.remove(cam)
+        if mine and not times: tiles *= 4; break
     a = np.concatenate([np.concatenate([tiles[2], tiles[3]], 1), np.concatenate([tiles[0], tiles[1]], 1)], 0)
     out = bpy.data.images.new('TandemSheet', 1120, 840); out.pixels.foreach_set(a.ravel()); out.filepath_raw = png; out.file_format = 'PNG'; out.save()
 
@@ -106,7 +122,7 @@ def go():
     op = job['op']; src = job['src']
     if src and not src.lower().endswith('.blend'): bring(src)
     if op == 'look':
-        a = facts(); picture(job['png']); return a
+        a = facts(); picture(job['png'], job); return a
     if op == 'export':
         save(job['to']); return {}
     if op == 'render':
@@ -133,10 +149,10 @@ def go():
             with contextlib.redirect_stdout(said): exec(compile(open(job['script'], encoding='utf-8').read(), job['script'], 'exec'), {'__name__': '__main__', 'bpy': bpy, '__file__': job['script']})
         except BaseException:
             t = traceback.format_exc().split('\n'); at = next((i for i, x in enumerate(t) if job['script'] in x.replace('\\', '/')), 0)
-            return dict(error='The script failed, so nothing was saved.\n' + '\n'.join(t[at:])[-1800:])
+            return dict(error='The script failed, so nothing was saved. This is Blender ' + bpy.app.version_string + '.\n' + '\n'.join(t[at:])[-1800:])
         if bpy.context.object and bpy.context.object.mode != 'OBJECT': bpy.ops.object.mode_set(mode='OBJECT')
         bpy.context.view_layer.update(); bpy.ops.wm.save_as_mainfile(filepath=job['to'], check_existing=False)
-        a = facts(); a['said'] = said.getvalue()[-2000:].strip(); picture(job['png']); return a
+        a = facts(); a['said'] = said.getvalue()[-2000:].strip(); picture(job['png'], job); return a
 
 try: answer = go()
 except Exception as e: answer = dict(error='Blender could not do that: ' + str(e).strip()[-600:])

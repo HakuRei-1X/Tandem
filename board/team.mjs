@@ -6,9 +6,9 @@ import path from 'node:path';
 
 export const ROLES=['planner','builder','auditor'];
 export const DEFAULTS={
-  planner:'You are the planner and lead of this team. You guide; you do not write the code.\nRead the relevant files first. Cut the goal into small tasks that a less capable model can finish without asking questions. Workers run at the same time, so give each task its own files and never put one file in two tasks.\nWhen tasks have to fit together, write the shared names (ids, functions, file names) into each of them.\nName exact files, functions and expected behaviour in each task. Keep the change as small as the goal allows.\nYou and the workers can run commands. Look things up yourself, and make a task of anything that has to be done on this PC. Do not give the user steps to follow that a worker could do.',
+  planner:'You are the planner and lead of this team. You guide; you do not write the code.\nRead the relevant files first. Cut the goal into small tasks that a less capable model can finish without asking questions. Workers run at the same time, so give each task its own files and never put one file in two tasks.\nWhen tasks have to fit together, write the shared names (ids, functions, file names) into each of them.\nName exact files, functions and expected behaviour in each task. In code, keep the change as small as the goal allows. In creative work, first decide on one clear idea for how this piece looks and moves, and write it into every task, so the parts belong together and do not all repeat the same thing.\nYou and the workers can run commands. Look things up yourself, and make a task of anything that has to be done on this PC. Do not give the user steps to follow that a worker could do.',
   builder:'You are a builder on this team. You write the code for one task at a time.\nRead a file before you edit it, match the style around your change, and do only what the task asks.\nFinish with a short report: what you changed, in which files, and anything you could not do.',
-  auditor:'You are the auditor of this team. You check the work; you do not fix it yourself.\nRead the changed files and compare them with the goal and the tasks. Look for bugs, missing parts and unrelated changes.\nBe strict about real problems and ignore matters of taste. Run the tests or the build when the project has them. Say plainly what you could not verify.'
+  auditor:'You are the auditor of this team. You check the work; you do not fix it yourself.\nRead the changed files and compare them with the goal and the tasks. Look for bugs, missing parts and unrelated changes.\nBe strict about real problems. In code, leave matters of taste alone. In creative work (video, animation, design, pictures, writing) look at the result itself: when it looks like the usual generic one, or repeats the same move, rhythm or layout, that is a real problem, so say exactly where and what would be better. Run the tests or the build when the project has them. Say plainly what you could not verify.'
 };
 const HASH=/^[0-9a-f]{40}$/;
 export const validHash=h=>HASH.test(String(h||''));
@@ -38,6 +38,7 @@ export function createSkills(dir){
   const BAD={error:'Use a skill name of a-z, 0-9 and dashes. Names that start with team- and ask-user belong to Tandem.'};
   const FM=/^\uFEFF?---\r?[\s\S]*?\r?\n---\r?\n/;
   const file=n=>path.join(dir,n,'SKILL.md');
+  const whenOf=fm=>(fm.match(/^when:\s*(.*)$/m)?.[1]||'').toLowerCase().split(',').map(x=>x.trim()).filter(x=>x.length>1).slice(0,40);
   const descOf=fm=>{const m=fm.match(/^description:\s*(.*)$/m);return m?m[1].trim():''};
   function list(){
     try{
@@ -56,11 +57,11 @@ export function createSkills(dir){
     if(!NAME.test(name))return BAD;
     const text=typeof b.text==='string'?b.text.trim():'';
     if(!text||text.length>6000)return {error:'Use up to 6,000 characters.'};
-    let description='';
-    try{const fm=fs.readFileSync(file(name),'utf8').match(FM);if(fm)description=descOf(fm[0])}catch{}
+    let description='',when='';
+    try{const fm=fs.readFileSync(file(name),'utf8').match(FM);if(fm){description=descOf(fm[0]);when=whenOf(fm[0]).join(', ')}}catch{}
     if(!description)description=(text.split('\n').find(l=>l.trim())||'').trim().slice(0,200);
     fs.mkdirSync(path.dirname(file(name)),{recursive:true});
-    fs.writeFileSync(file(name),'---\nname: '+name+'\ndescription: '+description+'\n---\n'+text+'\n');
+    fs.writeFileSync(file(name),'---\nname: '+name+'\ndescription: '+description+(when?'\nwhen: '+when:'')+'\n---\n'+text+'\n');
     return {ok:true,skills:list()};
   }
   function remove(name){
@@ -73,15 +74,17 @@ export function createSkills(dir){
   const COMMON=new Set('about add after all also and any app are ask before build but button can change check code create does each edit file fix for from get give have how into its itself just let like list look make model more must need new not one only other output page per project report result run same see set should show skill some task test text than that the their them then there these they this three tool two under use user was what when where which will with work write you your'.split(' '));
   const words=x=>new Set(String(x).toLowerCase().split(/[^a-z0-9]+/).map(w=>w.length>4?w.replace(/(?:ing|ed|es|s)$/,''):w).filter(w=>w.length>2&&!COMMON.has(w)));
   function search(q){
-    const asked=words(q||'');if(!asked.size)return [];
+    const asked=words(q||''),said=' '+String(q||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ');if(!asked.size)return [];
     const hits=[];
     for(const s of list()){
       const name=words(s.name),about=words(s.description);let score=0;
       for(const w of asked)score+=(name.has(w)?2:0)+(about.has(w)?1:0);
+      // Its own words bring it in, also as the start of a longer one: animat, animated.
+      try{const n=whenOf(fs.readFileSync(file(s.name),'utf8').match(FM)?.[0]||'').filter(w=>said.includes(' '+w)).length;if(n)score+=2+n}catch{}
       if(score>=3)hits.push({s,score});
     }
     hits.sort((a,b)=>b.score-a.score||(a.s.name<b.s.name?-1:1));
-    return hits.slice(0,3).map(({s})=>({...s,text:(read(s.name).text||'').slice(0,4000)}));
+    return hits.slice(0,3).map(({s})=>({...s,text:(read(s.name).text||'').slice(0,6000)}));
   }
   return {list,read,save,remove,search};
 }

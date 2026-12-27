@@ -574,7 +574,7 @@
       if(!shut)for(const t of gone)side.append(chatRow(t));
     }
     if(q&&!list.length&&look.show==='all')side.innerHTML='<p class="cxNone">No chats match.</p>';
-    side.scrollTop=top;
+    if(top)side.scrollTop=top;
     chatsBtn.classList.toggle('busy',runs.size>0);
   }
   search.oninput=paintSide;
@@ -683,8 +683,17 @@
     t.team={...t.team,memory:{...t.team.memory,[k]:next}};persist(t);
   }
   // Called with @: the roles this member has bring their skills and memory along too.
+  const STUDY=/\b(research\w*|study|studied|look (?:it |this )?up|find out how|learn (?:how|from|about)|references?|inspiration)\b/i;
+  // Skills that fit the message, in a normal chat. The same one is not sent again right away: it is still in the conversation.
+  async function chatSkills(t,mem,text){
+    let out='';
+    if(String(text||'').length>=12){const near=t.msgs.filter(x=>x.who===mem.id).slice(-6).flatMap(x=>x.skilled||[]),l=((await post('/skills',{action:'search',q:String(text).slice(0,2000)}).then(r=>r.json()).catch(()=>({}))).skills||[]).filter(x=>x.text&&!near.includes(x.name)).slice(0,2);
+      if(l.length){const m=t.msgs.findLast(x=>x.who===mem.id&&x.streaming);if(m)m.skilled=l.map(x=>x.name);out=l.map(x=>'[Skill that fits this: '+x.name+']\n'+x.text.slice(0,6000)).join('\n\n')+'\n[End of skills. What the user says counts more.]\n\n'}}
+    if(STUDY.test(text||''))out+='[Research counts only when it changes the result. Look at real sources first. Write 4 to 10 findings as decisions: what you found, and what you will do differently because of it. Then make it. At the end, say where each one shows.]\n\n';
+    return out;
+  }
   async function roleKit(t,mem,text){
-    const v=t.mode==='team'&&t.team;if(!v)return '';const rows=[['planner',v.planner,roleName(t,'planner')],...v.builders.map(id=>['w:'+id,id,v.names?.builder||'Worker']),['auditor',v.auditor,roleName(t,'auditor')],...(v.steps||[]).map(s=>['s:'+s.id,s.who,s.name])].filter(x=>x[1]===mem.id);
+    const v=t.mode==='team'&&t.team;if(!v)return chatSkills(t,mem,text);const rows=[['planner',v.planner,roleName(t,'planner')],...v.builders.map(id=>['w:'+id,id,v.names?.builder||'Worker']),['auditor',v.auditor,roleName(t,'auditor')],...(v.steps||[]).map(s=>['s:'+s.id,s.who,s.name])].filter(x=>x[1]===mem.id);
     const flat=s=>s.toLowerCase().replace(/\s+/g,''),said=rows.filter(x=>flat(text).includes('/'+flat(x[2]))),use=said.length?said:rows;let out='';
     for(const [k,,name] of use){const x=await skillText(v.skills?.[k])+(v.memory?.[k]?'\n\n[Your memory as '+name+'. Follow it]\n'+v.memory[k]:'');out+=x}
     return out?out.trim()+'\n\n':'';
@@ -903,9 +912,11 @@
     const one=cxView()==='unified';chatTab.hidden=one;
     if(one&&chatPane.classList.contains('on')){sentAway=true;$('[data-tab=work]',dock).click()}else if(!one&&sentAway){sentAway=false;chatTab.click()}
   }
+  // Writes only what is different: an unchanged part costs the page nothing.
+  const text=(el,v)=>{if(el.textContent!==v)el.textContent=v},html=(el,v)=>{if(el.wrote!==v||!el.firstChild&&v)el.innerHTML=el.wrote=v},attr=(el,k,v)=>{if(el.getAttribute(k)!==v)el.setAttribute(k,v)};
   // The step bar and the Work button would only repeat an open Work tab.
-  function syncWork(t=cur()){
-    const open=workShown(),bar=$('.cxPipe',page);$('.cxTeam',page).hidden=open;if(!t)return;
+  function syncWork(t=cur(),open=workShown()){
+    const bar=$('.cxPipe',page);$('.cxTeam',page).hidden=open;if(!t)return;
     if(open)bar.hidden=true;else window.teamView?.pipe(bar,t);
   }
   // Keep the desktop layout when a narrow window temporarily uses one panel at a time.
@@ -1149,7 +1160,7 @@
       }
       if(!box.value)boxForm.classList.remove('expanded');
       const large=boxForm.classList.contains('expanded');
-      expand.hidden=!box.value||!large&&box.scrollHeight<=box.clientHeight+1;
+      expand.hidden=!box.value||!large&&box.scrollHeight<=box.clientHeight+1;page.classList.toggle('expands',!expand.hidden);
       expand.setAttribute('aria-expanded',String(large));
       expand.lastChild.textContent=large?'Collapse':'Expand';
       expand.title=large?'Make the message box smaller':'Make the message box taller';
@@ -1352,6 +1363,33 @@
     const to=targets.length<members(t).length?targets.map(m=>m.id):undefined;
     t.msgs.push({id:uid('m'),time:Date.now(),who:'you',label:'You',text,to,...(pics?.length?{pics,shots:pics.map(p=>({thumb:p.thumb,...(p.still?{still:true}:{})}))}:{})});persist(t);
     start(t,{text,targets,rounds:all&&!team&&t.talk&&t.type==='group'?t.rounds||2:0,team,pics,...job});
+  }
+  // ---------- /loop: one model goes on by itself until a long job is done ----------
+  const LOOP_MOST=40,LOOP_RULES='\n\n[This runs in a loop: you are called again by yourself until everything is done]\nDo one good part now, finish it and check it. When there is a roadmap or a to-do file, work from it and tick off what is done; without one and with many parts, keep a short list in a file. Do not stop to ask whether to go on. End your reply with exactly one of these lines:\nLOOP: MORE and in a few words what comes next\nLOOP: DONE only when every part is finished and checked\nLOOP: ASK and the question, only when you cannot go on without the user';
+  const loopNote=(t,text)=>{t.msgs.push({id:uid('m'),time:Date.now(),who:'tandem',label:'Tandem',provider:'local',model:'',text});persist(t)};
+  function loopStart(t,goal){
+    if(runs.has(t.id))return toast('Something is running here. Send /loop when it is done, or stop it first.');
+    if(t.mode==='team')return toast('A team already goes on until its check passes. Use /loop in a chat with one model.');
+    const who=targetsOf(t)[0];if(!who)return toast('Choose a model first.');if(!goal&&!t.loop?.goal&&!t.msgs.some(m=>m.who==='you'))return toast('Write what to do: /loop finish everything in ROADMAP.md');
+    const text=goal||'Go on until everything is done.';t.loop={goal:(goal||t.loop?.goal||'the work in this chat').slice(0,4000),who:who.id,n:0,on:true};
+    if(t.name==='New chat')t.name=strip(text).slice(0,48).trim()||'Chat';
+    t.msgs.push({id:uid('m'),time:Date.now(),who:'you',label:'You',text,to:members(t).length>1?[who.id]:undefined});persist(t);
+    start(t,{text:text+(goal?'':'\n\n[The goal]\n'+t.loop.goal)+LOOP_RULES,targets:[who],rounds:0});toast('It goes on until everything is done. Stop ends it.');
+  }
+  // After each reply. true: the next part has started.
+  function loopNext(t,r,old){
+    const L=t.loop;if(!L?.on)return false;const end=why=>{L.on=false;if(why)loopNote(t,why);return false};
+    const m=t.msgs.findLast(m=>m.who===L.who&&!old.includes(m.id)),said=m&&[...String(m.text||'').matchAll(/^[ \t>*_`-]*LOOP:[ \t]*(MORE|DONE|ASK)\b[ \t:.,*_`-]*(.*)$/gim)].at(-1);
+    if(said){const next=said[2].replace(/[*_`]+$/,'').trim();m.text=m.text.replace(said[0],()=>said[1].toUpperCase()==='MORE'?(next?'**Next:** '+next:''):said[1].toUpperCase()==='ASK'?next:'').trim();if(next&&next===L.next)L.same=(L.same||0)+1;else L.same=0;L.next=next.slice(0,300)}
+    if(r.stopped||m?.error==='Stopped')return end();
+    if(t.queue?.length&&!t.held)return false; // Your own message goes first. The loop goes on after its answer.
+    if(!m)return false;
+    if(m.error){L.bad=(L.bad||0)+1;if(L.bad>1||/limit|quota|credit|sign.?in|log.?in|429|401|402/i.test(m.error))return end('The loop stopped because of this error. Send /loop to go on from here.')}else L.bad=0;
+    const state=said?.[1].toUpperCase();if(state==='DONE')return end('Everything is done, after '+(L.n+1)+(L.n?' rounds.':' round.'));if(state==='ASK')return end('The loop waits for your answer. Answer with /loop and your answer, and it goes on.');
+    L.none=state||m.error?0:(L.none||0)+1;if(L.none>1)return end('The loop stopped: the model did not say what is left. Send /loop to go on.');if(L.same>2)return end('The loop stopped: it was stuck on the same part. Tell it what to do differently, with /loop.');
+    if(++L.n>=LOOP_MOST){L.n=0;return end('The loop paused after '+LOOP_MOST+' rounds, so it does not use up your limit unnoticed. Send /loop to go on.')}
+    const who=members(t).find(x=>x.id===L.who);if(!who)return end();persist(t);
+    start(t,{text:'Go on with the next open part'+(L.next?': '+L.next:'.')+'\n\n[The goal]\n'+L.goal+LOOP_RULES,targets:[who],rounds:0});return true;
   }
   // What the team made, for a message that comes after it: that message changes this work, it does not start over.
   // Cards of the work before this one. at..till: when that job ran, so each card finds its own reply.
@@ -1688,7 +1726,7 @@
         if(T.active!==t.id)unread.add(t.id);if(away()){const l=t.msgs.findLast(m=>m.who!=='you'&&m.who!=='tandem');if(l?.error!=='Stopped')ended.set(t.id,{state:l?.error?'failed':'done',at:Date.now(),who:l?.label||''})}
         learnSoon(t);persist(t);paintSide();if(T.active===t.id)paintPage();
         if(t.cwd&&job.text)window.tandemVersions?.auto(t.cwd,strip(job.text)).then(()=>{if(cur()?.cwd===t.cwd)paintVer(cur(),true)});
-        pump(t);
+        if(!loopNext(t,r,old))pump(t);
       }
     })();
   }
@@ -1717,7 +1755,9 @@
     const all=(links?.list||[]).map(x=>x.name+' ('+x.tools.join(', ')+')').join('; ');if(!same.size&&!all)return '';
     return '\n\n[Extra tools in this team]\n'+[...same].map(([k,l])=>l.join(', ')+' has the plugins: '+k+'. Nobody else has them.').join('\n')+(all?(same.size?'\n':'')+'Every worker that can edit has the connectors: '+all+'.':'')+'\nWhen the work needs one of these, give that task to a worker who has it and name the tool in its details, a plugin with an @ in front, such as @Sound. Do not leave it to the user. Making sound, pictures or video can cost the user credits, so make each thing once.';
   }
-  const TASKS='End with exactly one fenced block labelled tasks that holds a JSON array, like this:\n```tasks\n[{"title":"Short name","details":"Exactly what to change and how to tell it worked","files":["path/file.js"]}]\n```\nUse 1 to 8 tasks. Tasks with different files are built at the same time by different workers, so split the work that way: list every file a task creates or changes in "files", and never list a file in two tasks. Only when a task really needs another one finished first, add "after":[1] with that task\'s number. A builder sees only its own task and the goal, so make each one complete. To choose who does a task, add "worker":"name" as listed under Builders. Give a small model only what fits it, and never a task that needs commands when it cannot run them.';
+  // Workers who build at the same time get the same agreement, word for word, instead of each hearing it retold.
+  const SHARED='When two or more tasks have to fit together, first write one fenced block labelled shared. Everyone who builds or checks gets it word for word, so write there once what more than one task relies on: the exact names of functions, ids, classes, objects and events and which file has them, the shape of the data, the order in which things load, and shared colors or sizes. Exact and short, no explanations, and do not repeat it in the tasks. ';
+  const TASKS='End with exactly one fenced block labelled tasks that holds a JSON array, like this:\n```tasks\n[{"title":"Short name","details":"Exactly what to change and how to tell it worked","files":["path/file.js"]}]\n```\nUse as few tasks as the work needs: 1 to 8, and up to 12 only for a big job. Tasks with different files are built at the same time by different workers, so split the work that way: list every file a task creates or changes in "files", and never list a file in two tasks. Only when a task really needs another one finished first, add "after":[1] with that task\'s number. A builder sees the goal, the shared block if there is one, its own task and the files of the others, so make each one complete. To choose who does a task, add "worker":"name" as listed under Builders. Give a small model only what fits it, and never a task that needs commands when it cannot run them.';
   function note(t,text){t.msgs.push({id:uid('m'),time:Date.now(),who:'tandem',label:'Team',provider:'local',model:'',text})}
   // The copy of the project before somebody edits it. Without one the work still goes on, and the chat says that there is no Undo.
   async function safeFirst(t,r,get){
@@ -1809,6 +1849,8 @@
     const ctl=r.by.get(m.id),s=m.steps?.at(-1),works=s&&s.ok===undefined||m.subs?.some(h=>h.state==='run'||!h.end)||m.note,min=works?45:m.provider==='local'?10:5;
     if(ctl&&!ctl.signal.aborted&&Date.now()-(m.heard||m.time)>(q||min*60000)){ctl.one=true;ctl.sick='No sign of life for '+min+' minutes, so it was stopped.';ctl.abort()}}}},window.tandemQuiet?300:15000);
   // The files nearest to the top first: those are the ones somebody wrote by hand.
+  // A long reply says what matters at its end: the start and the end stay, the middle goes.
+  const brief=(text,most)=>{const x=String(text||'');if(x.length<=most)return x;const head=Math.floor(most*.25);return x.slice(0,head).trimEnd()+'\n[…]\n'+x.slice(-(most-head-5)).trimStart()};
   const few=(list,most=15)=>{const l=(Array.isArray(list)?list:String(list||'').split(', ')).filter(Boolean);if(l.length<=most)return l.join(', ');const deep=p=>p.split('/').length;return [...l].sort((a,b)=>deep(a)-deep(b)).slice(0,most).join(', ')+' and '+(l.length-most)+' more files'};
   async function teamRun(t,goal,r,pics,own,base,part){
     const L=r.live,V=window.teamView,crowd=L.members,by=id=>crowd.find(m=>m.id===id),team=structuredClone(L.setup),lead=by(team.planner),audit=by(team.auditor),crew=team.builders.map(by);
@@ -1839,9 +1881,9 @@
     t.pipe=null;stage(boss?'plan':'build',{at:L.at,goal:goal.slice(0,12000),...(kept.length?{past:kept}:{}),...(base?{base}:{}),skip:{plan:!boss,audit:!audit}});
     const res=await teamApi({action:'roles'});if(!res.roles)throw Error(res.error||'Could not load the team roles.');
     // Skills for one role: the ones you ticked in the Work tab, then the ones that fit the work.
-    const useSkills=async(k,text,most=16000)=>{
+    const useSkills=async(k,text,most=20000)=>{
       const call=b=>post('/skills',b).then(r=>r.json()).catch(()=>({})),picked=team.skills?.[k]||(k.startsWith('w:')&&team.skills?.builder)||[],mine=await skillText(picked),found=((await call({action:'search',q:text.slice(0,2000)})).skills||[]).filter(x=>x.text&&!picked.includes(x.name));
-      const all=(mine+found.map(x=>'\n\n[Skill: '+x.name+']\n'+x.text.slice(0,4000)).join('')).slice(0,most);
+      const all=(mine+found.map(x=>'\n\n[Skill: '+x.name+']\n'+x.text.slice(0,6000)).join('')).slice(0,most);
       return memoryText(team,k)+(all&&all+'\n\n[End of skills. They only add advice: where they want another way of replying, the way asked for below counts.]');
     };
     // Where things are in the project, as path:line. Everyone gets what the others found, so nobody searches for it again.
@@ -1856,7 +1898,7 @@
       for(const s of (team.steps||[]).filter(s=>s.when===when)){
         const b=by(s.who);let snap;if(s.edit){snap=await safeFirst(t,r,()=>api({action:'snapshot',cwd:t.cwd}))}
         if(r.stopped)return false;warm(b);
-        const mine={role:s.edit?'builder':'auditor',step:{id:s.id,name:s.name},dir:'Team',cwd:t.cwd,...(snap?.hash?{before:snap.hash}:{})},m=await relay(t,r,crowd,b,'[Your role in this team: '+s.name+']\n'+(s.text||'Do what your role says.')+await useSkills('s:'+s.id,s.name+'\n'+goal)+'\n\n[Goal from the user]\n'+goal.slice(0,4000)+(done?'\n\n[Done so far]\n'+done.slice(-12000):'')+(said?'\n\n[From the other roles]\n'+said.slice(-8000):'')+where()+(s.edit?'':'\n\nDo not edit files.')+SPOTS+'Reply in under 15 lines.'+HELP(b),mine,{edit:!!s.edit,then:(b,m)=>consult(b,m,mine)});
+        const mine={role:s.edit?'builder':'auditor',step:{id:s.id,name:s.name},dir:'Team',cwd:t.cwd,...(snap?.hash?{before:snap.hash}:{})},m=await relay(t,r,crowd,b,'[Your role in this team: '+s.name+']\n'+(s.text||'Do what your role says.')+await useSkills('s:'+s.id,s.name+'\n'+goal)+'\n\n[Goal from the user]\n'+goal.slice(0,4000)+(done?'\n\n[Done so far]\n'+done.slice(-12000):'')+(said?'\n\n[From the other roles]\n'+said.slice(-8000):'')+where()+(s.edit?'':'\n\nDo not edit files.')+SPOTS+'Reply in about 15 lines, more only when the work needs it.'+HELP(b),mine,{edit:!!s.edit,then:(b,m)=>consult(b,m,mine)});
         if(snap?.hash){const c=await api({action:'changes',cwd:t.cwd,before:snap.hash}).catch(()=>({}));if(c.files){m.files=c.files;m.after=c.after;edits.patch+=c.patch||'';edits.n+=c.files.length;persist(t)}}
         if(r.stopped)return false;if(m.error){stage('failed');return false}
         found(m.text);remembers(t,'s:'+s.id,m.text);
@@ -1869,13 +1911,22 @@
     const consult=async(b,m,extra)=>{
       for(let n=0;n<2&&!m.error&&!r.stopped;n++){
         const q=m.text,ask=(mentioned(t,q,true)||[]).filter(x=>x.id!==b.id&&(q.includes('?')||extra.role!=='builder'||x.id!==team.auditor)).slice(0,3);if(!ask.length||(r.autos||0)>=MAX_AUTO)return m;let got='';
-        for(const x of ask){r.autos=(r.autos||0)+1;const a=await turn(t,x,m.label+' is working in the team and asks you something. Answer only that, and do not edit files:\n'+q.slice(0,6000),r,null,{ask:m.id,look:true});if(r.stopped)return m;got+='\n\n'+x.label+': '+(a.error?'(no answer: '+a.error+')':a.text.slice(0,4000))}
+        for(const x of ask){r.autos=(r.autos||0)+1;const a=await turn(t,x,m.label+' is working in the team and asks you something. Answer only that, and do not edit files:\n'+q.slice(0,6000),r,null,{ask:m.id,look:true});if(r.stopped)return m;got+='\n\n'+x.label+': '+(a.error?'(no answer: '+a.error+')':brief(a.text,4000))}
         m=await turn(t,b,m.prompt.split('\n\n[You asked]\n')[0]+'\n\n[You asked]\n'+q.slice(0,3000)+'\n\n[Their answers]'+got+'\n\n[What to do now]\nThis is not the same task again: you have your answer. Where it differs from your task, the answer counts. If it tells you to do something, do it now, then finish your part and report.',r,null,extra);
       }
       return m;
     };
-    const words=r.words=[],finish=async done=>{if(await extras('end',done)){stage('done');measured(t,L)}},notes=()=>(base?madeText(base):'')+(said?'\n\n[From the other roles]\n'+said.slice(-8000):'')+(words.length?'\n\n[The user also said this while the team was working. It counts over the goal and the plan]\n'+words.map(x=>'- '+x).join('\n').slice(-6000):'');
-    let syncs=0,bonus=0;
+    // What the research found, as decisions. It stays with the chat, so later changes keep it.
+    const study=!!boss&&STUDY.test(goal)&&!asks(goal),learn=m=>{const x=/```learned\s*\n([\s\S]*?)```/.exec(m.text||'');if(!x)return;L.learned=x[1].trim().slice(0,4000);t.learned=L.learned;m.text=m.text.replace(x[0],()=>'**What the research changes**\n\n'+L.learned+'\n')};if(base&&t.learned)L.learned??=t.learned;
+    const agree=m=>{const x=/```shared[^\n]*\n([\s\S]*?)```/.exec(m.text||'');if(!x)return;L.shared=x[1].trim().slice(0,6000);t.shared=L.shared;m.text=m.text.replace(x[0],()=>'**What the parts share**\n\n```\n'+L.shared+'\n```\n')};if(base&&t.shared)L.shared??=t.shared;
+    const LEARN='\n\n[The user wants research before the work]\nDo it first, with real sources: open pages, look at good examples, measure them when you can. The limit on searches does not count here. Then, before the tasks, write one block like this:\n```learned\n- what you found (where) -> what this work does differently because of it\n```\nWrite 4 to 10 lines, each so exact that someone can check it in the result. Advice that fits any work does not count. The workers see only these lines and their task, so also put what matters into the details of each task.';
+    const words=r.words=[],finish=async done=>{if(await extras('end',done)){stage('done');measured(t,L)}},notes=()=>(base?madeText(base):'')+(L.learned?'\n\n[What the research found. Your part has to show it]\n'+L.learned:'')+(L.shared?'\n\n[What all parts share. Use these names and formats exactly. If one cannot work, say so in your report]\n'+L.shared:'')+(said?'\n\n[From the other roles]\n'+said.slice(-8000):'')+(words.length?'\n\n[The user also said this while the team was working. It counts over the goal and the plan]\n'+words.map(x=>'- '+x).join('\n').slice(-6000):'');
+    let syncs=0,bonus=0;const built=[];
+    // What the makers before you said: of the tasks yours builds on, and of the same files in an earlier round.
+    const heard=(x,reports,round)=>{
+      const on=reports.filter(y=>x.after?.includes(y.i+1)&&!/^(FAILED|LEFT OUT)/.test(y.text)),same=round?built.filter(y=>!reports.includes(y)&&y.files&&x.files.some(f=>y.files.split(', ').includes(f.replace(/\\/g,'/')))).slice(-2):[],each=Math.floor(4000/Math.max(3,on.length+same.length)),say=y=>y.title+' ('+y.who+'):\n'+brief(y.text,each);
+      return (on.length?'\n\n[Your task builds on this. What its makers reported]\n'+on.map(say).join('\n\n'):'')+(same.length?'\n\n[Made earlier in the same files. Keep what was right]\n'+same.map(say).join('\n\n'):'');
+    };
     const sync=async wait=>{
       const k=syncs++,kept=L.sync||=[];let got=kept[k];
       if(!got){if(wait)while(r.asking){const a=r.asking;await a;if(a===r.asking)break}if(leaving)return new Promise(()=>{});got=kept[k]=(L.inbox||=[]).splice(0);saveLive()}
@@ -1890,7 +1941,7 @@
     // A question only gets its answer: no plan, no tasks, nothing to approve.
     let query=boss&&asks(goal);
     for(;boss;){
-      let m=await relay(t,r,crowd,lead,skill('planner')+await useSkills('planner',goal)+'\n\n[Team planning. Builders: '+able+'. Auditor: '+checker+'. Do not edit files.]'+kit+'\n'+(feedback?'The user wants the plan changed: '+feedback+'\n\nCurrent plan:\n'+plan+'\n\n':'')+(base?'What the user wants now:\n':'Goal from the user:\n')+goal+notes()+where()+(query?'\n\n[This is a question, not a job]\nAnswer it, short and in plain words. Look things up in the files if you need to. Do not plan, do not write a tasks block, and do not announce new work or files: the team does nothing after this. Say what the user can do with what exists now. If something should be changed first, say so in one sentence, and the user decides.':'\n\nAnswer questions and simple actions (such as opening an app) yourself, with no tasks. Look up only what the plan needs, with few and exact searches. If nothing needs to be built, just answer the user. Otherwise write a short plan. '+(team.approve?'The user approves it with a button that Tandem shows once your reply ends with the tasks block, and nothing is built before that. So always end with that block, also when the user wants to see or approve the plan first, and do not ask for it yourself. ':'')+(base?'This changes finished work: make as few tasks as you can, give each to the worker who made that part, and write into its details what has to stay the same. ':'')+'Put the path:line of every place you found into the details of the task that needs it. '+TASKS),{role:'planner',dir:query?'You':names,pics});
+      let m=await relay(t,r,crowd,lead,skill('planner')+await useSkills('planner',goal)+'\n\n[Team planning. Builders: '+able+'. Auditor: '+checker+'. Do not edit files.]'+kit+'\n'+(feedback?'The user wants the plan changed: '+feedback+'\n\nCurrent plan:\n'+plan+'\n\n':'')+(base?'What the user wants now:\n':'Goal from the user:\n')+goal+notes()+where()+(study&&!query?LEARN:'')+(query?'\n\n[This is a question, not a job]\nAnswer it, short and in plain words. Look things up in the files if you need to. Do not plan, do not write a tasks block, and do not announce new work or files: the team does nothing after this. Say what the user can do with what exists now. If something should be changed first, say so in one sentence, and the user decides.':'\n\nAnswer questions and simple actions (such as opening an app) yourself, with no tasks. Look up only what the plan needs, with few and exact searches. If nothing needs to be built, just answer the user. Otherwise write a short plan. '+(team.approve?'The user approves it with a button that Tandem shows once your reply ends with the tasks block, and nothing is built before that. So always end with that block, also when the user wants to see or approve the plan first, and do not ask for it yourself. ':'')+(base?'This changes finished work: make as few tasks as you can, give each to the worker who made that part, and write into its details what has to stay the same. ':'')+'Put the path:line of every place you found into the details of the task that needs it. '+SHARED+TASKS),{role:'planner',dir:query?'You':names,pics});
       if(r.stopped)return;if(m.error)return stage('failed');
       if(query)m.text=noTasks(m.text);
       tasks=deal(V.parseTasks(m.text));
@@ -1899,12 +1950,14 @@
         m=await turn(t,by(m.who)||lead,m.prompt+'\n\n[Your plan]\n'+m.text.slice(0,8000)+'\n\n[It has no tasks block, so nobody can approve or build it]\nIf something is to be built, write the same plan again in short and end with the tasks block. If nothing is to be built, just give your answer again.',r,null,{role:'planner',dir:names});
         if(r.stopped)return;if(m.error)return stage('failed');tasks=deal(V.parseTasks(m.text));
       }
+      learn(m);agree(m);if(study&&!L.learned&&tasks.length&&!r.studied){r.studied=true;const x=await turn(t,by(m.who)||lead,'[Your plan]\n'+m.text.slice(0,8000)+'\n\n[Goal from the user]\n'+goal.slice(0,4000)+LEARN+'\n\nYour plan has no such block. Write only the block now.',r,null,{role:'planner',dir:names});if(r.stopped)return;if(!x.error)learn(x)}
       plan=m.text.slice(0,8000);found(m.text,tasks);remembers(t,'planner',m.text);
       const more=await sync(true);if(r.stopped)return;if(more.got.length){feedback=more.got.map(x=>x.text).join('\n');query=false;continue}
       if(!tasks.length){m.dir='You';t.pipe=was;r.told=true;return}
-      stage(team.approve?'wait':'build',{tasks:plan0(tasks,0)});
+      const free=!team.approve||!!t.auto; // Autopilot goes on by itself: its plan is not held for a yes.
+      stage(free?'build':'wait',{tasks:plan0(tasks,0)});
       // Without a plan to approve, a short warning is all: the work goes on.
-      if(!team.approve){const low=needs(t,r).filter(x=>x.low);if(low.length)note(t,low.map(x=>NAMES[x.k]+' '+needLine(x)).join('. ')+'. The team may run out before it is done.');break}
+      if(free){const low=needs(t,r).filter(x=>x.low);if(low.length)note(t,low.map(x=>NAMES[x.k]+' '+needLine(x)).join('. ')+'. The team may run out before it is done.');break}
       const gi=r.gates++,g=L.gates[gi]||await new Promise(done=>{r.gate={id:m.id,done};paintPage()});r.gate=null;
       if(g.stop||r.stopped)return;
       L.gates[gi]=g;saveLive();
@@ -1932,7 +1985,7 @@
           const mine={role:'builder',dir:checker,task:{n:i+1,of:tasks.length,title:x.title,details:x.details,from,round},...(snap.hash?{before:snap.hash}:{}),cwd:t.cwd};
           m=await turn(t,b,skill('builder')+await useSkills('w:'+b.id,x.title+'\n'+x.details)+'\n\n[Goal]\n'+goal.slice(0,3000)+notes()+'\n\n[Your task, '+(i+1)+' of '+tasks.length+', from '+from+']\n'+x.title+'\n'+x.details+(x.files.length?'\nFiles: '+x.files.join(', '):'')+(x.again?'\n\n[Someone started this task before you and was stopped]\nIts files may be half done, or already finished. Read them first, then do only what is still missing. If nothing is missing, change nothing and say so in your report.':'')
             +(near.length?'\n\n[Being built by others right now. Do not touch these files]\n'+near.map(y=>y.title+': '+y.files.join(', ')).join('\n'):'')
-            +(reports.length?'\n\n[Already done]\n'+reports.map(y=>y.title+': '+(few(y.files)||'no file changes')).join('\n'):'')+where()+SPOTS+HELP(b),r,null,mine);if(m.hotFor){(x.tried||=[]).push(b.id);ails(r,b,'usage limit');b=standIn(t,m,b);chip.who=m.label;chip.by=m.who}m=await consult(b,m,mine);
+            +(reports.length?'\n\n[Already done]\n'+reports.map(y=>y.title+': '+(few(y.files)||'no file changes')).join('\n'):'')+heard(x,reports,round)+where()+SPOTS+HELP(b),r,null,mine);if(m.hotFor){(x.tried||=[]).push(b.id);ails(r,b,'usage limit');b=standIn(t,m,b);chip.who=m.label;chip.by=m.who}m=await consult(b,m,mine);
           // Small models sometimes report work they did not do. Send them back once.
           const wrote=()=>[...m.steps,...(m.subs||[]).flatMap(h=>h.log||[])].some(q=>q.ok&&/^(edit|multiedit|write|notebookedit)$/i.test(q.tool||''));
           if(!m.error&&!r.stopped&&['local','cloud'].includes(b.provider)&&x.files.length&&!looksOnly(b)&&!wrote()){await turn(t,b,m.prompt+'\n\n[Your last try changed no files]\nUse the Write or Edit tool now to make '+x.files.join(', ')+'. Then report.',r,m,{role:'builder'});if(!m.error&&!r.stopped&&!wrote())note(t,b.label+' changed no files after a retry. It may not be able to use tools.')}
@@ -1955,7 +2008,7 @@
           if(!m.error){found(m.text);remembers(t,'w:'+b.id,m.text)}
           if(c.files){m.files=mineOf[k];m.after=c.after}
           if(held)return; // Reported once it is finished or left out.
-          reports.push({title:x.title,who:b.label,files:mineOf[k].map(f=>f.path).join(', '),text:m.error?'FAILED: '+m.error:m.text.slice(0,2500)});
+          reports.push({title:x.title,who:b.label,files:mineOf[k].map(f=>f.path).join(', '),text:m.error?'FAILED: '+m.error:brief(m.text,2500),i:tasks.indexOf(x)});if(!m.error)built.push(reports.at(-1));
         });
         persist(t);stage('build');if(r.stopped)return;
       }
@@ -1966,7 +2019,7 @@
       if(!audit){await finish(done);const x=await sync(true);if(r.stopped||t.pipe.stage==='failed'||!x.list.length)return;again(x.list);continue}
       stage('audit');
       const ei=r.apis++,saw=ei in L.api?L.api[ei]:await eyes(t,reports.flatMap(x=>x.files?x.files.split(', '):[]));if(leaving)return new Promise(()=>{});L.api[ei]=saw;saveLive();if(r.stopped)return;
-      let m=await relay(t,r,crowd,audit,skill('auditor')+await useSkills('auditor',goal)+'\n\n[Team audit. Do not edit files.]\nGoal from the user:\n'+goal.slice(0,4000)+'\n\n[Builder reports]\n'+reports.map((x,i)=>(i+1)+'. '+x.title+' ('+x.who+')\nFiles changed: '+(few(x.files)||'none')+'\n'+x.text).join('\n\n').slice(0,9000)+notes()+'\n\n[Changes]\n'+(patch?patch.slice(0,10000)+(patch.length>10000?'\n[trimmed: read the files for the rest]':''):blind?'not recorded this time: read the files themselves':'none')+saw+where()+'\n\nReview the work. Go by what you can check, not by what the reports say: a task counts as done only when its result is really there and works. Start from the changes above and read only what you need around them, not the whole project. Then write a line with VERDICT: PASS or VERDICT: FIX. For FIX, also list the fixes. '+(AUTO?'Ask for a fix only when something is broken or the goal is not met. Mention small things without asking for a fix. ':'')+'Reply in under 15 lines, not counting the tasks block. '+TASKS,{role:'auditor',dir:'You'},{last:team.builders});
+      let m=await relay(t,r,crowd,audit,skill('auditor')+await useSkills('auditor',goal)+'\n\n[Team audit. Do not edit files.]\nGoal from the user:\n'+goal.slice(0,4000)+'\n\n[Builder reports]\n'+reports.map((x,i)=>(i+1)+'. '+x.title+' ('+x.who+')\nFiles changed: '+(few(x.files)||'none')+'\n'+brief(x.text,Math.max(300,Math.floor(9000/reports.length)-120))).join('\n\n')+notes()+'\n\n[Changes]\n'+(patch?patch.slice(0,10000)+(patch.length>10000?'\n[trimmed: read the files for the rest]':''):blind?'not recorded this time: read the files themselves':'none')+saw+where()+(L.learned?'\n\nGo through the research lines above one by one and name the place where each shows in the result. A line that shows nowhere is something to fix.':'')+'\n\nReview the work. Go by what you can check, not by what the reports say: a task counts as done only when its result is really there and works. Start from the changes above and read only what you need around them, not the whole project. Then write a line with VERDICT: PASS or VERDICT: FIX. For FIX, also list the fixes. '+(AUTO?'Ask for a fix only when something is broken or the goal is not met. Mention small things without asking for a fix. ':'')+'Reply in about 15 lines, more only when the work needs it, not counting the tasks block. '+TASKS,{role:'auditor',dir:'You'},{last:team.builders});
       if(r.stopped)return;if(m.error)return stage('failed');
       let v=V.verdict(m.text);tasks=deal(V.parseTasks(m.text));found(m.text,tasks);remembers(t,'auditor',m.text);
       // Small models forget the verdict line. A list of fixes says it as well; without one the auditor is asked once more.
@@ -2010,10 +2063,10 @@
       const c=count[n.id]=(count[n.id]||0)+1,k=n.id+'.'+c,b=by(n.who),near=beside(n),before=G.ins(n.id).filter(l=>open.get(l.a+l.b)).map(l=>f.nodes.find(x=>x.id===l.a));let extra='',m;warm(b);
       for(let tries=0;;tries++){
         let snap;if(n.edit){snap=await safeFirst(t,r,()=>once(k+'b'+tries,()=>teamApi({action:'snapshot',cwd:t.cwd})))}if(r.stopped)return;
-        const from=before.map(x=>x.name+':\n'+String(said[x.id]||'').slice(0,Math.max(2500,Math.floor(14000/before.length)))).join('\n\n'),text='[Your role in this team: '+n.name+']\n'+(n.text||'Do what your role says.')+await skillText(team.skills?.['s:'+n.id])+memoryText(team,'s:'+n.id)+(base?'\n\n[What the user wants now]\n':'\n\n[Goal from the user]\n')+goal.slice(0,6000)+(base?madeText(base):'')+(from?'\n\n[What the roles before you said]\n'+from:'')
+        const from=before.map(x=>x.name+':\n'+brief(said[x.id],Math.max(2500,Math.floor(14000/before.length)))).join('\n\n'),text='[Your role in this team: '+n.name+']\n'+(n.text||'Do what your role says.')+await skillText(team.skills?.['s:'+n.id])+memoryText(team,'s:'+n.id)+(base?'\n\n[What the user wants now]\n':'\n\n[Goal from the user]\n')+goal.slice(0,6000)+(base?madeText(base):'')+(from?'\n\n[What the roles before you said]\n'+from:'')
           +(near.length?'\n\n[Working at the same time as you: '+near.map(x=>x.name).join(', ')+'. '+(n.edit?'Do only your own part, and do not touch files that belong to theirs.':'')+']':'')
           +(fix[n.id]?'\n\n[Your earlier work came back with this. Fix it, and keep what was good]\n'+fix[n.id].slice(0,6000):'')+(n.check&&patches.length?'\n\n[Changes so far]\n'+patches.join('\n').slice(-10000)+(await once(k+'p'+tries,async()=>({say:await eyes(t,t.msgs.filter(x=>x.time>=L.at).flatMap(x=>(x.files||[]).map(f=>f.path)))}))).say:'')+extra
-          +(n.edit||n.check?'':kit??=await gear(t,f.nodes.filter(x=>x.edit).map(x=>by(x.who)).filter(Boolean)))+(n.edit?'':'\n\nDo not edit files.')+(n.check?'\n\nWrite a line with VERDICT: PASS or VERDICT: FIX. For FIX, say exactly what must change. Ask for a fix only when something is broken or the goal is not met.':'')+'\nName places that matter as path:line. Reply in under 20 lines.';
+          +(n.edit||n.check?'':kit??=await gear(t,f.nodes.filter(x=>x.edit).map(x=>by(x.who)).filter(Boolean)))+(n.edit?'':'\n\nDo not edit files.')+(n.check?'\n\nWrite a line with VERDICT: PASS or VERDICT: FIX. For FIX, say exactly what must change. Ask for a fix only when something is broken or the goal is not met.':'')+'\nName places that matter as path:line. Reply in about 20 lines, more only when the work needs it.';
         const mine={role:n.edit?'builder':'auditor',step:{id:n.id,name:n.name},dir:G.next(n.id).map(l=>f.nodes.find(x=>x.id===l.b).name).join(', ')||'You',cwd:t.cwd,...(snap?.hash?{before:snap.hash}:{}),...(pics&&!before.length?{pics}:{})};
         sent.push({n:n.id,from:Date.now()});const me=sent.at(-1);m=await relay(t,r,crowd,b,text,mine,{edit:!!n.edit});me.to=Date.now();
         if(snap?.hash){
@@ -2137,7 +2190,7 @@
   function transcript(t,m,count=24,each=4000){
     const now=past(t,m),cut=now[0]?.event==='sum'?t.msgs.indexOf(now[0]):-1; // After a fresh start the last few messages come along word for word.
     const list=(cut>0&&count>=now.length?[now[0],...t.msgs.slice(0,cut).filter(x=>x.text&&!x.streaming&&!x.event).slice(-4),...now.slice(1)]:now).slice(-count),held=list.findLast(x=>x.who==='you'&&filesIn(x.text).length),mem=members(t).find(x=>x.id===m.who);
-    const rows=list.map(x=>({who:x.label,text:x===held&&x.text!==m.prompt&&mem?withFiles(x.text.slice(0,each),roomFor(mem)/2):x.text.slice(0,each)}));
+    const rows=list.map(x=>({who:x.label,text:x===held&&x.text!==m.prompt&&mem?withFiles(x.text.slice(0,each),roomFor(mem)/2):x.who==='you'?x.text.slice(0,each):brief(x.text,each)}));
     if(rows.at(-1)?.who==='You'&&rows.at(-1).text===m.prompt.slice(0,each))rows.pop();
     return rows;
   }
@@ -2333,7 +2386,7 @@
     if(aside(m))messages=[{role:'user',content:m.prompt.slice(0,space||(cloud?40000:9000))}];
     else if(t.type==='group'){
       const context=(ctx?transcript(t,m,2000,space):transcript(t,m)).map(r=>r.who+': '+r.text).join('\n\n').slice(-(space||12000));
-      messages=[{role:'user',content:'[You are '+mem.label+' in the group chat "'+t.name+'" with the user and '+t.members.filter(x=>x!==mem).map(x=>tagged(t,x)).join(', ')+'. Speak only as yourself. Be brief. '+AT+']\n\n'+(context?'[Chat so far]\n'+context+'\n[End]\n\n':'')+'[Your turn]\n'+persona(mem,pins(t,m)+(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem)))}];
+      messages=[{role:'user',content:'[You are '+mem.label+' in the group chat "'+t.name+'" with the user and '+t.members.filter(x=>x!==mem).map(x=>tagged(t,x)).join(', ')+'. Speak only as yourself. Keep it short, but leave out nothing that matters. '+AT+']\n\n'+(context?'[Chat so far]\n'+context+'\n[End]\n\n':'')+'[Your turn]\n'+persona(mem,pins(t,m)+(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem)))}];
     }else{
       messages=[];
       // Only this model's own replies count as things it said. Anyone else's are quoted with their name.
@@ -2420,15 +2473,16 @@
       g.setAttribute('aria-label','Token limit');add('b',m.label+' has used '+short(a.used)+' tokens on this reply');add('span','You set a limit of '+short(a.limit)+', so it is waiting. Finish now: it answers with what it has.');
       button('Finish now','',say('no'));button('Turn the limit off','For every reply, also the ones running now. Change it in Permissions.',()=>window.tandemPermits.setLimit('0'));button('Keep going','',say('once'),true);return g;
     }
-    const title={command:'Run this command?',edit:'Change this file?',web:'Open this web page?',tool:'Use this connector?'}[a.kind]||'Allow this?';g.setAttribute('aria-label',m.label+': '+title);
+    const title={command:'Run this command?',edit:'Change this file?',web:a.find?'Search the web for this?':'Open this web page?',tool:'Use this connector?'}[a.kind]||'Allow this?';g.setAttribute('aria-label',m.label+': '+title);
     add('b',m.label+(a.sub?' · '+a.sub:'')+': '+title);if(a.sub)add('small','One of its subagents asks this.');if(m.task?.title)add('small',m.task.title);
     add('pre',a.kind==='edit'?a.text+'\n\n'+(a.old!==undefined?a.old.split('\n').map(l=>'- '+l).join('\n')+'\n':'')+a.put.split('\n').map(l=>'+ '+l).join('\n'):a.text);
-    add('span',a.kind==='command'?(a.where?'Runs in '+a.where+'. ':'')+'A command can reach your whole PC, not only this folder.'+(always?'':' This one can do lasting damage.'):'');
+    add('span',a.kind==='command'?(a.where?'Runs in '+a.where+'. ':'')+'A command can reach your whole PC, not only this folder.':'');if(a.kind==='command'){const bad=harm(a.text);if(bad||!always){const w=add('span',bad||'This one can do lasting damage.');w.className='cxHarm'}}
     button('Don’t allow','',say('no'));
     if(always){
       button(progs?'Always allow '+names(progs)+' here':'Always allow this one here',(progs?'Any '+names(progs)+' command':'This exact command')+' in this project, for every local and connected model. Take it back in Permissions.',say('always'));
       button('Allow all in this chat','Only in this chat, until Tandem restarts. Risky commands still ask.',say('session'));
     }
+    if(a.kind==='web'&&a.many)button('Allow the web in this chat','Searches and public web pages in this chat, until Tandem is closed.',say('session'));
     if(a.kind==='tool')button('Allow in this chat','Every use of this connector in this chat, until Tandem is closed.',say('session'));
     if(a.kind==='command')button('Allow every command','Never ask before a command again, in every project and for every model. Change it in Permissions.',()=>window.tandemPermits.setEvery('all'));
     if(a.kind==='command'&&(!always||runs.get(cur()?.id)?.live?.setup))button('Allow all until it is done',JOB_TIP,()=>allowJob(cur()));
@@ -2730,7 +2784,7 @@
   mainArea.addEventListener('drop',e=>{if(!hasFiles(e))return;e.preventDefault();form.classList.remove('drop');takeFiles(e.dataTransfer.files,true);box.focus()});
 
   // ---------- typed commands ----------
-  const COMMANDS=[['/new','Start a new chat'],['/split','Work as a team: plan, build, check'],['/fresh','Fresh start: the models carry on with a short note'],['/status','Ask a local model where it runs'],['/connection','Local models and connections'],['/memory','What local models remember'],['/remember','Add a note for local models'],['/tasks','Schedules'],['/daily','A prompt every day: /daily 09:00 …'],['/hourly','A prompt every hour'],['/tools','Tools for local models'],['/display','Open the Display tab'],['/btw','A side question that is not added to the chat'],['/pin','Pin a rule for every model here'],['/todo','To-do of this chat'],['/find','Search every chat'],['/prompts','Saved prompts'],['/later','Send something at a set time'],['/snip','Show a part of your screen'],['/compare','Answers side by side'],['/help','Show this list']];
+  const COMMANDS=[['/new','Start a new chat'],['/split','Work as a team: plan, build, check'],['/loop','Keep going until a long job is done: /loop finish ROADMAP.md'],['/fresh','Fresh start: the models carry on with a short note'],['/status','Ask a local model where it runs'],['/connection','Local models and connections'],['/memory','What local models remember'],['/remember','Add a note for local models'],['/tasks','Schedules'],['/daily','A prompt every day: /daily 09:00 …'],['/hourly','A prompt every hour'],['/tools','Tools for local models'],['/display','Open the Display tab'],['/btw','A side question that is not added to the chat'],['/pin','Pin a rule for every model here'],['/todo','To-do of this chat'],['/find','Search every chat'],['/prompts','Saved prompts'],['/later','Send something at a set time'],['/snip','Show a part of your screen'],['/compare','Answers side by side'],['/help','Show this list']];
   const helpMenu=()=>openMenu(form,{wide:true,items:COMMANDS.map(([id,hint])=>({id,label:id,hint})),done:x=>{box.value=x.id+' ';grow();box.focus()}});
   // true: handled here. Anything else is sent, so Claude's own commands keep working.
   function command(t,text){
@@ -2741,6 +2795,7 @@
     if(cmd==='/remember'&&arg)agent('memory',{note:arg});
     else if(cmd==='/daily'&&/^([01]\d|2[0-3]):[0-5]\d\s+\S/.test(arg))agent('tasks',{time:arg.slice(0,5),prompt:arg.slice(5).trim()});
     else if(cmd==='/hourly'&&arg)agent('tasks',{prompt:arg});
+    else if(cmd==='/loop')loopStart(t,arg);
     else if(cmd==='/split'){makeTeam(t);if(arg&&t.mode==='team'){box.value=arg;box.dispatchEvent(new Event('input'))}}
     else if(arg)return false;
     else if(cmd==='/new')newChat();
@@ -3037,7 +3092,7 @@
     if(e.target===box||e.target.matches('.cxPaneForm textarea'))refreshDraftFilter();
   });
   function restoreDraft(id){
-    boxForm.classList.remove('expanded');expand.hidden=true;
+    boxForm.classList.remove('expanded');expand.hidden=true;page.classList.toggle('expands',!expand.hidden);
     editorId=id;
     const d=drafts.get(id);
     if(box.value||d?.text){
@@ -3195,6 +3250,25 @@
       drawWait=Math.min(400,Math.max(50,(performance.now()-began)*4));
     },drawWait);
   }
+  // What a command could break, in plain words. '' when it is not a dangerous one.
+  const HARM=[[/\b(format|format-volume|diskpart|mkfs(\.\w+)?|dd)\b(?!=)/i,'Can erase a whole drive.'],[/\b(iwr|irm|curl|wget|invoke-webrequest|invoke-restmethod)\b[^|]*\|\s*(iex|sh|bash|powershell|pwsh|cmd)\b/i,'Downloads a program and runs it right away.'],[/\s-(e|en|enc|encodedcommand)\s+[A-Za-z0-9+\/=]{20,}/i,'Hides what it really runs.'],
+    [/\b(rm|unlink|rimraf|shred|del|erase|rmdir|rd|remove-item|rmtree|rmsync|unlinksync)\b|\bfind\b.*\s-delete\b|clear-recyclebin/i,'Deletes files for good.'],[/\bgit\b.*\bpush\b.*(\s-f\b|--force)/i,'Overwrites the code online.'],[/\bgit\b.*\bpush\b/i,'Sends the code online.'],[/\b(npm|pnpm|yarn)\s+publish|\bgh\s+release\b/i,'Publishes for everyone.'],[/\bgit\b.*\b(reset|clean|restore|checkout\s+(--|-f|\.)|stash\s+(drop|clear))/i,'Throws away changes that Git has not saved.'],
+    [/\bdrop\s+(table|database|schema)\b/i,'Deletes data in a database.'],[/\b(shutdown|restart-computer|stop-computer)\b/i,'Turns off or restarts your PC.'],[/\b(HKLM|HKCU|HKEY_\w+|bcdedit|schtasks|netsh|reg\s+(add|delete|import)|sc\s+(create|delete|config|stop))\b/i,'Changes Windows settings.'],[/\b(taskkill|stop-process|pkill|killall)\b/i,'Closes programs that are running.']];
+  const harm=text=>{const l=HARM.filter(([r])=>r.test(text||'')).map(x=>x[1]);return (l.includes('Overwrites the code online.')?l.filter(x=>x!=='Sends the code online.'):l).slice(0,2).join(' ')};window.tandemHarm=harm;
+  // The question of a chat, so the small window can show and answer it. What it cannot show in full is only opened there.
+  function askOf(t,now){
+    const a=t.msgs.flatMap(m=>m.asks||[])[0];let q=null;
+    if(a){if(a.kind==='tokens')return;q={run:a.run,ask:a.id,text:(a.where?a.where+': ':'')+a.text,kind:a.kind}}
+    else{const x=now.map(m=>approvals.list().find(v=>v.agent===m.provider&&v.source!=='discord')).find(Boolean);if(x)q={run:'agent',ask:x.key,text:x.details||x.title,kind:x.cmd?'command':'other'}}
+    if(!q)return;const text=String(q.text||'').trim();return {run:q.run,ask:q.ask,text:text.slice(0,300),warn:q.kind==='command'?harm(text):'',whole:['command','web'].includes(q.kind)&&text.length<=240&&!/[\r\n]/.test(text)};
+  }
+  // A click in the small window. The question must still be there.
+  async function askSaid(d){
+    if(!['once','no'].includes(d.say))return;
+    if(d.run==='agent'){if(!approvals.list().some(x=>x.key===d.ask&&x.source!=='discord'))return;await post('/answer',{key:d.ask,allow:d.say==='once'}).catch(()=>{})}
+    else{if(!T.tabs.some(t=>t.msgs.some(m=>m.asks?.some(a=>a.run===d.run&&String(a.id)===d.ask))))return;await post('/harness',{action:'answer',run:d.run,id:d.ask,say:d.say}).catch(()=>{})}
+    miniAt=0;setTimeout(miniSoon,150);
+  }
   // ---------- the small window ----------
   // While Tandem is minimized the page describes each chat to it: what is working, what needs you, what has finished since.
   const away=()=>hostVisible===false||document.hidden,ended=new Map();let miniWas='',miniAt=0;
@@ -3205,17 +3279,17 @@
     const rows=[];
     for(const id of runs.keys()){
       const t=tab(id);if(!t)continue;const now=t.msgs.filter(m=>m.streaming),ask=!!runs.get(id)?.gate||t.msgs.some(m=>m.asks?.length)||now.some(m=>S.agents?.[m.provider]?.waiting),m=now.at(-1);
-      rows.push({id,name:t.name,who:[...new Set(now.map(m=>m.label))].join(', '),state:ask?'ask':'work',doing:runs.get(id)?.gate?'Read the plan and say yes or no':ask?'Needs your OK':m?doing(m).replace(/^is /,'').replace(/^./,c=>c.toUpperCase()):'Working…',since:now.length?Math.min(...now.map(m=>m.time)):0});
+      rows.push({id,name:t.name,who:[...new Set(now.map(m=>m.label))].join(', '),state:ask?'ask':'work',doing:runs.get(id)?.gate?'Read the plan and say yes or no':ask?'Needs your OK':m?doing(m).replace(/^is /,'').replace(/^./,c=>c.toUpperCase()):'Working…',...(ask&&!runs.get(id)?.gate?{q:askOf(t,now)}:{}),since:now.length?Math.min(...now.map(m=>m.time)):0});
       ended.delete(id);
     }
     for(const [id,e] of ended){const t=tab(id);if(t)rows.push({id,name:t.name,who:e.who,state:e.state,doing:e.state==='done'?'Finished':'Stopped with an error',since:e.at})}
     const rank={ask:0,failed:1,work:2,done:3};rows.sort((a,b)=>rank[a.state]-rank[b.state]||b.since-a.since);
-    const body={accent:themeHex(),still:root.classList.contains('still')||matchMedia('(prefers-reduced-motion:reduce)').matches,off:p.mini==='off',limits:p.miniLimits!=='off',see:+p.miniSee||100,rows:rows.slice(0,5),more:Math.max(0,rows.length-5)},sig=JSON.stringify(body);
+    const body={accent:themeHex(),still:root.classList.contains('still')||matchMedia('(prefers-reduced-motion:reduce)').matches,off:p.mini==='off',limits:p.miniLimits!=='off',see:+p.miniSee||100,pace:p.miniLimits==='off'?'':window.tandemPlus?.runsOut?.()||'',rows:rows.slice(0,5),more:Math.max(0,rows.length-5)},sig=JSON.stringify(body);
     if(sig===miniWas&&Date.now()-miniAt<15000)return;miniWas=sig;miniAt=Date.now();post('/mini-state',body).catch(()=>{});
   }
   document.addEventListener('visibilitychange',()=>miniSoon());window.tandemMini=()=>miniSoon();
   const showChat=id=>{if(!tab(id))return;document.querySelectorAll('dialog[open]').forEach(x=>x.close());if(root.classList.contains('atHome'))$('#goHome').click();open(id)};window.__openChat=showChat;
-  addEventListener('tandem',({detail:d})=>{if(d.t==='goto')showChat(d.chat)});
+  addEventListener('tandem',({detail:d})=>{if(d.t==='goto')showChat(d.chat);else if(d.t==='said')askSaid(d)});
   // Timers move once a second while something is working.
   setInterval(()=>{if(document.hidden||!showing())return;const t=cur();if(!t||!runs.has(t.id))return;
     for(const el of els.values())if(el.isConnected&&el.msg?.streaming){window.teamView?.work(el.work,el.msg);paintThink(el,el.msg)}
@@ -3313,7 +3387,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
       '<select class="pick model" title="'+NAMES[k]+' model" aria-label="'+NAMES[k]+' model"></select><select class="pick effort" title="Thinking effort" aria-label="'+NAMES[k]+' thinking effort"></select>'+
       '<button type="button" class="cxUsePermit">'+shield+'</button><button type="button" class="cxUseCtx"></button></div>':'')+'<div class="meters"></div>';
     c.onclick=e=>{
-      const mc=e.target.closest('.mcheck');if(mc){mc.classList.add('spin');post('/usagecheck');setTimeout(()=>mc.classList.remove('spin'),8000);return}
+      const mc=e.target.closest('.mcheck');if(mc){mc.classList.add('spin');post('/usagecheck',{agent:mc.dataset.agent});setTimeout(()=>mc.classList.remove('spin'),8000);return}
       const b=e.target.closest('.cxUsePermit,.cxUseCtx');if(!b)return;e.stopPropagation();b.className==='cxUseCtx'?openCtx(k,b):permissionMenu(k,b);
     };
     for(const f of full?['model','effort']:[])$('.'+f,c).onchange=e=>saveChoice(k,f,e.target.value);
@@ -3337,7 +3411,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     const c=document.createElement('section');c.className='cxUse endpoint mini';c.k='end|'+mem.id+'|'+mem.model;c.full=true;c.mem=mem;c.setAttribute('aria-label',mem.label+' settings');
     c.innerHTML='<div class="cxUseTop"><b class="cxUseName">'+badge(mem)+'<span></span></b><span class="cxUseState" role="status"></span><span class="sp"></span>'+effortBtn+'<span class="cxUseRing"></span></div><div class="meters"></div>';
     $('.cxUseName',c).lastElementChild.textContent=mem.label;$('.cxEffort',c).onclick=e=>{e.stopPropagation();openEffort(mem,e.currentTarget)};
-    c.onclick=e=>{const mc=e.target.closest('.mcheck');if(mc){mc.classList.add('spin');post('/usagecheck');setTimeout(()=>mc.classList.remove('spin'),8000)}};
+    c.onclick=e=>{const mc=e.target.closest('.mcheck');if(mc){mc.classList.add('spin');post('/usagecheck',{agent:mc.dataset.agent});setTimeout(()=>mc.classList.remove('spin'),8000)}};
     uses.add(c);return c;
   }
   function endCard(mem){
@@ -3395,18 +3469,19 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
   }
   const ROLE=(t,id)=>t.mode==='team'&&t.team?.flow?.on?t.team.flow.nodes.filter(n=>n.who===id).map(n=>n.name).slice(0,3).join(' + '):t.mode==='team'&&t.team?members(t).length===1&&!t.team.steps?.length&&t.team.planner&&t.team.auditor?'Every role':[t.team.planner===id&&roleName(t,'planner'),t.team.builders.includes(id)&&(t.team.names?.builder||'Worker'),t.team.auditor===id&&roleName(t,'auditor'),...(t.team.steps||[]).filter(s=>s.who===id).map(s=>s.name)].filter(Boolean).join(' + '):'';
   // A recap normally lives in the Work panel. Keep it in the searchable feed during Find.
-  const feedMessages=t=>workShown()&&!$('.dyFind',page)?t.msgs.filter(m=>m.event!=='recap'):t.msgs;
+  const feedMessages=(t,open=workShown())=>open&&!$('.dyFind',page)?t.msgs.filter(m=>m.event!=='recap'):t.msgs;
   function paintPage(){
-    const t=cur();page.classList.toggle('noChat',!t);window.tandemPermits?.paint();if(!t)return;
+    // Asked once, before anything changes: asking later makes the browser lay out the whole page again.
+    const t=cur(),open=workShown();page.classList.toggle('noChat',!t);window.tandemPermits?.paint();if(!t)return;
     if(document.activeElement!==nameIn)nameIn.value=t.name;
     const isGroup=t.type==='group'&&t.members.length>0,split=cxView()==='split',list=members(t),team=t.mode==='team';
     page.classList.toggle('isGroup',isGroup);page.classList.toggle('split',split);page.classList.toggle('isTeam',team);
-    const plus=$('.cxAdd',page);plus.textContent=team?'Add worker':'Add model';plus.setAttribute('aria-label',plus.textContent);plus.title=team?'Add a worker to this team':'Add a model to this chat';plus.hidden=!list.length||team&&t.team?.builders?.length>=4;$('.cxMode',page).hidden=!list.length;
-    const folder=$('.cxFolder',page);folder.textContent=folderName(t.cwd);folder.setAttribute('aria-label','Project folder · '+folder.textContent);folder.title=t.cwd?'Project folder: '+t.cwd:'No project folder';folder.classList.toggle('none',!t.cwd);paintVer(t);
-    $('.cxMode',page).innerHTML=(team?'Team':!isGroup?'Chat':t.mode==='turns'?'In turn':t.mode==='together'&&saving(t,list)?'Saver':'Together')+chev;
-    const tp=$('.cxTeam',page);tp.textContent='Work';tp.title='Open team roles, tasks and progress';
+    const plus=$('.cxAdd',page);text(plus,team?'Add worker':'Add model');attr(plus,'aria-label',plus.textContent);plus.title=team?'Add a worker to this team':'Add a model to this chat';plus.hidden=!list.length||team&&t.team?.builders?.length>=4;$('.cxMode',page).hidden=!list.length;
+    const folder=$('.cxFolder',page);text(folder,folderName(t.cwd));attr(folder,'aria-label','Project folder · '+folder.textContent);folder.title=t.cwd?'Project folder: '+t.cwd:'No project folder';folder.classList.toggle('none',!t.cwd);paintVer(t);
+    html($('.cxMode',page),(team?'Team':!isGroup?'Chat':t.mode==='turns'?'In turn':t.mode==='together'&&saving(t,list)?'Saver':'Together')+chev);
+    const tp=$('.cxTeam',page);text(tp,'Work');tp.title='Open team roles, tasks and progress';
     const busy=runs.has(t.id);$('.cxStop',page).hidden=!busy;$('.cxSend',page).title=!busy?'Send (Enter)':runs.get(t.id)?.live?.setup?'Send (Enter). The team keeps working':'Send (Enter). The work goes on · Ctrl+Enter waits until it is done';
-    syncWork(t);
+    syncWork(t,open);
     const loc=list.filter(m=>m.provider==='local'&&!isLocalAgent(m)),lp=$('.cxLocal',page);lp.hidden=!loc.length;if(loc.length)lp.textContent=loc.some(m=>thinks(m)==='think')?'Thinking':window.localMain?.duo?.tools?'Fast · tools':'Fast';
     const hands=list.filter(toolable),tl0=$('.cxTools',page),now=hands.map(m=>toolMode(t,m)),mode=now.find(x=>x!=='off')||'off',mixed=new Set(now).size>1;tl0.hidden=!hands.length||team;
     if(hands.length){tl0.textContent=!hands.some(kitFor)?'Add tools':mixed?'Mixed':TOOL_MODES[mode][0];tl0.title=hands.some(kitFor)?'What '+names(hands.map(m=>m.label))+' may do: '+(mixed?'each has its own setting, see Permissions':TOOL_MODES[mode][1].toLowerCase()):'Let this model edit files and run commands';tl0.setAttribute('aria-pressed',String(mode!=='off'&&!!t.cwd));if(!t.cwd&&hands.some(kitFor)){tl0.textContent='Chat only';tl0.title='Needs a project folder'}}
@@ -3414,12 +3489,12 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     const off=new Set(t.off||[]),one=directTo(t),lit=m=>selected?selected.includes(m):team?!one||one===m:!isGroup||!off.has(m.id);
     // Keep the model picker anchor mounted while a blank chat repaints.
     const bare=isGroup&&namesHidden(list);
-    if(list.length||!$('.cxPickOne',page))$('.cxTo',page).innerHTML=(list.length?'':'<button type="button" class="cxPill cxPickOne" aria-haspopup="listbox">Choose a model'+chev+'</button>')+list.map(m=>'<span class="cxToChip" data-id="'+esc(m.id)+'" data-on="'+lit(m)+'"><button type="button"'+(isGroup?' aria-pressed="'+(team&&!selected?one===m:lit(m))+'"':'')+' title="'+esc(selected&&isGroup?'Send this message to '+m.label:!isGroup?kindName(m)+' · click to switch model':team?(one===m?'Messages go to '+m.label+'. Click to clear':'Message '+m.label):'Send to '+m.label)+(bare&&ROLE(t,m.id)?' · '+esc(ROLE(t,m.id)):'')+'" aria-label="'+esc(tagged(t,m))+'">'+badge(m)+'<span>'+esc(m.label)+'</span>'+(ROLE(t,m.id)?'<small>'+esc(ROLE(t,m.id))+'</small>':'')+(m.base&&!sameName(m.base,m.label)&&!m.id.includes('~')||m.base&&!m.label.startsWith(m.base)?'<small class="cxBase">'+esc(m.base)+'</small>':'')+(isGroup?'':chev)+'</button><button type="button" class="cxNick" aria-label="Name and role of '+esc(m.label)+'" title="'+esc(m.job?'Role: '+m.job.slice(0,200):'Give it a nickname and a role')+'"'+(m.job?' data-job':'')+'>'+PENCIL+'</button>'+ring(m)+(isGroup?'<button type="button" class="cxChipX" aria-label="Remove '+esc(m.label)+'" title="Remove from this chat"><svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>':'')+'</span>').join('')+
+    if(list.length||!$('.cxPickOne',page))html($('.cxTo',page),(list.length?'':'<button type="button" class="cxPill cxPickOne" aria-haspopup="listbox">Choose a model'+chev+'</button>')+list.map(m=>'<span class="cxToChip" data-id="'+esc(m.id)+'" data-on="'+lit(m)+'"><button type="button"'+(isGroup?' aria-pressed="'+(team&&!selected?one===m:lit(m))+'"':'')+' title="'+esc(selected&&isGroup?'Send this message to '+m.label:!isGroup?kindName(m)+' · click to switch model':team?(one===m?'Messages go to '+m.label+'. Click to clear':'Message '+m.label):'Send to '+m.label)+(bare&&ROLE(t,m.id)?' · '+esc(ROLE(t,m.id)):'')+'" aria-label="'+esc(tagged(t,m))+'">'+badge(m)+'<span>'+esc(m.label)+'</span>'+(ROLE(t,m.id)?'<small>'+esc(ROLE(t,m.id))+'</small>':'')+(m.base&&!sameName(m.base,m.label)&&!m.id.includes('~')||m.base&&!m.label.startsWith(m.base)?'<small class="cxBase">'+esc(m.base)+'</small>':'')+(isGroup?'':chev)+'</button><button type="button" class="cxNick" aria-label="Name and role of '+esc(m.label)+'" title="'+esc(m.job?'Role: '+m.job.slice(0,200):'Give it a nickname and a role')+'"'+(m.job?' data-job':'')+'>'+PENCIL+'</button>'+ring(m)+(isGroup?'<button type="button" class="cxChipX" aria-label="Remove '+esc(m.label)+'" title="Remove from this chat"><svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>':'')+'</span>').join('')+
       ((selected?isGroup&&list.some(m=>!lit(m)):team?one:isGroup&&off.size)?'<button type="button" class="cxToAll" data-id="*">'+'All'+'</button>':'')+
-      (isGroup?'<button type="button" class="cxPill cxNames" aria-pressed="'+bare+'" aria-label="'+(bare?'Show model names':'Hide model names')+'" title="'+(bare?'Show names':'Hide names')+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>'+(bare?'<path d="M4 20 20 4"/>':'')+'</svg></button>':'');$('.cxTo',page).classList.toggle('bare',bare);
+      (isGroup?'<button type="button" class="cxPill cxNames" aria-pressed="'+bare+'" aria-label="'+(bare?'Show model names':'Hide model names')+'" title="'+(bare?'Show names':'Hide names')+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>'+(bare?'<path d="M4 20 20 4"/>':'')+'</svg></button>':''));$('.cxTo',page).classList.toggle('bare',bare);$('.cxTo',page).classList.toggle('many',list.length>2);
     const tg=isGroup?targetsOf(t):list;
     box.placeholder=selected?(selected.some(m=>!m)?'Choose a recipient':'Message '+names(selected.map(m=>m.label))):one&&!(runs.get(t.id)?.gate&&one.id===t.team.planner)?'Message '+one.label:team?(runs.get(t.id)?.gate?'What should change in the plan?':!t.newGoal&&madeBy(t)?'What should change?':'Give the team a goal'):!list.length?'Choose a model, then type your message':!isGroup?'Message '+list[0].label:'Message '+(tg.length===list.length?'everyone'+(t.mode==='turns'?' in turn':' together'):tg.map(m=>m.label).join(' and '))+' · @Name asks one';
-    const panes=$('.cxPanes',page),tabs=$('.cxTabs',page);tabs.hidden=!split||list.length<2;
+    const panes=$('.cxPanes',page),tabs=$('.cxTabs',page);tabs.hidden=!split||list.length<2;page.classList.toggle('tabbed',!tabs.hidden);
     if(split){
       syncKids(panes,list.map(m=>paintPane(t,m)));panes.style.setProperty('--n',list.length);
       const tl=$('.cxTabList',page),sig=list.map(m=>m.id+m.label+ROLE(t,m.id)).join('|');
@@ -3430,7 +3505,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
       const none=!t.msgs.length;if(none)feed.win=null;
       if(none&&window.tandemGuide?.needed)window.tandemGuide.mount(col);
       else if(none)col.innerHTML='<div class="cxEmpty"><h2>'+(team?'What should the team build?':'What are we working on?')+'</h2><p>'+(team?esc([t.team.planner&&list.find(m=>m.id===t.team.planner)?.label+' plans it',t.team.builders.map(id=>list.find(m=>m.id===id)?.label).join(', ')+' builds it',t.team.auditor&&list.find(m=>m.id===t.team.auditor)?.label+' checks it'].filter(Boolean).join(', '))+'. Edit roles in <b>Work</b>.':(!list.length?'Choose a model below to start a chat.':isGroup?'Send one message to everyone, or type <b>@</b> to ask one model.':'Type a message below. Choose <b>Add model</b> to compare answers.')+' Open <b>Work</b> to set up a team.')+'</p></div>';
-      else{if(col.firstElementChild?.classList.contains('cxEmpty'))col.replaceChildren();show(feed,col,feedMessages(t),msgs=>syncKids(col,msgs.map(m=>row(t,m))))}
+      else{if(col.firstElementChild?.classList.contains('cxEmpty'))col.replaceChildren();show(feed,col,feedMessages(t,open),msgs=>syncKids(col,msgs.map(m=>row(t,m))))}
     }
     paintUses();paintDock(t);paintRing();paintAsks(t);paintQueue();paintClips();scrollAll();setStatus();Ghost.paint();
   }

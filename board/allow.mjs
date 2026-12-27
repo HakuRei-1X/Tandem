@@ -37,12 +37,14 @@ function quietGit(cwd){
 export function looks(cmd,cwd){
   // Models often start with "cd <this project> &&".
   const go=/^\s*cd\s+("([^"]+)"|'([^']+)'|([^\s"']+))\s*&&\s*/.exec(String(cmd||''));if(go){const to=(go[2]||go[3]||go[4]).replace(/^\/([a-z])\//i,'$1:/');if(/^[a-z]:/i.test(to)&&path.resolve(to).toLowerCase()===path.resolve(cwd).toLowerCase())cmd=cmd.slice(go[0].length)}
+  cmd=String(cmd||'').replace(/\s+2>\s*(&1|\/dev\/null)(?=[\s;&|]|$)/g,' '); // Hiding messages changes nothing.
   if(!programs(cmd,cwd)||/["'*?\[\]~#!]/.test(cmd))return false;let root;try{root=fs.realpathSync.native(cwd).toLowerCase()}catch{return false}
   // A link inside the project must not lead out of it.
   const here=a=>{try{const p=fs.realpathSync.native(path.resolve(cwd,a)).toLowerCase();return p===root||p.startsWith(root.endsWith(path.sep)?root:root+path.sep)}catch{return false}};
   return cmd.split(/&&|\|\||[;|]/).every(part=>{
     if(part.includes('&'))return false;const [p,...w]=part.trim().split(/\s+/),flags=w.filter(x=>x.startsWith('-')),names=w.filter(x=>!x.startsWith('-'));
     if(LOOKS.version.test(p)&&w.length===1&&w[0]==='--version')return true;
+    if(/^(which|where|echo)$/.test(p))return w.every(x=>/^[\w.,:=+-]+$/.test(x)&&(p==='echo'||/^\w[\w.+-]*$/.test(x))); // Where a program is, or plain words.
     if(LOOKS.plain.test(p))return !flags.some(x=>/^(-[a-zA-Z]*[fF]|--(follow|retry|files0-from))/.test(x))&&names.every(x=>/^\d+$/.test(x)&&/^(head|tail)$/.test(p)||here(x));
     if(p==='git'&&w[0]==='--no-pager'){w.shift();flags.shift()}
     // Only options known to look: git also takes shortened ones, and some write a file or start a program.
@@ -70,8 +72,8 @@ export function makes(cmd,cwd){
     const w=[];let at=0;const part=/\s*(?:"\$\{?([A-Za-z]{1,8})\}?"|\$([A-Za-z]{1,8})|"([^"`$\r\n%!]*)"|'([^'\r\n]*)'|([\w.,:\/\\=+@-]+))(?=\s|$)/y;
     while(at<c.length){part.lastIndex=at;const m=part.exec(c);if(!m)return false;const n=m[1]||m[2];if(n&&(!Object.hasOwn(names,n)||m[2]&&/\s/.test(names[n])))return false;w.push(n?names[n]:m[3]??m[4]??m[5]);at=part.lastIndex}
     if(w.length<2||!isFile(abs(w[0]),process.execPath)||!isFile(abs(w[1]),STUDIO))return looks(c,cwd);
-    if(w.includes('--replace'))return false;some=true;if(w.length===2||w.length===3&&/^(video|blender)$/.test(w[2]))return true;
-    if(!(w[2]==='video'&&/^(info|watch|words|cut|silence|join|shrink|subtitles|burn)$/.test(w[3])||w[2]==='blender'&&/^(look|render|export)$/.test(w[3])))return false;
+    if(w.includes('--replace'))return false;some=true;if(w.length===2||w.length===3&&/^(video|blender|page)$/.test(w[2]))return true;
+    if(!(w[2]==='video'&&/^(info|watch|words|cut|silence|join|shrink|subtitles|burn|pace)$/.test(w[3])||w[2]==='page'&&/^(look|film)$/.test(w[3])||w[2]==='blender'&&/^(look|render|export)$/.test(w[3])))return false;
     return w.slice(4).every(x=>{if(/^--[a-z]+$/.test(x))return true;if(/^[\\/]{2}/.test(x)||x.startsWith('-'))return false;const p=real(path.resolve(cwd,abs(x)));return ok.some(d=>p===d||p.startsWith(d.endsWith(path.sep)?d:d+path.sep))});
   })&&some;
 }

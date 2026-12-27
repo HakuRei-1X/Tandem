@@ -1,0 +1,11 @@
+// The usage numbers move with chats in Tandem alone: Claude tells them in its replies, Codex is asked. node limits.mjs <port>
+import {start} from './launch.mjs';import {open} from './page.mjs';import fs from 'node:fs';import path from 'node:path';
+let n=0,bad=0;const ok=(v,l,x="")=>{v?n++:bad++;console.log((v?"PASS ":"FAIL ")+l+(v?"":" "+(JSON.stringify(x)||"").slice(0,1400)))},sl=ms=>new Promise(r=>setTimeout(r,ms));
+const t=await start({port:+process.argv[2]}),p=await open(t,{width:1300,height:850}),cur='tandemTabs.find(tandemTabs.active)',M=(k,x)=>({id:k+'|'+x,kind:'model',provider:k,model:x,label:x}),set=o=>fs.writeFileSync(path.join(t.state,'limits.json'),JSON.stringify(o)),use=k=>p.eval("S.agents."+k+".usage||{}");
+const ask=async m=>{await p.eval("(()=>{tandemTabs.newChat();const t="+cur+";tandemTabs.setMembers(t,"+JSON.stringify([m])+");tandemTabs.persist(t);tandemTabs.paint()})()");await p.click('.cxComposer textarea');await p.type('','hello there');await p.key('Enter');await sl(500);await p.waitFor('!tandemTabs.kit.runs.has(tandemTabs.active)',30000)};
+try{await p.waitFor('window.tandemTabs&&tandemTabs.active&&TOKEN');await sl(900);set({claude:.42,codex:33});
+  await ask(M('claude','claude-opus-5-6'));await p.waitFor("S.agents.claude.usage?.five===.42",8000).catch(()=>{});ok((await use('claude')).five===.42,'a Claude reply in a chat updates the limit',await use('claude'));
+  await ask(M('codex','gpt-test-a'));await p.waitFor("S.agents.codex.usage?.five===.33",12000).catch(()=>{});const c=await use('codex');ok(c.five===.33&&c.week===.07,'a Codex reply in a chat updates both limits',c);
+  set({claude:.5,codex:60});await sl(3200);await t.post('/usagecheck',{agent:'codex'});await p.waitFor("S.agents.codex.usage?.five===.6",12000).catch(()=>{});ok((await use('codex')).five===.6,'the check button works for Codex too',await use('codex'));
+  fs.rmSync(path.join(t.state,'limits.json'));await sl(3200);await t.post('/usagecheck',{agent:'codex'});await sl(2500);ok((await use('codex')).five===.6,'when Codex cannot say it, the last numbers stay');ok(!p.errors.length,'no errors on the page',p.errors);
+}catch(e){ok(false,'stopped',e.message)}await p.close();await t.stop();console.log(n+' passed, '+bad+' failed');process.exit(bad?1:0);

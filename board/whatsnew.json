@@ -1,1 +1,19 @@
-{"for":"1.8.3","items":["Change one part of a finished job: press Change this on its card and say what should be different. One worker redoes it, without planning everything again.","Before a team starts, the plan shows how much usage is left and, after two jobs, about how much it needs. When it is too little, give those tasks to another model.","Hot swap: choose a backup that finishes the reply when a model runs out of usage. Off until you turn it on in a chat.","A finished team's work is saved with the chat, so you can still revise it later.","Fixes: the × on the finished work line, Ask again for allowed commands, and safer omp downloads."]}
+{
+  "for": "1.8.4",
+  "items": [
+    "Animate anything: a model can build an animated page in 2D, 2.5D or 3D and turn it into an MP4 or GIF with exact frames. It looks at its own pictures first, at phone size too for websites.",
+    "Research is real now: Claude, Codex, local and connected models can search the web. What they find becomes decisions that every worker gets and the check goes through.",
+    "Long roadmaps: write /loop and the job, and the model goes on by itself until everything is done. It stops for real questions, when it is stuck, and when you press Stop.",
+    "Autopilot works with teams: it no longer waits for you to approve the plan, stops when the check passes, and says in the chat why it ended.",
+    "The small window can answer: allow or refuse a command there, with a plain warning when it is dangerous, and a note when a limit will run out early.",
+    "New built-in skills for motion and editing, and for free fonts, sounds, music and 3D models. They work in normal chats too.",
+    "More room: 12 tasks for big jobs, 20 pinned rules, 80 remembered notes, whole skills and longer replies when the work needs it.",
+    "Fewer questions: harmless commands that are combined no longer ask, and saying no to a web page does not stop the work.",
+    "Faster: opening a chat takes less than half the time, and the page does far less work while replies are written.",
+    "Models in a team hear what the ones before them reported, so work fits together better.",
+    "Blender for models: a close look at one object, four moments of an animation in one picture, and scripts that fit your version.",
+    "Usage limits update by themselves for Claude and Codex, also when you only use chats in Tandem.",
+    "Teams: everyone who builds at the same time gets the same agreement on names and formats, so their parts fit and the work goes faster.",
+    "If the window crashes, it opens again by itself, and a slow first start gets more time."
+  ]
+}

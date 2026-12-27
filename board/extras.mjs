@@ -47,6 +47,7 @@ export const extrasBusy=()=>running.size>0;
 // 'check' looks and runs commands but edits nothing: planners and auditors, unless the user said Look only.
 const LEVELS=['read','edit','ask'],mayOf=(b,local)=>b.role?b.look===true?'read':b.role==='builder'?'edit':'check':LEVELS.includes(b.tools)?b.tools:local?'read':'';
 // Claude asks through its own input and output before it edits or runs anything, and the harness's gate decides.
+const HOME_NET=/^(localhost|.*\.(localhost|local|internal|lan|home)|[^.]+|\[.*\]|0\..*|10\..*|127\..*|169\.254\..*|192\.168\..*|172\.(1[6-9]|2\d|3[01])\..*|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\..*)\.?$/i;
 const gated=(b,local)=>b.provider==='claude'&&['edit','ask','check'].includes(mayOf(b,local));
 export function extraArgs(provider,model,local='',role='',pictures=[],may='',effort='',keep=null){
   // keep: {id,resume} saves this session under that id, or goes on with it. Without it nothing is saved.
@@ -156,12 +157,13 @@ export function extraPrompt(b,local='',again=false){
   const clean=(s,n)=>typeof s==='string'?s.replace(/[\[\]\r\n]/g,' ').trim().slice(0,n):'';
   const group=clean(b.group,80),me=clean(b.name,40)||local||b.model,model=local||b.model;
   const others=(Array.isArray(b.members)?b.members:[]).map(x=>clean(x,90)).filter(x=>x&&x!==me).slice(0,12);
-  const intro=group?'[You are '+me+' ('+model+') in the Tandem group chat "'+group+'" with the user'+(others.length?' and '+others.join(', '):'')+'. Speak only as yourself, never write lines for the others. Answer the user, and build on, question or correct the others where it helps. Be brief.'+(b.role?'':' Writing @Name or @Role makes that member reply automatically, so do it only when you need their answer.')
+  const intro=group?'[You are '+me+' ('+model+') in the Tandem group chat "'+group+'" with the user'+(others.length?' and '+others.join(', '):'')+'. Speak only as yourself, never write lines for the others. Answer the user, and build on, question or correct the others where it helps. '+'Keep it short, but leave out nothing that matters.'+(b.role?'':' Writing @Name or @Role makes that member reply automatically, so do it only when you need their answer.')
     :'[You are '+model+', chatting with the user in Tandem. Answer the latest message directly.';
   const may=mayOf(b,local),can=b.can?' '+b.can+']':may==='check'&&b.provider==='claude'?' You can read and search files in the current project folder and run commands (the user is asked first when a command does more than look). Use commands to check facts, for example git, tests or a build, instead of guessing or telling the user to do it. Do not change files.'+LONG+']'
-    :may==='edit'||may==='ask'?' You have tools for the project folder: read, search, edit and create files, and run commands'+(b.provider==='claude'?' (the user is asked first when a command does more than look)':' in a sandbox without internet'+(b.link?.saves?'. The save_media tool of the connectors server works all the same: a sound, video or picture that one of your plugins makes gets into the project only with it, so give it the complete download link from the result':''))+'. Do the work yourself instead of giving the user steps to follow. '+(local?'When you have what you need, make the edit instead of searching again. ':'')+'Use them when the user asks for work or for something you can check, instead of guessing. Stay inside that folder.'+(b.provider==='claude'?LONG:'')+']'
+    :may==='edit'||may==='ask'?' You have tools for the project folder: read, search, edit and create files, and run commands'+(b.provider==='claude'?' (the user is asked first when a command does more than look)':' in a sandbox without internet'+(b.link?.saves?'. The save_media tool of the connectors server works all the same: a sound, video or picture that one of your plugins makes gets into the project only with it, so give it the complete download link from the result':''))+'. Do the work yourself instead of giving the user steps to follow. '+(local?'When you have what you need, make the edit instead of searching again. ':'')+'Use them when the user asks for work or for something you can check, instead of guessing. Stay inside that folder.'+(b.provider==='claude'?' Change files with Edit and Write, also for many small changes: a script inside a command that changes files stops and asks the user.'+LONG:'')+']'
     :(may==='read'||may==='check')&&!local?' You can read and search files in the current project. Do not edit anything.]':'';
-  return [again?'':ABOUT,typeof b.notes==='string'&&!(again&&b.known)?b.notes.trim():'',intro+(can||(local?' You can read and search files in the current project (read-only: Read, Grep, Glob). You cannot edit files or run commands.]':' Chat only: you cannot read files, run commands or use tools, so do not claim to.'+(b.cwd||b.aside?'':' This chat has no project folder. If the user wants work on files or commands, say in one short line that they choose a folder at the top of the chat first. No setting in Permissions helps without one.')+']')),
+  const web=b.web&&may&&!local?'[You can search the web'+(b.provider==='claude'&&gated(b,local)?' with WebSearch, which never asks the user. Opening a page with WebFetch does ask, so open only the ones that matter':'')+'. When the user wants research, really search.]':'';
+  return [again?'':ABOUT,again?'':web,typeof b.notes==='string'&&!(again&&b.known)?b.notes.trim():'',intro+(can||(local?' You can read and search files in the current project (read-only: Read, Grep, Glob). You cannot edit files or run commands.]':' Chat only: you cannot read files, run commands or use tools, so do not claim to.'+(b.cwd||b.aside?'':' This chat has no project folder. If the user wants work on files or commands, say in one short line that they choose a folder at the top of the chat first. No setting in Permissions helps without one.')+']')),
     context?(again?'[New in the conversation since your last reply]\n':'[Conversation so far]\n')+context+'\n[End of conversation]':'',
     again?'[You still have everything you read earlier in this session. Answer from it. Open a file again only when it changed or you need a part you have not seen yet.]':'',
     again&&Array.isArray(b.moved)&&b.moved.length?'[Files changed since your last reply. Read them again before you rely on them]\n'+b.moved.filter(x=>typeof x==='string').slice(0,40).map(x=>x.slice(0,200)).join('\n'):'',
@@ -199,10 +201,10 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   // Codex gets connectors through a bridge. Only the names of the two variables are on its command line.
   const link=b.provider==='codex'&&share?b.link:null;if(link)Object.assign(env,link.env);const pc=b.pcUse;if(pc&&b.provider==='codex')Object.assign(env,pc.server.env);
   const session=resume=>keeps?{id:resume?old:randomUUID(),resume,live:!!limit||!!cap}:null;
-  let keep=session(!!old),p;const args=()=>{const l=extraArgs(b.provider,b.model,local,b.role,pictures,may,capped?'low':b.effort,keep);const add=[];if(helps){const i=l.indexOf('--tools');l[i+1]+=',Agent';l.splice(i,0,...tellArgs())}if(b.provider==='claude'&&may){const i=l.indexOf('--strict-mcp-config');l.splice(i,0,...(b.more||[]).flatMap(f=>['--add-dir',f.path]),...(links?['--mcp-config',links.file]:[]))}
+  let keep=session(!!old),p;const args=()=>{const l=extraArgs(b.provider,b.model,local,b.role,pictures,may,capped?'low':b.effort,keep);const add=[];if(helps){const i=l.indexOf('--tools');l[i+1]+=',Agent';l.splice(i,0,...tellArgs())}if(b.provider==='claude'&&may&&b.web&&!local){const i=l.indexOf('--tools'),w=l.indexOf('--allowedTools');l[i+1]+=',WebSearch'+(gated(b,local)?',WebFetch':'');if(w>0)l[w+1]+=',WebSearch'}if(b.provider==='claude'&&may){const i=l.indexOf('--strict-mcp-config');l.splice(i,0,...(b.more||[]).flatMap(f=>['--add-dir',f.path]),...(links?['--mcp-config',links.file]:[]))}
     // The user said yes to PC control for this message, so its steps do not ask one by one.
     if(pc&&b.provider==='claude'){const c=JSON.stringify({mcpServers:{[PC]:pc.server}}),i=l.indexOf('--mcp-config');if(i<0)l.splice(l.indexOf('--strict-mcp-config'),0,'--mcp-config',c);else l.splice(i+2,0,c);const w=l.indexOf('--allowedTools');if(w<0)l.splice(l.indexOf('--strict-mcp-config'),0,'--allowedTools','mcp__'+PC);else l.splice(w+1,1,l[w+1]+',mcp__'+PC)}
-    if(b.provider==='codex'){const w=(b.more||[]).filter(f=>f.edit).map(f=>f.path);if(w.length)add.push('-c','sandbox_workspace_write.writable_roots='+JSON.stringify(w));if(+b.fresh>=1000)add.push('-c','model_auto_compact_token_limit='+Math.round(+b.fresh));if(b.trim)add.push('-c','tool_output_token_limit=5000');if(link)add.push('-c','mcp_servers.connectors='+toml({command:link.command,args:link.args,env_vars:Object.keys(link.env),default_tools_approval_mode:'approve',startup_timeout_sec:30,tool_timeout_sec:3600}));if(pc)add.push('-c','mcp_servers.'+PC+'='+toml({command:pc.server.command,args:pc.server.args,env_vars:Object.keys(pc.server.env),default_tools_approval_mode:'approve',startup_timeout_sec:30,tool_timeout_sec:300}))}l.splice(l.lastIndexOf('-m'),0,...add);return l};
+    if(b.provider==='codex'){add.push('-c','web_search="'+(b.web?'live':'disabled')+'"');const w=(b.more||[]).filter(f=>f.edit).map(f=>f.path);if(w.length)add.push('-c','sandbox_workspace_write.writable_roots='+JSON.stringify(w));if(+b.fresh>=1000)add.push('-c','model_auto_compact_token_limit='+Math.round(+b.fresh));if(b.trim)add.push('-c','tool_output_token_limit=5000');if(link)add.push('-c','mcp_servers.connectors='+toml({command:link.command,args:link.args,env_vars:Object.keys(link.env),default_tools_approval_mode:'approve',startup_timeout_sec:30,tool_timeout_sec:3600}));if(pc)add.push('-c','mcp_servers.'+PC+'='+toml({command:pc.server.command,args:pc.server.args,env_vars:Object.keys(pc.server.env),default_tools_approval_mode:'approve',startup_timeout_sec:30,tool_timeout_sec:300}))}l.splice(l.lastIndexOf('-m'),0,...add);return l};
   // Subagents run on the model you picked, never on a costlier one it chooses by itself.
   const begin=()=>spawn(exe,args(),{cwd,env:{...env,...shellEnv,...(scratch?{TEMP:scratch,TMP:scratch,TMPDIR:scratch,CLAUDE_CODE_TMPDIR:scratch}:{}),...(capped?{MAX_THINKING_TOKENS:'0'}:{}),...(helps?{CLAUDE_CODE_SUBAGENT_MODEL:local||b.model}:{})},windowsHide:true});
   try{p=begin()}catch{return json({error:'Could not start '+b.provider+'.'},500)}
@@ -224,6 +226,13 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
     const q=o.request||{},i=q.input||{},name=String(q.tool_name||''),tool=name.toLowerCase(),id=String(q.tool_use_id||o.request_id);
     const input=tool==='bash'?{command:i.command}:{...i,path:i.file_path??i.path};let g={allow:false,reason:'That tool is not available in Tandem.'};
     if(helps&&/^(agent|task)$/.test(tool)){g={allow:true};i.run_in_background=false}
+    else if(tool==='websearch'&&b.web)g={allow:true}; // The search runs at Anthropic: nothing on this PC is opened.
+    else if(tool==='webfetch'&&b.web){
+      // Asked for like every web page, and never an address on this PC or in the house.
+      let u=null;try{u=new URL(String(i.url||''))}catch{}
+      if(!u||!/^https?:$/.test(u.protocol)||u.username||u.password||HOME_NET.test(u.hostname))g={allow:false,reason:'Only public web pages can be opened.'};
+      else do g=await share.gate(run,{id,tool:'read',input:{path:u.href}});while(g.wait&&!run.over);
+    }
     else if(q.subtype==='can_use_tool')do g=await share.gate(run,{id,tool,input});while(g.wait&&!run.over);
     const put=i;
     if(p.stdin.writable)p.stdin.write(JSON.stringify({type:'control_response',response:{subtype:'success',request_id:o.request_id,response:g.allow?{behavior:'allow',updatedInput:put}:{behavior:'deny',message:g.reason||'Not allowed.'}}})+'\n');
@@ -239,7 +248,7 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   const stop=()=>{if(p.exitCode===null)kill(p)},stuck=stuckWatch(),failing=failWatch();
   res.once('close',()=>{deaf();over();if(!done)stop()});
   if(pc){pc.onShot=shot=>send({shot});pc.onStop=()=>{stop();finish({error:'You stopped PC control.'})}}
-  const mins=asks||link||pc?60:mayOf(b,local)==='edit'||b.role?20:local?10:5;
+  const mins=asks||link||pc||b.role||mayOf(b,local)==='edit'?60:30;
   const timer=setTimeout(()=>{stop();finish({error:'No answer within '+mins+' minutes.'})},mins*60000);
   const listen=()=>{
   const live=asks||!!meter||!!cap&&!!keep;let steps=0,making='',beat=0;const q=p;hears=false;hold=holdOpen(()=>q.stdin.end());
@@ -257,6 +266,8 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
     // Subagents and long commands in the background go on after the first answer.
     if(live){if(capped===1&&o.type==='result')hold.end();else hold.line(o);if(o.type==='result'&&hold.waiting&&hold.shells())send({note:'A command is still running. It goes on when that is done…'})}
     if(subs)claudeSubs(subs,tasks,o);
+    // Claude says with its replies how much of the limits is used.
+    if(o.type==='rate_limit_event'&&b.provider==='claude'&&!local&&o.rate_limit_info)share.limits?.(o.rate_limit_info);
     if(o.parent_tool_use_id)return kid(o);
     if(capped===1)return;
     if(cap&&!capped&&thinks(o))return;

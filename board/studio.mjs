@@ -191,15 +191,61 @@ export async function bl(op,f,o={}){
   }finally{for(const x of [ask,answer])try{fs.rmSync(x,{force:true})}catch{}}
 }
 const views=(f,tag)=>path.join(temp(),'view-'+(fs.existsSync(f)?sig(path.resolve(f)):'new')+'-'+tag+'.png');
-export async function look(f,o={}){const png=views(f,'look'),known=png+'.json';if(fs.existsSync(known)&&fs.existsSync(png))return JSON.parse(fs.readFileSync(known,'utf8'));const j=await bl('look',f,{...o,job:{png:slash(png)}});j.picture=png;fs.writeFileSync(known,JSON.stringify(j));return j}
+// One object close up, the scene's own camera, or up to four moments of an animation.
+const wants=o=>{const w={};if(o.object)w.object=String(o.object);if(o.camera)w.camera=true;if(o.frames){w.frames=String(o.frames).split(',').map(Number);if(!w.frames.length||w.frames.length>4||!w.frames.every(n=>Number.isInteger(n)&&Math.abs(n)<=1e6))stop('Give one to four frames, like --frames 1,20,40,60.')}return w};
+export async function look(f,o={}){const w=wants(o),png=views(f,'look'+(Object.keys(w).length?'-'+createHash('sha1').update(JSON.stringify(w)).digest('hex').slice(0,10):'')),known=png+'.json';if(fs.existsSync(known)&&fs.existsSync(png))return JSON.parse(fs.readFileSync(known,'utf8'));const j=await bl('look',f,{...o,job:{png:slash(png),...w}});j.picture=png;fs.writeFileSync(known,JSON.stringify(j));return j}
 export async function glb(f,o={}){const out=views(f,'show').replace(/\.png$/,'.glb');if(!fs.existsSync(out))await bl('export',f,{...o,job:{to:slash(out)}});return {file:out}}
 const EXP=['.glb','.fbx','.obj','.stl','.ply'];
 export async function convert(f,to,o={}){const p=path.resolve(f),ext=(to?path.extname(to):'.'+(o.kind||'glb')).toLowerCase();if(!EXP.includes(ext))stop('Export as '+EXP.join(', ')+'.');const out=target(p,to,'export',ext,o);await bl('export',f,{...o,job:{to:slash(out)}});return {file:out,size:fs.statSync(out).size}}
 export async function render(f,{to,width,height,samples,frame,engine,...o}={}){const p=path.resolve(f),out=target(p,to,'render','.png',{...o,exts:['.jpg']});const n=(v,a,b)=>v===undefined||v===''?undefined:Number.isFinite(+v)&&+v>=a&&+v<=b?Math.round(+v):stop('A number is outside what Blender takes: '+v);if(engine&&!/^(eevee|cycles|workbench)$/i.test(engine))stop('The engine is eevee, cycles or workbench.');const j=await bl('render',f,{...o,mine:true,job:{to:slash(out),width:n(width,16,8192),height:n(height,16,8192),samples:n(samples,1,4096),frame:n(frame,-1e5,1e6),engine:engine?.toLowerCase()}});return {file:out,...j}}
 export async function script(f,py,{to,...o}={}){
-  const code=here(py,/\.py$/i,'a Python file'),src=path.resolve(f),out=to?path.resolve(to):src;if(!/\.blend$/i.test(out))stop('The scene must end in .blend.');if(o.only&&!o.only.some(d=>inside(d,out)))stop('Save it inside the project folder.');const png=path.join(temp(),'view-run-'+Date.now()+'.png');
-  const j=await bl('run',f,{...o,mine:true,job:{script:slash(code),to:slash(out),png:slash(png)}});j.picture=png;j.file=out;return j;
+  const w=wants(o),code=here(py,/\.py$/i,'a Python file'),src=path.resolve(f),out=to?path.resolve(to):src;if(!/\.blend$/i.test(out))stop('The scene must end in .blend.');if(o.only&&!o.only.some(d=>inside(d,out)))stop('Save it inside the project folder.');const png=path.join(temp(),'view-run-'+Date.now()+'.png');
+  const j=await bl('run',f,{...o,mine:true,job:{script:slash(code),to:slash(out),png:slash(png),...w}});j.picture=png;j.file=out;return j;
 }
+// ---------- animated pages ----------
+const PAGE=/\.html?$/i,times=(s,long)=>s?String(s).split(',').map(x=>seconds(x)).slice(0,16):Array.from({length:8},(_,i)=>Math.round(long*(i+.5)/8*100)/100);
+const sizeOf=(o,w,h)=>{const n=(v,d)=>v===undefined?d:Number.isFinite(+v)&&+v>=64&&+v<=3840?Math.round(+v/2)*2:stop('A width or height is between 64 and 3840.');return {width:n(o.width,w),height:n(o.height,h)}};
+const lasts=async(p,o)=>{const l=await p.long(),s=o.seconds!==undefined?seconds(o.seconds):l.said||l.css||8;if(!(s>0&&s<=600))stop('Films are up to 10 minutes.');return s};
+export async function pageLook(f,o={}){
+  f=here(f,PAGE,'a web page (.html)');const {openPage}=await import('./page-film.mjs'),z=sizeOf(o,1280,o.width<600?844:720),p=await openPage(f,{root:o.root||process.cwd(),...z,phone:z.width<500&&z.height>z.width,signal:o.signal}),name=path.join(temp(),'page-'+Date.now()),made=[];
+  try{
+    if(o.full){await p.to(1500);const h=await p.tall();await p.size(z.width,Math.max(z.height,h));await p.to(2500);const out=name+'.jpg';await p.shot(out);return {sheets:[out],times:[],wrong:p.wrong,tall:h}}
+    const long=await lasts(p,o),at=times(o.at,long).sort((a,b)=>a-b);let i=0;for(const t of at){await p.to(t*1000);const x=name+'-'+String(i++).padStart(2,'0')+'.jpg';await p.shot(x);made.push(x)}
+    if(made.length===1)return {sheets:made.splice(0),times:at,wrong:p.wrong,long};
+    const out=name+'.jpg',cols=z.width<z.height?4:made.length<5?2:3;if(!ffmpeg())return {sheets:made.splice(0),times:at,wrong:p.wrong,long};
+    await ff(['-v','error','-i',name+'-%02d.jpg','-vf','scale='+(z.width<z.height?320:560)+':-2,tile='+cols+'x'+Math.ceil(made.length/cols)+':padding=6:color=0x202024','-frames:v','1','-q:v','3',out],{signal:o.signal});return {sheets:[out],times:at,wrong:p.wrong,long,cols};
+  }finally{p.close();for(const x of made)try{fs.rmSync(x,{force:true})}catch{}}
+}
+export async function pageFilm(f,o={}){
+  f=here(f,PAGE,'a web page (.html)');if(!ffmpeg())stop(NEED.ffmpeg);const {openPage}=await import('./page-film.mjs'),z=sizeOf(o,1920,1080),out=target(f,o.to,'film','.mp4',{...o,exts:['.gif']}),gif=/\.gif$/i.test(out),fps=o.fps===undefined?(gif?20:30):Math.round(+o.fps);if(!(fps>=5&&fps<=60))stop('Frames per second: 5 to 60.');if(o.sound)here(o.sound,{test:x=>SOUND.test(x)||VIDEO.test(x)},'a sound file');
+  const dir=fs.mkdtempSync(path.join(temp(),'film-')),open=()=>openPage(f,{root:o.root||process.cwd(),...z,signal:o.signal}),first=await open(),all=[first];let done=0;
+  try{
+    const long=await lasts(first,o),n=Math.max(1,Math.round(long*fps)),team=n<60?1:Math.min(4,Math.max(1,Math.floor(os.cpus().length/4)));all.push(...await Promise.all(Array.from({length:team-1},open)));
+    // Each browser runs the whole clock, so movement that builds up stays right, and takes the pictures of its own part.
+    await Promise.all(all.map(async(p,k)=>{const a=Math.floor(n*k/team),b=Math.floor(n*(k+1)/team);for(let i=0;i<b;i++){if(o.signal?.aborted)stop('Stopped.');await p.to(i*1000/fps);if(i>=a){await p.shot(path.join(dir,String(i).padStart(6,'0')+'.jpg'));o.tell?.(.9*++done/n)}}}));
+    for(const p of all)p.close();const put=['-framerate',String(fps),'-i',path.join(dir,'%06d.jpg')];
+    if(gif)await make([...put,'-vf','scale='+Math.min(960,z.width)+':-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4'],out,o,true);
+    else await make([...put,...(o.sound?['-i',path.resolve(o.sound),'-map','0:v','-map','1:a:0?','-af','apad','-t',String(n/fps)]:[]),'-vf','scale=out_color_matrix=bt709:out_range=tv,setsar=1','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709'],out,o);
+    return {file:out,seconds:n/fps,frames:n,wrong:first.wrong};
+  }finally{for(const p of all)p.close();fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:200})}
+}
+// How a video is cut: every shot with its length and how much moves in it, and whether the shots are too much alike.
+export async function pace(f,o={}){
+  const i=await info(f);if(!i.video)stop('This file has no picture.');if(i.seconds>1200)stop('Up to 20 minutes.');const log=path.join(temp(),'pace-'+Date.now()+'.txt'),esc2=log.replace(/\\/g,'/').replace(/:/g,'\\:');
+  try{
+    await ff(['-v','error','-i',i.file,'-vf',"fps=12,scale=240:-2,format=yuv420p,signalstats,metadata=print:file='"+esc2+"'",'-an','-f','null','-'],{signal:o.signal});
+    const rows=[];for(const b of fs.readFileSync(log,'utf8').split(/^frame:/m).slice(1))rows.push({t:+/pts_time:([\d.]+)/.exec(b)?.[1]||0,d:+/YDIF=([\d.]+)/.exec(b)?.[1]||0,c:['Y','U','V'].reduce((n,k)=>n+(+new RegExp(k+'DIF=([\\d.]+)').exec(b)?.[1]||0),0)});
+    // A cut is one frame that changes far more than the frames around it. In a busy scene everything changes a lot, so there it must beat each of them.
+    rows.forEach((x,k)=>{const near=rows.slice(Math.max(0,k-4),k).concat(rows.slice(k+1,k+5)).map(y=>y.c).sort((a,b)=>a-b);x.cut=k>0&&(x.c>8&&x.c>3*(near[near.length>>1]||0)||x.c>25&&x.c>1.8*(near.at(-1)||0))});
+    const shots=[];for(const x of rows){if(!shots.length||x.cut&&x.t-shots.at(-1).from>.1)shots.push({from:x.t,d:[]});else shots.at(-1).d.push(x.d)}shots.forEach((s,k)=>{s.to=shots[k+1]?.from??i.seconds;s.long=s.to-s.from;const m=l=>l.length?l.reduce((a,b)=>a+b,0)/l.length:0,h=Math.ceil(s.d.length/2),a=m(s.d.slice(0,h)),b=m(s.d.slice(h));s.move=m(s.d);s.shape=s.move<.15?'still':a>b*1.6?'fast, then calm':b>a*1.6?'calm, then fast':'even'});
+    const len=shots.map(s=>s.long).sort((a,b)=>a-b),mid=len[len.length>>1]||0,alike=shots.length?shots.filter(s=>Math.abs(s.long-mid)<=mid*.2).length/shots.length:0,most=[...new Set(shots.map(s=>s.shape))].map(k=>[k,shots.filter(s=>s.shape===k).length/shots.length]).sort((a,b)=>b[1]-a[1])[0]||['',0],says=[];
+    if(shots.length>=5){if(alike>.6)says.push(Math.round(alike*100)+'% of the shots last about '+mid.toFixed(1)+' s. The rhythm is flat: make some much shorter and let one stay.');if(most[1]>.7)says.push(Math.round(most[1]*100)+'% of the shots move the same way ('+most[0]+').');if(!shots.some(s=>s.shape==='still'))says.push('Nothing ever rests: no shot is still.')}
+    else if(i.seconds>12)says.push('Only '+shots.length+' cut'+(shots.length===1?'':'s')+' found. Soft transitions are not counted.');
+    return {file:i.file,seconds:i.seconds,shots,mid,says};
+  }finally{try{fs.rmSync(log,{force:true})}catch{}}
+}
+export const sayPace=p=>path.basename(p.file)+': '+p.shots.length+' shots, middle length '+p.mid.toFixed(1)+' s\n'+p.shots.slice(0,80).map((s,k)=>(k+1)+'. '+clock(s.from)+' for '+s.long.toFixed(1)+' s, movement '+s.move.toFixed(1)+', '+s.shape).join('\n')+'\n'+(p.says.length?'Too much alike:\n- '+p.says.join('\n- '):p.shots.length<5?'Too few shots to compare.':'The shots differ in length and movement.');
+const sayWrong=l=>l.length?'\nThe page reported:\n- '+l.join('\n- '):'';
 // ---------- the files of a project ----------
 export async function find(cwd){
   const out=[],SKIP=/^(\.|node_modules$|__pycache__$|dist$|build$|out$|target$)/i;let n=0;
@@ -211,8 +257,8 @@ const mbs=n=>n>=1e9?(n/1e9).toFixed(2)+' GB':(n/1e6).toFixed(1)+' MB';
 export const sayInfo=i=>path.basename(i.file)+': '+clock(i.seconds)+', '+mbs(i.size)+(i.video?', '+i.video.w+'x'+i.video.h+' '+i.video.fps+' fps '+i.video.codec+(i.video.hdr?' HDR':''):', no picture')+(i.audio?', sound '+i.audio.codec:', no sound');
 export const sayWatch=w=>[sayInfo(w),w.sheets.length?'Pictures with the time on each. Open them to see the video:\n'+w.sheets.map(slash).join('\n'):'',w.scenes.length?'Cuts at '+w.scenes.slice(0,60).map(s=>clock(s)).join(', '):'',w.words?'Words:\n'+(w.words.map(x=>'['+clock(x.from)+'-'+clock(x.to)+'] '+x.text).join('\n')||'(none heard)'):w.note].filter(Boolean).join('\n');
 export function sayScene(j){
-  const s=j.scene,l=[s.objects+' objects, '+s.triangles.toLocaleString('en')+' triangles, '+s.materials+' materials, frames '+s.frames.join('-')+', '+s.engine+(s.camera?', camera '+s.camera:', no camera')+', '+s.unit];
-  for(const o of j.list)l.push('- '+o.name+' ('+o.type+(o.tris?', '+o.tris.toLocaleString('en')+' tris':'')+') at '+o.at.join(',')+' size '+o.size.join('x')+(o.mods.length?' modifiers '+o.mods.join(','):'')+(o.mats.length?' materials '+o.mats.join(','):''));if(j.more)l.push('- and '+j.more+' more');
+  const s=j.scene,l=[(s.blender?'Blender '+s.blender+': ':'')+s.objects+' objects, '+s.triangles.toLocaleString('en')+' triangles, '+s.materials+' materials, frames '+s.frames.join('-')+', '+s.engine+(s.camera?', camera '+s.camera:', no camera')+', '+s.unit];
+  for(const o of j.list)l.push('- '+o.name+' ('+o.type+(o.tris?', '+o.tris.toLocaleString('en')+' tris':'')+') at '+o.at.join(',')+' size '+o.size.join('x')+(o.mods.length?' modifiers '+o.mods.join(','):'')+(o.mats.length?' materials '+o.mats.join(','):''));if(j.more)l.push('- and '+j.more+' more');if(j.moving?.length)l.push('Animated: '+j.moving.join(', ')+'. See the movement with --frames.');
   l.push(j.problems.length?'Problems:\n'+j.problems.map(p=>'- '+p).join('\n'):'No problems found.');if(j.said)l.push('The script printed:\n'+j.said);if(j.picture)l.push('Picture: '+slash(j.picture));return l.join('\n');
 }
 export const HELP=`Tandem studio. New files are made next to the original, which stays as it is.
@@ -225,17 +271,23 @@ video join A B … --to OUT
 video shrink F [OUT] --mb 10
 video subtitles F [OUT.srt] [--language en]
 video burn F SUBS.srt [OUT] [--size 20] [--top]          puts subtitles into the picture
+video pace F                                             every shot with its length and movement, and what is too much alike
+page look F.html [--at 0,1.5,3] [--width 390] [--full]   a web page or animation at those seconds, and its errors
+page film F.html [OUT.mp4|.gif] [--seconds 8] [--fps 30] [--width 1920 --height 1080] [--sound music.mp3]
+                                                         an animated page as a video, every frame exact
 blender look F                                           what is in the scene, problems, a picture (.blend .glb .fbx .obj .stl)
 blender run F.blend SCRIPT.py [--to OUT.blend]           runs your bpy script, saves the scene, shows the result. A new F makes a new scene
+  look and run also take: --object NAME (close up)  --frames 1,20,40,60 (an animation, four moments)  --camera (through the scene's camera)
 blender render F [OUT.png] [--width --height --samples --frame --engine eevee|cycles]
 blender export F [OUT.glb|.fbx|.obj|.stl|.ply]`;
 async function main(argv){
   // Pictures go where the model may open them again: its own temporary folder, or a hidden folder in the project that Git leaves out.
   if(!process.env.TANDEM_STUDIO_OUT&&argv.length&&!/tandem-work/i.test(process.env.TMPDIR||'')){const d=path.join(process.cwd(),'.tandem');fs.mkdirSync(d,{recursive:true});if(!fs.existsSync(path.join(d,'.gitignore')))fs.writeFileSync(path.join(d,'.gitignore'),'*\n');process.env.TANDEM_STUDIO_OUT=d;try{for(const n of fs.readdirSync(path.join(d,'studio'))){const f=path.join(d,'studio',n);if(Date.now()-fs.statSync(f).mtimeMs>7*864e5)fs.rmSync(f,{force:true})}}catch{}}
-  const flags={},rest=[],ONE=new Set(['top','replace']);for(let k=0;k<argv.length;k++){const a=argv[k];if(a.startsWith('--')){const n=a.slice(2);flags[n]=ONE.has(n)?true:argv[++k]}else rest.push(a)}
+  const flags={},rest=[],ONE=new Set(['top','replace','camera','full']);for(let k=0;k<argv.length;k++){const a=argv[k];if(a.startsWith('--')){const n=a.slice(2);flags[n]=ONE.has(n)?true:argv[++k]}else rest.push(a)}
   const [part,verb,f,second,...more]=rest,only=[process.cwd(),temp()],o={only,replace:flags.replace};let last=0;const tell=p=>{if(Date.now()-last>20000){last=Date.now();console.error(Math.round(p*100)+'%')}};last=Date.now();o.tell=tell;
   const made=r=>'Made '+slash(r.file)+(r.seconds?' ('+clock(r.seconds)+', '+mbs(fs.statSync(r.file).size)+')':'');
   if(part==='video'){
+    if(verb==='pace')return sayPace(await pace(f,o));
     if(verb==='info')return sayInfo(await info(f));
     if(verb==='watch')return sayWatch(await watch(f,{tell,from:flags.from?seconds(flags.from):0,to:flags.to?seconds(flags.to):0,frames:+flags.frames||12}));
     if(verb==='words'){const l=await words(f,{tell,language:flags.language});return l.map(x=>'['+clock(x.from)+'-'+clock(x.to)+'] '+x.text).join('\n')||'No words were heard.'}
@@ -246,9 +298,13 @@ async function main(argv){
     if(verb==='subtitles'){const r=await subtitles(f,{...o,to:second||flags.to,language:flags.language});return 'Made '+slash(r.file)+' with '+r.lines+' lines.'}
     if(verb==='burn')return made(await burn(f,second,{...o,to:more[0]||flags.to,size:flags.size,top:flags.top}));
   }
+  if(part==='page'){
+    if(verb==='look'){const r=await pageLook(f,{...o,at:flags.at,width:flags.width,height:flags.height,full:flags.full,seconds:flags.seconds});return (r.times.length?'Seconds '+r.times.join(', ')+(r.cols?', left to right, '+r.cols+' in a row':'')+' (the animation lasts '+r.long.toFixed(1)+' s). ':'The whole page. ')+'Open the picture to see it:\n'+r.sheets.map(slash).join('\n')+sayWrong(r.wrong)}
+    if(verb==='film'){const r=await pageFilm(f,{...o,to:second||flags.to,seconds:flags.seconds,fps:flags.fps,width:flags.width,height:flags.height,sound:flags.sound});return made(r)+', '+r.frames+' frames.'+sayWrong(r.wrong)}
+  }
   if(part==='blender'){
-    if(verb==='look')return sayScene(await look(f,o));
-    if(verb==='run'){const r=await script(f,second,{...o,to:flags.to});return 'Saved '+slash(r.file)+'\n'+sayScene(r)}
+    if(verb==='look')return sayScene(await look(f,{...o,object:flags.object,frames:flags.frames,camera:flags.camera}));
+    if(verb==='run'){const r=await script(f,second,{...o,to:flags.to,object:flags.object,frames:flags.frames,camera:flags.camera});return 'Saved '+slash(r.file)+'\n'+sayScene(r)}
     if(verb==='render'){const r=await render(f,{...o,to:second||flags.to,width:flags.width,height:flags.height,samples:flags.samples,frame:flags.frame,engine:flags.engine});return 'Made '+slash(r.file)}
     if(verb==='export'){const r=await convert(f,second||flags.to,o);return 'Made '+slash(r.file)+' ('+mbs(r.size)+')'}
   }

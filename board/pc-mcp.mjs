@@ -22,6 +22,7 @@ const BLOCKED = /^(\w*tandem\w*|\w*orbitry|agentboard|consent|credentialuibroker
 let helper, ready, screen = { w: 1, h: 1 }, pending = [], buf = '', killed = false;
 function startHelper() {
   helper = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(HERE, 'pc-helper.ps1')], { windowsHide: true });
+  helper.on('error', () => {}); helper.stdin.on('error', () => {}); // Its end is handled below.
   ready = new Promise((res, rej) => {
     pending.push({ res: r => { screen = { w: r.w, h: r.h }; res(); }, rej });
   });

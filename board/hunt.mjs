@@ -13,7 +13,7 @@ export function createHunt({spawn,browser}){
   const runs=new Map();let proving=null;
   async function drive(run,url,limit){
     const exe=browser();if(!exe)throw Error('Edge or Chrome is needed for this.');const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'tandem-hunt-')),env={...process.env};for(const k of Object.keys(env))if(/_API_KEY$|_TOKEN$|^TANDEM_/i.test(k))delete env[k];
-    const p=spawn(exe,['--headless=new','--remote-debugging-port=0','--user-data-dir='+path.join(tmp,'p'),'--no-first-run','--no-default-browser-check','--disable-extensions','--disable-sync','--disable-background-networking','--mute-audio','--window-size=1280,800','about:blank'],{stdio:'ignore',windowsHide:true,env});let ws;
+    const p=spawn(exe,['--headless=new','--remote-debugging-port=0','--user-data-dir='+path.join(tmp,'p'),'--no-first-run','--no-default-browser-check','--disable-extensions','--disable-sync','--disable-background-networking','--mute-audio','--window-size=1280,800','about:blank'],{stdio:'ignore',windowsHide:true,env});let ws;p.on('error',()=>{}); // Blocked or gone: said below, and the server goes on.
     const end=()=>{try{ws?.close()}catch{}try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}setTimeout(()=>fs.rm(tmp,{recursive:true,force:true,maxRetries:8,retryDelay:400},()=>{}),700)};run.end=end;
     try{
       let info='';for(let i=0;i<150&&!info.includes('\n');i++){try{info=fs.readFileSync(path.join(tmp,'p','DevToolsActivePort'),'utf8')}catch{}await sleep(100)}if(!info)throw Error('The hidden browser did not start.');

@@ -49,7 +49,7 @@
       const files=(Array.isArray(x.files)?x.files:typeof x.files==='string'?x.files.split(','):[]).map(str).filter(Boolean).slice(0,30);
       const after=(Array.isArray(x.after)?x.after:x.after==null?[]:[x.after]).map(Number).filter(n=>Number.isInteger(n)&&n>0&&n<=8);
       const worker=str(x.worker)||str(x.builder);return title?{title:cap(title,200),details,files,...(after.length?{after}:{}),...(worker?{worker:worker.slice(0,80)}:{})}:null;
-    }).filter(Boolean).slice(0,8);
+    }).filter(Boolean).slice(0,12);
     return list.length?list:null;
   }
   // A tasks fence, or a plain JSON fence whose items look like tasks.

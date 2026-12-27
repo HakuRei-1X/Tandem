@@ -15,7 +15,7 @@ function team(v, ids) {
     ...(v.no?.planner || v.no?.auditor ? { no: { ...(v.no.planner ? { planner: true } : {}), ...(v.no.auditor ? { auditor: true } : {}) } } : {}),
     ...(v.names && typeof v.names === 'object' ? { names: Object.fromEntries(ROLES.filter(k => typeof v.names[k] === 'string' && v.names[k]).map(k => [k, v.names[k].slice(0, 40)])) } : {}),
     ...(Array.isArray(v.steps) && v.steps.length ? { steps: v.steps.filter(s => s && /^[a-z0-9]{2,20}$/i.test(String(s.id))).slice(0, 8).map(s => ({ id: s.id, name: str(s.name, 40) || 'Helper', who: ok(s.who), when: ['plan', 'build', 'audit', 'end'].includes(s.when) ? s.when : 'audit', text: str(s.text, 6000) || '', ...(s.edit === true ? { edit: true } : {}) })) } : {}),
-    ...(Array.isArray(v.tasks) && v.tasks.length ? { tasks: v.tasks.filter(Boolean).slice(0, 8).map(x => ({ title: str(x.title, 600) || '', who: ok(x.who), files: (Array.isArray(x.files) ? x.files : []).filter(f => typeof f === 'string').slice(0, 20).map(f => f.slice(0, 400)) })) } : {}) };
+    ...(Array.isArray(v.tasks) && v.tasks.length ? { tasks: v.tasks.filter(Boolean).slice(0, 12).map(x => ({ title: str(x.title, 600) || '', who: ok(x.who), files: (Array.isArray(x.files) ? x.files : []).filter(f => typeof f === 'string').slice(0, 20).map(f => f.slice(0, 400)) })) } : {}) };
 }
 // The team as boxes and lines (flow.js).
 const FID = /^[a-z0-9]{2,20}$/i;
@@ -129,7 +129,7 @@ export function cleanChat(c) {
     rounds: Math.min(5, Math.max(1, +c.rounds || 2)), ...(c.talk === true ? { talk: true } : {}), mode: ['turns', 'team'].includes(c.mode) ? c.mode : 'together',
     team: team(c.team, new Set(members.map(m => m.id))), sessions: sessions(c.sessions), work: Object.fromEntries(Object.entries(c.work && typeof c.work === 'object' ? c.work : {}).filter(([k, v]) => k.length <= 300 && /^[\w-]{8,80}$/.test(String(v))).slice(-24)), ...(['off', 'read', 'edit', 'ask'].includes(c.tools) ? { tools: c.tools } : {}), cwd: str(c.cwd, 400) || '', closed: c.closed === true, ...(c.pinned === true ? { pinned: true } : {}), ...(c.queue?.length ? { queue: queue(c.queue), held: c.held === true } : {}), from: str(c.from, 220),
     ...(Array.isArray(c.folders) && c.folders.length ? { folders: c.folders.filter(f => f && typeof f.path === 'string').slice(0, 5).map(f => ({ path: f.path.slice(0, 400), edit: f.edit === true })) } : {}),
-    ...(Array.isArray(c.rules) && c.rules.length ? { rules: c.rules.filter(x => typeof x === 'string' && x).slice(0, 12).map(x => x.slice(0, 1000)) } : {}),
+    ...(Array.isArray(c.rules) && c.rules.length ? { rules: c.rules.filter(x => typeof x === 'string' && x).slice(0, 20).map(x => x.slice(0, 1000)) } : {}),
     ...(Array.isArray(c.todos) && c.todos.length ? { todos: c.todos.filter(x => x && typeof x.text === 'string').slice(0, 100).map(x => ({ id: str(x.id, 40), text: x.text.slice(0, 300), done: x.done === true })) } : {}),
     ...(Array.isArray(c.later) && c.later.length ? { later: c.later.filter(x => x && typeof x.text === 'string' && +x.at > 0).slice(0, 20).map(x => ({ at: +x.at, text: x.text.slice(0, 20000), ...(x.why ? { why: str(x.why, 20) } : {}) })) } : {}),
     ...(c.arena && FID.test(String(c.arena.id)) ? { arena: { id: c.arena.id, from: str(c.arena.from, 400) || '', chat: str(c.arena.chat, 40) || '', task: str(c.arena.task, 8000) || '', at: +c.arena.at || 0, ...(c.arena.won === true ? { won: true } : {}) } } : {}),
@@ -137,6 +137,9 @@ export function cleanChat(c) {
     ...(c.flow ? { flow: flowRun(c.flow) } : {}),
     ...(c.pipe ? { pipe: teamRun(c.pipe) } : {}),
     ...(c.newGoal === true ? { newGoal: true } : {}),
+    ...(c.loop && typeof c.loop.goal === 'string' ? { loop: { goal: c.loop.goal.slice(0, 4000), who: str(c.loop.who, 260) || '', next: str(c.loop.next, 300) || '', n: num(c.loop.n) || 0, on: false } } : {}),
+    ...(typeof c.shared === 'string' && c.shared ? { shared: c.shared.slice(0, 6000) } : {}),
+    ...(typeof c.learned === 'string' && c.learned ? { learned: c.learned.slice(0, 4000) } : {}),
     ...(c.dropped ? { dropped: str(c.dropped, 40) } : {}),
     ...(c.testDone === true ? { testDone: true } : {}), ...(c.auto && typeof c.auto.goal === 'string' ? { auto: { goal: c.auto.goal.slice(0, 8000), left: Math.min(30, Math.max(0, +c.auto.left || 0)), n: +c.auto.n || 0 } } : {}),
     off: (Array.isArray(c.off) ? c.off : []).filter(x => typeof x === 'string' && members.some(m => m.id === x)),
