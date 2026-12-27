@@ -117,8 +117,9 @@
     if(t&&!t.msgs.length){t.cwd=folder;t.sessions={};tandemTabs.persist(t);tandemTabs.paint()}
     paint();
   }
-  async function finish(){
-    const name=$('.wlName',dlg).value.trim();
+  // Only the button or Enter in the name box changes your name. Escape leaves it as it was.
+  async function finish(keep){
+    const name=keep?preferredName||'':$('.wlName',dlg).value.trim();
     if(first||name!==preferredName){
       const d=await(await post('/profile',{name})).json();if(!d.ok)throw Error(d.error||'Could not save your name.');
       preferredName=d.displayName;window.refreshHomeIdentity?.();window.paintMe?.();
@@ -137,10 +138,11 @@
     $('.wlName',dlg).value=preferredName;
     for(const r of ROWS)$('[data-row='+r.id+'] button',dlg).onclick=guard(()=>act(r.id));
     for(const m of $$('.wlMore',dlg)){const row=m.closest('li');m.onclick=()=>more(row.dataset.row,row)}
-    $('.wlDir button',dlg).onclick=guard(choose);$('.wlGo',dlg).onclick=guard(finish);
+    $('.wlDir button',dlg).onclick=guard(choose);$('.wlGo',dlg).onclick=guard(()=>finish(false));
     $('.wlName',dlg).onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('.wlGo',dlg).click()}};
-    dlg.showModal();$('.wlName',dlg).focus();paint();checkAll();
+    dlg.showModal();$(first?'.wlName':'.wlGo',dlg).focus({preventScroll:true}); // With a name already there, stray typing must not land in it.
+    paint();checkAll();
   };
-  dlg.oncancel=e=>{if(e.target!==dlg)return;e.preventDefault();$('.wlGo',dlg).click()};
+  dlg.oncancel=e=>{if(e.target!==dlg)return;e.preventDefault();guard(()=>finish(true))()};
   dlg.addEventListener('close',e=>{if(e.target===dlg){clearTimeout(timer);waiting=''}});
 })();
