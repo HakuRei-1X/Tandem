@@ -11,7 +11,7 @@ try{await p.waitFor("window.tandemTabs&&tandemTabs.active&&TOKEN");await sl(700)
   await back();ok((await said()).length===4&&!await running(),'and it does not start again');
   await mk(M('claude','claude-opus-5-6')+','+L,"t.mode='turns'");await say('SLOW one by one');await sl(1200);await back();await idle();const y=await said();ok(y.length===2&&y.every(s=>!s.split('|')[1]),'In turn: the ones still waiting get their turn',y);
  }
- if(part==='quick'){for(const ms of [0,40,120,300]){pause=ms;await mk([A('claude'),M('claude','claude-opus-5-6'),L,A('codex')].join());await say('quick '+ms+' hello');await back();await idle();const x=await said();ok(x.length===4&&x.every(s=>!s.split('|')[1]),'reload '+ms+' ms after sending: nothing is lost',x);ok(asked('quick '+ms+' hello')===4,'and nobody is asked twice',asked('quick '+ms+' hello'))}}
+ if(part==='quick'){for(const ms of [0,40,120,300]){pause=ms;await mk([A('claude'),M('claude','claude-opus-5-6'),L,A('codex')].join());await say('quick '+ms+' hello');await back();for(let i=0;i<40&&(await said()).length<4;i++)await sl(500);await idle();const x=await said();ok(x.length===4&&x.every(s=>!s.split('|')[1]),'reload '+ms+' ms after sending: nothing is lost',x);ok(asked('quick '+ms+' hello')===4,'and nobody is asked twice',asked('quick '+ms+' hello'))}}
  if(part==='stop'){
   await mk(M('claude','claude-opus-5-6')+','+A('claude'));await say('SLOW stop me');await sl(1500);await back();await p.click('.cxStop');await sl(600);ok(!await running(),'Stop works after a reload');await back();ok(!await running()&&(await said()).every(s=>/Stopped/.test(s)||!s.split('|')[2]),'and it stays stopped',await said());
   await mk(M('claude','claude-opus-5-6')+','+L);await say('SLOW settings');await sl(400);
