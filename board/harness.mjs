@@ -250,7 +250,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
     let home=own;if(b.kid){for(let i=1;homes.has(home=own+'-'+i);)i++;homes.add(home);res.once('close',()=>homes.delete(home));res.once('finish',()=>homes.delete(home))}
     fs.mkdirSync(home,{recursive:true});
     fs.writeFileSync(path.join(home,'models.yml'),'providers:\n  tandem:\n    baseUrl: '+url+'/v1\n    api: '+api+'\n    apiKey: HARNESS_KEY\n    compat:\n      supportsDeveloperRole: false\n      supportsStore: false\n      supportsReasoningEffort: false\n      maxTokensField: max_tokens\n    models:\n      - id: chat\n        name: '+JSON.stringify(name.slice(0,120))+'\n        contextWindow: '+size+'\n        maxTokens: '+Math.min(8192,Math.floor(size/4))+'\n        reasoning: false\n        input: '+(b.pcUse?'[text, image]':'[text]')+'\n');
-    fs.writeFileSync(path.join(home,'config.yml'),'startup:\n  checkUpdate: false\nedit:\n  mode: replace\nextensionHandlers:\n  toolCallTimeoutMs: 3600000\ntools:\n  approvalMode: write\ninterruptMode: wait\n');
+    fs.writeFileSync(path.join(home,'config.yml'),'startup:\n  checkUpdate: false\nmarketplace:\n  autoUpdate: "off"\ntelemetry:\n  otlpExportEnabled: false\nedit:\n  mode: replace\nextensionHandlers:\n  toolCallTimeoutMs: 3600000\ntools:\n  approvalMode: write\ninterruptMode: wait\n');
     // A character is part of the run's identity, so it goes in the system prompt; the file is per run, so runs never share one.
     const sysFile=typeof b.character==='string'&&b.character.trim()?'system-'+token+'.md':'system.md';
     fs.writeFileSync(path.join(home,sysFile),about+'\n\nYou work in the project folder '+cwd+' with tools: read, grep and glob to look, edit and write to change files, bash to run commands. '+
@@ -262,7 +262,8 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
     let links=mode==='read'||nda.find(cwd)?[]:connectors.tools?.()||[];if(b.pcUse)try{links=[...links,...(await b.pcUse.open()).tools]}catch{return json({error:'PC control could not start.'},500)}if(b.kids)links=[...links,SUB_TOOL];const add=links.map(x=>','+x.id).join('');
     // The last omp of this model may still be closing its database. Starting on top of it makes the new one stop with an error.
     if(leaving.has(home)){let t;await Promise.race([leaving.get(home),new Promise(r=>t=setTimeout(r,5000))]);clearTimeout(t);if(res.destroyed)return}
-    let p;try{p=spawn(program,['acp','--model','tandem/chat','--no-title','--offline','--no-lsp','--no-skills','--no-rules','--no-context-files','--no-extensions','-e',guard,'--tools',(mode==='read'?'read,grep,glob':mode==='check'?'read,grep,glob,bash':'read,grep,glob,edit,write,bash')+(nda.find(cwd)?'':',web_search')+add,'--approval-mode','write','--system-prompt',path.join(home,sysFile)],{cwd,env:e,windowsHide:true})}catch{return json({error:'Could not start omp.'},500)}
+    // --offline also switches web_search off, so only a project under NDA gets it. omp has no other keys here, and the config above keeps it quiet.
+    let p;try{p=spawn(program,['acp','--model','tandem/chat','--no-title',...(nda.find(cwd)?['--offline']:[]),'--no-lsp','--no-skills','--no-rules','--no-context-files','--no-extensions','-e',guard,'--tools',(mode==='read'?'read,grep,glob':mode==='check'?'read,grep,glob,bash':'read,grep,glob,edit,write,bash')+(nda.find(cwd)?'':',web_search')+add,'--approval-mode','write','--system-prompt',path.join(home,sysFile)],{cwd,env:e,windowsHide:true})}catch{return json({error:'Could not start omp.'},500)}
     res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
     let ready;const hello=new Promise(r=>ready=r);
     sweep(path.join(dir,'output'));

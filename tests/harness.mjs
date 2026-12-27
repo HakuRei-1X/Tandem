@@ -55,6 +55,7 @@ try{
  }
  if(part==='misc'){x=await go([{tool:'eval',args:{code:'1'}},{tool:'bash',args:{command:'echo hi',async:true}},{tool:'read',args:{path:'https://example.com/?q=1'}}],{say:()=>'no'});ok(x.asks.length===1&&x.asks[0].kind==='web','web pages ask, background jobs are refused',[x.asks,x.back]);
   x=await go([{tool:'web_search',args:{query:'how to cut a film'}}],{say:()=>'no'});ok(x.asks.length===1&&x.asks[0].kind==='web'&&x.asks[0].find&&x.asks[0].text==='how to cut a film','a web search shows what is looked up and asks',[x.asks,x.back]);
+  x=await go([{tool:'web_search',args:{query:'three.js'}}]);ok(x.back.length===1&&!/no web search backend|--offline|not available/i.test(x.back[0]),'with a yes the search really runs',x.back); // Broken in 1.8.4 and 1.8.5: only the no was tested.
  x=await go([{tool:'write',args:{path:'r.txt',content:'x'}},{tool:'bash',args:{command:'echo'}}],{mode:'read'});ok(!has('r.txt')&&x.asks.length===0,'look only means look only',x.back);
  x=await go([{tool:'write',args:{path:'ask1.txt',content:'x'}}],{mode:'ask',say:()=>'no'});ok(!has('ask1.txt')&&x.asks[0]?.kind==='edit'&&x.asks[0].put==='x','ask before every change',x.asks);
  x=await go([{tool:'bash',args:{command:'echo late > late.txt'}}],{say:()=>''}).catch(()=>0);await sl(1500);ok(!has('late.txt'),'stopping while it asks runs nothing');

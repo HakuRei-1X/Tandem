@@ -1,6 +1,7 @@
 {
-  "for": "1.8.5",
+  "for": "1.8.6",
   "items": [
+    "Web search works for local and connected models. In 1.8.4 and 1.8.5 it always failed.",
     "Codex can look at pages, film them and work with video too. Before, its sandbox blocked that.",
     "Not signed in or no internet? The chat now says so in plain words, and shows when it tries again.",
     "Animate anything: a model can build an animated page in 2D, 2.5D or 3D and turn it into an MP4 or GIF with exact frames. It looks at its own pictures first, at phone size too for websites.",
