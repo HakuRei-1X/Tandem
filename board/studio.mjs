@@ -1,6 +1,6 @@
 // Video tools and the Blender link. The same file is a program for models (node studio.mjs video cut clip.mp4 …) and the engine behind
 // Tools > Video tools and Tools > Blender. It never writes over the file you started with, and nothing goes online.
-import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {spawn} from 'node:child_process';import {createHash} from 'node:crypto';import {fileURLToPath} from 'node:url';
+import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {spawn} from 'node:child_process';import {createHash} from 'node:crypto';import {crc32} from 'node:zlib';import {fileURLToPath} from 'node:url';
 const HERE=path.dirname(fileURLToPath(import.meta.url)),VIDEO=/\.(mp4|mov|mkv|avi|webm|m4v|mxf|gif)$/i,SOUND=/\.(wav|mp3|flac|aif|aiff|m4a|ogg)$/i,THREE=/\.(blend|glb|gltf|fbx|obj|stl|ply)$/i,SUBS=/\.(srt|vtt)$/i;
 const stop=m=>{throw Error(m)},slash=p=>p.replace(/\\/g,'/'),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // ---------- the programs ----------
@@ -219,6 +219,24 @@ export async function pageLook(f,o={}){
     await ff(['-v','error','-i',name+'-%02d.jpg','-vf','scale='+(z.width<z.height?320:560)+':-2,tile='+cols+'x'+Math.ceil(made.length/cols)+':padding=6:color=0x202024','-frames:v','1','-q:v','3',out],{signal:o.signal});return {sheets:[out],times:at,wrong:p.wrong,long,cols};
   }finally{p.close();for(const x of made)try{fs.rmSync(x,{force:true})}catch{}}
 }
+// A PNG made here carries a mark of its own content. Only one that nobody changed since may be made again under the same name.
+const MARK='Tandem picture ',sum=b=>createHash('sha1').update(b).digest('hex');
+const mark=f=>{const b=fs.readFileSync(f),body=Buffer.from('tEXtComment\0'+MARK+sum(b)),n=Buffer.alloc(4),c=Buffer.alloc(4);n.writeUInt32BE(body.length-4);c.writeUInt32BE(crc32(body));fs.writeFileSync(f,Buffer.concat([b.subarray(0,33),n,body,c,b.subarray(33)]))};
+const ours=f=>{try{const b=fs.readFileSync(f),n=b.readUInt32BE(33),t=b.toString('latin1',37,41+n);return t.startsWith('tEXtComment\0'+MARK)&&t.slice(12+MARK.length)===sum(Buffer.concat([b.subarray(0,33),b.subarray(45+n)]))}catch{return false}};
+// A drawing (.svg) or a page as a PNG: logos, icons, posters. A drawing keeps its shape, and what is empty stays see-through.
+export async function pagePicture(f,o={}){
+  f=here(f,/\.(svg|html?)$/i,'a drawing (.svg) or a web page (.html)');const n=v=>v===undefined?0:Number.isInteger(+v)&&+v>=16&&+v<=8192?+v:stop('A width or height is between 16 and 8192.'),svg=/\.svg$/i.test(f),out=target(f,o.to,'picture','.png',{...o,replace:o.replace||!!o.to&&ours(path.resolve(o.to))});let w=n(o.width),h=n(o.height);
+  const {openPage}=await import('./page-film.mjs'),p=await openPage(f,{root:o.root||process.cwd(),width:w||1920,height:h||1080,signal:o.signal});
+  try{
+    if(svg){
+      const [a,b]=await p.js('(()=>{const s=document.documentElement;if(s.localName!=="svg")return [0,0];const v=s.viewBox.baseVal;if(v&&v.width&&v.height)return [v.width,v.height];const r=[s.width.baseVal.value,s.height.baseVal.value];s.setAttribute("viewBox","0 0 "+r.join(" "));return r})()');
+      if(!(a>0&&b>0))stop(path.basename(f)+' could not be drawn. Check that it is a complete SVG with a viewBox.');
+      if(!w&&!h){if(a>=b)w=2000;else h=2000}w=w||Math.max(1,Math.round(h*a/b));h=h||Math.max(1,Math.round(w*b/a));if(Math.max(w,h)>8192)stop('That would be '+w+' x '+h+'. The longest side is at most 8192.');
+      await p.js('(()=>{const s=document.documentElement;s.setAttribute("width",'+w+');s.setAttribute("height",'+h+');s.style.width="'+w+'px";s.style.height="'+h+'px"})()');
+    }else{w=w||1920;h=h||1080}
+    await p.size(w,h);await p.clear();await p.play(o.at===undefined?1500:seconds(o.at)*1000);await p.shot(out,true);mark(out);return {file:out,width:w,height:h,wrong:p.wrong};
+  }finally{p.close()}
+}
 export async function pageFilm(f,o={}){
   f=here(f,PAGE,'a web page (.html)');if(!ffmpeg())stop(NEED.ffmpeg);const {openPage}=await import('./page-film.mjs'),z=sizeOf(o,1920,1080),out=target(f,o.to,'film','.mp4',{...o,exts:['.gif']}),gif=/\.gif$/i.test(out),fps=o.fps===undefined?(gif?20:30):Math.round(+o.fps);if(!(fps>=5&&fps<=60))stop('Frames per second: 5 to 60.');if(o.sound)here(o.sound,{test:x=>SOUND.test(x)||VIDEO.test(x)},'a sound file');
   const dir=fs.mkdtempSync(path.join(temp(),'film-')),open=()=>openPage(f,{root:o.root||process.cwd(),...z,signal:o.signal}),first=await open(),all=[first];let done=0;
@@ -279,6 +297,8 @@ page look F.html [--at 0,1.5,3] [--width 390] [--full]   a web page or animation
   --do 0.5:Space,1:ArrowRight+0.8,2:click=Play           plays it too: keys (+ holds), click=TEXT or 400x300, move=, type=, reload (is it saved?). Use it to test games and buttons
 page film F.html [OUT.mp4|.gif] [--seconds 8] [--fps 30] [--width 1920 --height 1080] [--sound music.mp3]
                                                          an animated page as a video, every frame exact
+page picture F.svg|F.html [OUT.png] [--width 2000] [--height] [--at 1]
+                                                         a real PNG of a drawing or page (logo, icon, poster), see-through where it is empty. The same name again updates it
 blender look F                                           what is in the scene, problems, a picture (.blend .glb .fbx .obj .stl)
 blender run F.blend SCRIPT.py [--to OUT.blend]           runs your bpy script, saves the scene, shows the result. A new F makes a new scene
   look and run also take: --object NAME (close up)  --frames 1,20,40,60 (an animation, four moments)  --camera (through the scene's camera)
@@ -304,6 +324,7 @@ async function main(argv){
   }
   if(part==='page'){
     if(verb==='look'){const r=await pageLook(f,{...o,at:flags.at,width:flags.width,height:flags.height,full:flags.full,seconds:flags.seconds,do:flags.do});return (r.times.length?'Seconds '+r.times.join(', ')+(r.cols?', left to right, '+r.cols+' in a row':'')+' (the animation lasts '+r.long.toFixed(1)+' s). ':'The whole page. ')+'Open the picture to see it:\n'+r.sheets.map(slash).join('\n')+sayWrong(r.wrong)}
+    if(verb==='picture'){const r=await pagePicture(f,{...o,to:second||flags.to,width:flags.width,height:flags.height,at:flags.at});return 'Made '+slash(r.file)+' ('+r.width+' x '+r.height+').'+sayWrong(r.wrong)}
     if(verb==='film'){const r=await pageFilm(f,{...o,to:second||flags.to,seconds:flags.seconds,fps:flags.fps,width:flags.width,height:flags.height,sound:flags.sound});return made(r)+', '+r.frames+' frames.'+sayWrong(r.wrong)}
   }
   if(part==='blender'){

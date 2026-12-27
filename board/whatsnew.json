@@ -1,6 +1,7 @@
 {
-  "for": "1.8.10",
+  "for": "1.8.11",
   "items": [
+    "Ask for a logo, icon or poster and get real PNG files, at any size up to 8192 and see-through where it is empty. Works for every model that can use files.",
     "When Claude Code or Codex is not installed yet, every model now says so and shows a button that opens the setup.",
     "Models also try the apps and pages they make: they click the buttons, type, and load the page again to see if your data is still there.",
     "On a new installation your first chats work in Documents, in the folder Tandem files. Before, they could end up inside the program folder of Tandem.",
