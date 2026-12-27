@@ -2947,6 +2947,14 @@ server.on('error', async e => {
   } else { console.error(e); process.exit(1); }
 });
 const MIME = { html: 'text/html; charset=utf-8', htm: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', json: 'application/json', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp', ico: 'image/x-icon', pdf: 'application/pdf', mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', glb: 'model/gltf-binary', gltf: 'model/gltf+json', wasm: 'application/wasm', txt: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8' };
+// Some videos keep sound and picture far apart, so the player jumps between them many times a second and
+// drops the rest of each answer: 4 GB read in 45 seconds for one 71 MB wallpaper. Those get small pieces.
+const jumps = new Map(), PIECE = 128 * 1024;
+function jumpy(p) {
+  const now = Date.now(), at = (jumps.get(p) || []).filter(t => now - t < 10000).slice(-20); at.push(now);
+  jumps.delete(p); jumps.set(p, at); if (jumps.size > 50) jumps.delete(jumps.keys().next().value);
+  return at.length > 6;
+}
 const fileServer = http.createServer((req, res) => {
   const cors = { 'access-control-allow-origin': BOARD_ORIGIN, 'access-control-expose-headers': 'x-board-mtime, content-length', 'cache-control': 'no-store' };
   let u;try{u=new URL(req.url,'http://x')}catch{res.writeHead(400);return res.end()} const pre = '/files/';
@@ -2968,7 +2976,7 @@ const fileServer = http.createServer((req, res) => {
   const range = req.headers.range && req.headers.range.match(/bytes=(\d*)-(\d*)/);
   if (range) {
     // "bytes=-N" means the last N bytes; clamp the end; refuse impossible ranges instead of crashing the stream.
-    const start = range[1] ? +range[1] : Math.max(0, st.size - (+range[2] || 0)), end = range[1] && range[2] ? Math.min(+range[2], st.size - 1) : st.size - 1;
+    const start = range[1] ? +range[1] : Math.max(0, st.size - (+range[2] || 0)), whole = range[1] && range[2] ? Math.min(+range[2], st.size - 1) : st.size - 1, end = range[1] && /^(video|audio)\//.test(type) && jumpy(p) ? Math.min(whole, start + PIECE - 1) : whole;
     if (!(range[1] || range[2]) || start > end || start >= st.size) { res.writeHead(416, Object.assign({ 'content-range': `bytes */${st.size}` }, cors)); return res.end(); }
     res.writeHead(206, Object.assign({ 'content-type': type, 'content-range': `bytes ${start}-${end}/${st.size}`, 'accept-ranges': 'bytes', 'content-length': end - start + 1 }, cors));
     return pour(fs.createReadStream(p, { start, end }),res);

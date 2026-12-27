@@ -2,10 +2,12 @@
 import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {randomBytes} from 'node:crypto';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms)),cut=(s,n)=>String(s??'').replace(/\s+/g,' ').trim().slice(0,n);
 const NONSENSE={email:['not an email','a@b'],number:['-99999999999','1e309','abc'],date:['0001-01-01'],tel:['++--'],url:['http://'],default:['','   ','<b>"\'&;%00\\','😀'.repeat(40),'x'.repeat(3000)]};
-const FIND=`(()=>{const seen=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>2&&r.height>2&&s.visibility!=='hidden'&&s.display!=='none'&&!e.disabled&&!e.closest('[inert],[aria-hidden=true]')};
+// Never the browser's own error page: its "network diagnostics" link opens Windows' Get Help on the real screen.
+// And no links that open other programs (steam:, ms-settings:, mailto:).
+const FIND=`(()=>{if(location.protocol==='chrome-error:')return {click:[],type:[]};const seen=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>2&&r.height>2&&s.visibility!=='hidden'&&s.display!=='none'&&!e.disabled&&!e.closest('[inert],[aria-hidden=true]')};
 const way=e=>{const p=[];for(let x=e;x&&x!==document.documentElement&&p.length<12;x=x.parentElement){if(x.id&&document.querySelectorAll('#'+CSS.escape(x.id)).length===1){p.unshift('#'+CSS.escape(x.id));break}const k=[...x.parentElement.children].filter(y=>y.tagName===x.tagName);p.unshift(x.tagName.toLowerCase()+(k.length>1?':nth-of-type('+(k.indexOf(x)+1)+')':''))}return p.join('>')};
 const say=e=>(e.innerText||e.value||e.getAttribute('aria-label')||e.title||e.alt||e.placeholder||e.name||e.id||e.tagName.toLowerCase()).replace(/\\s+/g,' ').trim().slice(0,50);
-const click=[...document.querySelectorAll('button,a[href],input[type=button],input[type=submit],input[type=checkbox],input[type=radio],select,summary,[role=button],[role=tab],[role=menuitem],[onclick],[tabindex="0"]')].filter(seen).filter(e=>e.tagName!=='A'||!/^(mailto|tel):/i.test(e.getAttribute('href'))).map(e=>({way:way(e),say:say(e),tag:e.tagName.toLowerCase()}));
+const click=[...document.querySelectorAll('button,a[href],input[type=button],input[type=submit],input[type=checkbox],input[type=radio],select,summary,[role=button],[role=tab],[role=menuitem],[onclick],[tabindex="0"]')].filter(seen).filter(e=>e.tagName!=='A'||/^(https?|file|blob|data|javascript):$/.test(e.protocol)).map(e=>({way:way(e),say:say(e),tag:e.tagName.toLowerCase()}));
 const type=[...document.querySelectorAll('input:not([type=button]):not([type=submit]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]):not([type=image]):not([type=reset]),textarea,[contenteditable=true]')].filter(seen).map(e=>({way:way(e),say:say(e),type:e.type||'text'}));return {click,type}})()`;
 const LOOK=`(()=>{const w=document.documentElement.clientWidth,wide=document.documentElement.scrollWidth-w,out=[];if(wide>4)for(const e of document.body.querySelectorAll('*')){const r=e.getBoundingClientRect();if(r.right>w+4&&r.width>8&&getComputedStyle(e).position!=='fixed'){out.push(e.tagName.toLowerCase()+(e.id?'#'+e.id:e.classList[0]?'.'+e.classList[0]:''));if(out.length>3)break}}
 return {w,wide,who:out,img:[...document.images].filter(i=>i.complete&&!i.naturalWidth&&(i.getAttribute('src')||'')).map(i=>i.getAttribute('src').slice(0,120)),blank:!document.body||!document.body.innerText.trim()&&!document.querySelector('canvas,svg,img,video,input,button')}})()`;
@@ -37,7 +39,9 @@ export function createHunt({spawn,browser}){
       const js=async x=>{const r=await cdp('Runtime.evaluate',{expression:x,returnByValue:true,awaitPromise:true},5000);if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value};
       const snap=async say=>{try{const r=await cdp('Page.captureScreenshot',{format:'jpeg',quality:45,clip:{x:0,y:0,width:run.w,height:run.h,scale:Math.min(1,720/run.w)}},4000);frames.push({say:cut(say,120),src:r.data});if(frames.length>10)frames.shift();run.view={say:cut(say,120),src:r.data}}catch{}};
       const size=(w,h,name)=>{run.w=w;run.h=h;phase=name;return cdp('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<500})};
-      const load=async()=>{const l=new Promise(r=>{loaded=r});await cdp('Page.navigate',{url});await Promise.race([l,sleep(12000)]);loaded=null;await sleep(350)};
+      const net=off=>cdp('Network.emulateNetworkConditions',{offline:off,latency:0,downloadThroughput:off?0:-1,uploadThroughput:off?0:-1});
+      // The page itself is always loaded with the internet on, also in the part that tries it without.
+      const load=async()=>{if(offline)await net(false);const l=new Promise(r=>{loaded=r});await cdp('Page.navigate',{url});await Promise.race([l,sleep(12000)]);loaded=null;await sleep(350);if(offline)await net(true)};
       const late=()=>run.stop||Date.now()>limit;
       const step=async(say,fn)=>{steps.push(say);if(steps.length>30)steps.shift();run.say=say;run.n++;try{await fn()}catch(e){if(e.message==='late')throw e}await sleep(130);await js('1');await snap(say)};
       const press=async(x,say)=>{const r=await js(`(()=>{const e=document.querySelector(${JSON.stringify(x.way)});if(!e)return null;e.scrollIntoView({block:'center',inline:'center',behavior:'instant'});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);if(!r)return;const o={x:r.x,y:r.y,button:'left',clickCount:1};await cdp('Input.dispatchMouseEvent',{type:'mouseMoved',x:r.x,y:r.y},5000);await cdp('Input.dispatchMouseEvent',{type:'mousePressed',...o},5000);await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',...o},5000);await js('1')};
@@ -56,7 +60,7 @@ export function createHunt({spawn,browser}){
         for(const type of ['keyDown','keyUp'])await cdp('Input.dispatchKeyEvent',{type,key:'Enter',code:'Enter',windowsVirtualKeyCode:13,...(type==='keyDown'?{text:'\r'}:{})},5000);await js('1')}));await here()}}
       await clicks(45);
       for(const [w,h,name] of [[768,1024,'tablet size'],[375,740,'phone size']]){if(late())break;await safe(async()=>{await size(w,h,name);await step('Change the window to '+name,load);await check('at '+name)});if(w===375)await clicks(15,'phone')}
-      if(!late())await safe(async()=>{await size(1280,800,'desktop size');await load();offline=true;await cdp('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});await step('Turn the internet off',()=>js('1'));await clicks(12,'off')});
+      if(!late())await safe(async()=>{await size(1280,800,'desktop size');await load();offline=true;await net(true);await step('Turn the internet off',()=>js('1'));await clicks(12,'off')});
       if(!run.stop)run.full=Date.now()<limit;
     }finally{end();run.end=null}
   }

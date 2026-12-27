@@ -1,6 +1,8 @@
 {
-  "for": "1.8.15",
+  "for": "1.8.16",
   "items": [
+    "Some video wallpapers made Tandem read gigabytes from the disk every minute. They now need far less.",
+    "The bug hunter no longer opens the Windows app Get Help.",
     "Local and connected models say when an answer reached its length limit, or when the connection broke halfway.",
     "When a model runs out of usage or stops halfway, the chat now says so. Your backup model or team goes on, instead of taking half the work as done.",
     "Ask for a resume, invoice or letter as PDF and get a real PDF file, without extra programs or questions.",
