@@ -23,6 +23,7 @@ async function turn(prompt,{canEdit,model,t,tool,askPermission}){
   if(flag('SLOW'))await sleep(5000);
   let ill='';try{ill=JSON.parse(fs.readFileSync(path.join(STATE,'sick.json'),'utf8'))[model]||''}catch{}
   if(ill==='delay')await sleep(4000);
+  if(ill==='half'||ill==='crash'){await t('First I will look at the file.');await tool('Read',{file_path:path.join(cwd,'readme.txt')},true);if(ill==='crash')process.exit(3);throw Error('You have hit your usage limit. Try again at 6:59 AM.')}
   if(ill==='rate')throw Error('Rate limit reached. Too many requests per minute.');
   if(ill==='out')throw Error("Not logged in · Please run /login in Claude Code in a terminal on the machine where this ran · Programs started in a Claude app session can't use the app's sign-in, but subagents can");
   if(ill==='gone'){out({type:'system',subtype:'api_retry',attempt:3,max_retries:10,error_status:null,error:'unknown'});await sleep(3000);throw Error('API Error: Unable to connect to API (ECONNREFUSED)')}

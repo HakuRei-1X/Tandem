@@ -267,6 +267,8 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   const mins=asks||link||pc||b.role||mayOf(b,local)==='edit'?60:30;
   const timer=setTimeout(()=>{stop();finish({error:'No answer within '+mins+' minutes.'})},mins*60000);
   const listen=()=>{
+  // How the turn itself ended. Words written before a usage limit or a crash do not make it a finished reply.
+  let ended=false,broke='';
   const live=asks||!!meter||!!cap&&!!keep;let steps=0,making='',beat=0;const q=p;hears=false;hold=holdOpen(()=>q.stdin.end());
   p.on('error',()=>finish({error:'Could not start '+({claude:'Claude Code',codex:'Codex'}[b.provider]||b.provider)+'.'}));
   p.stdin.on('error',()=>{});const prompt=capped?(keep?'':extraPrompt(b,local)+'\n\n')+answerNow(mused):keep?.resume?extraPrompt({...b,transcript:b.since},local,true):extraPrompt(b,local);
@@ -300,7 +302,9 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
     if(o.type==='stream_event'&&o.event?.type==='message_start'&&text&&!text.endsWith('\n\n')){text+='\n\n';send({delta:'\n\n'})}
     for(const x of extraSteps(b.provider,o)){steps++;if(subs&&/^(Agent|Task)$/.test(x.step?.tool||''))continue;const c=x.step&&o.message?.content?.find?.(c=>c?.id===x.step.id);if(c)Object.assign(x.step,editDiff(c.name,c.input,cwd));send(x);if(c&&stuck(c.name,c.input)){finish({error:STUCK});return stop()}if(x.stepDone&&failing(x.stepDone.ok)){finish({error:FAILED});return stop()}}
     const again=!local&&trying(b.provider,o);if(again?.out){finish({error:plainError(b.provider,again.out)});return stop()}if(again)send(again);
+    if(o.type==='turn.completed'||o.type==='result'&&!o.is_error){ended=true;broke=''}
     const e=extraEvent(b.provider,o);if(!e)return;
+    if(e.error&&(o.type==='turn.failed'||o.type==='result'))broke=e.error;
     if(e.use){if(usedUp)for(const k of ['in','out','cached'])if(e.use[k]!==undefined)e.use[k]+=usedUp[k]||0;for(const k of ['in','out','cached'])if(kids[k])e.use[k]=(e.use[k]||0)+kids[k];send({use:e.use})}
     if(!local&&(e.ctx||e.use&&run.last)){const size=Math.max(0,...Object.values(o.modelUsage||{}).map(x=>+x?.contextWindow||0));send({ctx:e.ctx||{used:run.last+(run.lastOut||0),size}})}
     if(e.total){const was=keep&&totals.get(keep.id),n=e.total;if(keep)totals.set(keep.id,n);if(!keep?.resume)send({use:n});else if(was)send({use:n.in>=was.in?{in:n.in-was.in,out:Math.max(0,n.out-was.out),cached:Math.max(0,n.cached-was.cached)}:n});return}
@@ -316,7 +320,9 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
     // The saved session is gone or cannot be used: start over with the whole conversation.
     if(!done&&keep?.resume&&!text.trim()&&!steps&&!OUT.test(err)&&/conversation|session|thread|rollout|tool_use|not found/i.test(err)){err='';keep=session(false);try{p=begin()}catch{return finish({error:'Could not start '+({claude:'Claude Code',codex:'Codex'}[b.provider]||b.provider)+'.'})}running.add(p);using.add(keep.id);return listen()}
     clearTimeout(timer);
-    if(text.trim()||parted&&!code)finish({done:true,text:text.trim()});
+    if(!local&&!broke&&code&&!ended)broke=err.trim().split('\n').filter(Boolean).pop()||({claude:'Claude Code',codex:'Codex'}[b.provider]||b.provider)+' stopped before the reply was finished.';
+    if(!local&&broke&&(text.trim()||parted))finish({error:plainError(b.provider,broke).slice(0,300)});
+    else if(text.trim()||parted&&!code)finish({done:true,text:text.trim()});
     else{const why=err.trim().split('\n').filter(Boolean).pop()||b.provider+' exited with code '+code;finish({error:(local?why:plainError(b.provider,why)).slice(0,300)})}});
   };
   // Counts the thinking of the whole reply. True when it was just stopped.
