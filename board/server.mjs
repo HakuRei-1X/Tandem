@@ -9,7 +9,7 @@ import {createAgent} from './local-agent.mjs';
 import {createLocalHistory} from './local-history.mjs';
 import {createChatLog} from './chat-log.mjs';
 import {createLearned} from './learn.mjs';import {createRecall} from './recall.mjs';
-import {createUsageHistory} from './usage-history.mjs';
+import {createUsageHistory,codexLimits,claudeLimits,expireLimits} from './usage-history.mjs';
 import {createHarness,findOmp} from './harness.mjs';
 import {closed,closedCommand,codexLock,named} from './private.mjs';
 import {RISKY,createAllow} from './allow.mjs';
@@ -225,11 +225,12 @@ let oldCloud=false;
 function countOldCloud(){
   if(oldCloud)return;oldCloud=true;const have=new Set(activity.map(r=>r.msg).filter(Boolean)),limit=cutoff();let n=0;
   for(const c of chatLog.list())for(const m of c.temp?[]:c.msgs||[]){
-    if(m.provider!=='cloud'||!m.id||have.has(m.id)||m.streaming||!(m.time>=limit))continue;
+    const id=m.usageId||m.id;
+    if(m.provider!=='cloud'||!id||have.has(id)||m.streaming||!(m.time>=limit))continue;
     const used=(+m.use?.in||0)+(+m.use?.out||0)||+m.ctx?.used||0;if(!used&&!m.text)continue;
     const row=usageEntry('cloud',String(m.model||''),c.id,c.cwd?path.basename(c.cwd):'',m.time,m.prompt,m.text,used);
-    row.msg=m.id;row.meter=2;row.estimated||=!m.use||!!m.use.about;if(m.use){row.inputTokens=+m.use.in||0;row.outputTokens=+m.use.out||0}
-    have.add(m.id);activity.push(row);n++;
+    row.msg=id;row.meter=2;row.estimated||=!m.use||!!m.use.about;if(m.use){row.inputTokens=+m.use.in||0;row.outputTokens=+m.use.out||0}
+    have.add(id);activity.push(row);n++;
   }
   if(n)saveActivity();
 }
@@ -571,10 +572,10 @@ function scanCodexUsage() {
       const before = best; best = null;
       const lines = readTail(f, 512 * 1024).split('\n');
       for (let i = lines.length - 1; i >= 0; i--) {
-        if (!lines[i].includes('"used_percent"')) continue;
+        if (!lines[i].includes('"rate_limits"')) continue;
         let o; try { o = JSON.parse(lines[i]); } catch { continue; }
         const rl = (o.payload && o.payload.rate_limits) || o.rate_limits;
-        if (!rl || !rl.primary || rl.primary.used_percent == null) continue;
+        if (rl?.primary?.used_percent==null && rl?.secondary?.used_percent==null && rl?.credits?.balance==null && !rl?.credits?.unlimited) continue;
         const ts = Date.parse(o.timestamp) || 0;
         best = { ts, rl };
         break;
@@ -584,15 +585,8 @@ function scanCodexUsage() {
     }
     for (const k of usageCache.keys()) if (!found.some(x => x[1] === k)) usageCache.delete(k);
     if (!best) return;
-    const now = Date.now() / 1000, rl = best.rl, a = agents.codex;
-    const keepLimit = a.usage && a.usage.limited && a.usage.seen > best.ts;
-    a.usage = Object.assign({}, a.usage || {}, {
-      five: rl.primary.resets_at < now ? 0 : rl.primary.used_percent / 100, fiveReset: rl.primary.resets_at,
-      week: rl.secondary ? (rl.secondary.resets_at < now ? 0 : rl.secondary.used_percent / 100) : null, weekReset: rl.secondary && rl.secondary.resets_at,
-      fiveMinutes: Number(rl.primary.window_minutes)||null, weekMinutes: Number(rl.secondary?.window_minutes)||null,
-      credits: rl.credits?.unlimited ? 'Unlimited' : rl.credits?.balance!=null&&Number.isFinite(+rl.credits.balance)?Number(rl.credits.balance):null,
-      plan: rl.plan_type, seen: keepLimit ? a.usage.seen : best.ts, limited: keepLimit ? a.usage.limited : (rl.rate_limit_reached_type || (rl.primary.resets_at > now && rl.primary.used_percent >= 100)) ? 'Out of usage until ' + new Date(rl.primary.resets_at * 1000).toTimeString().slice(0, 5) : null,
-    });
+    const a=agents.codex;
+    a.usage=codexLimits(best.rl,best.ts,a.usage);
     emitAgent(a);
   } catch {}
 }
@@ -985,12 +979,7 @@ function claudeEvent(a, o) {
       break;
     }
     case 'rate_limit_event': {
-      const i = o.rate_limit_info || {}, w = i.unifiedWindows || {};
-      const u = {};
-      if (w.five_hour) { u.five = w.five_hour.utilization; u.fiveReset = w.five_hour.resetsAt; } else if (i.rateLimitType === 'five_hour' && i.utilization != null) { u.five = i.utilization; u.fiveReset = i.resetsAt; }
-      if (w.seven_day) { u.week = w.seven_day.utilization; u.weekReset = w.seven_day.resetsAt; }
-      u.limited = i.status === 'rejected' ? 'Limit reached' : null;
-      u.rejectedReset=u.limited?(i.resetsAt||Date.now()+300000):null;
+      const u=claudeLimits(o.rate_limit_info||{});
       if(u.limited&&a.proc)a.limitMsg=u.limited;
       setUsage(a, u);
       break;
@@ -1152,6 +1141,13 @@ function onExit0(a, p, code) {
   if (r.cur) { r.cur.streaming = false; updMsg(a, r.cur); }
   a.activity = '';
   if(a.kind==='chat'&&a.lastTyped&&!r.policy?.discord&&code===0){
+    // Preserve the reported model before it is cleared or the next queued job starts.
+    const response=hist[a.key].findLast(m=>m.role==='agent'&&m.time>=a.started&&m.text);
+    if(response&&(a.liveModel||a.model||a.tokens)){
+      response.reportedModel=a.liveModel||a.model||'';
+      response.usageTotal=a.tokens||0;
+      updMsg(a,response);
+    }
     activity.push(usageEntry(a.key,a.liveModel||a.model||'',a.sessionId||a.draft,path.basename(agentCwd(a)),a.started,a.lastTyped,a.reply,a.tokens));activity.at(-1).duration=Date.now()-a.started;activity.at(-1).effort=r.policy?.effort||'';if(a.tokens)activity.at(-1).meter=2;
     saveActivity();
   }
@@ -1303,10 +1299,7 @@ let lastMiniPoll = 0, miniState = null; // What the small window shows, as the p
 setInterval(() => {
   const now = Date.now();
   // windows that have reset since the last reading drop to 0 without waiting for a new reading
-  for (const a of Object.values(agents)) { const u = a.usage; if (!u) continue; let ch = false;
-    if (u.fiveReset && u.fiveReset * 1000 < now && u.five) { u.five = 0; u.limited = null; ch = true; }
-    if (u.weekReset && u.weekReset * 1000 < now && u.week) { u.week = 0; ch = true; }
-    if (ch) emitAgent(a); }
+  for(const a of Object.values(agents))if(a.usage&&expireLimits(a.usage,now))emitAgent(a);
   const mins = +(readCfg().claude_usage_poll_min ?? 0), a = agents.claude;
   const watched = boardVisible();
   if (mins > 0 && watched && !a.proc && now - Math.max(a.lastUsageAttempt||0,a.usage?.seen||0) > mins * 60000) claudeUsageCheck();
@@ -2664,10 +2657,13 @@ case '/turn-changes': {
       if(!local)return json({error:'Desktop only'},403);
       if(b.action==='modelUsage'){
         // Supply counts only. The dashboard merges these with saved replies by chat and model.
-        const rows=activity.filter(r=>r.agent==='local'&&r.model).map(({chat,model,time,tokens,inputTokens,outputTokens,estimated})=>
-          ({chat,model,time,tokens,inputTokens,outputTokens,estimated}));
-        const chats=localHistory.handle({action:'list'}).chats.filter(c=>c.model&&c.count>1).map(c=>({id:c.id,model:c.model}));
-        return json({rows,chats});
+        const rows=activity.filter(r=>r.agent==='local'&&r.model).map(({chat,msg,model,time,tokens,inputTokens,outputTokens,estimated})=>
+          ({chat,msg,model,time,tokens,inputTokens,outputTokens,estimated}));
+        const chats=localHistory.usage();
+        // Exact totals and any recorded splits take precedence over legacy estimates.
+        const measured=new Set(rows.filter(r=>!r.estimated||r.inputTokens||r.outputTokens).map(r=>r.chat));
+        const fallback=chats.filter(c=>!measured.has(c.id)),ids=new Set(fallback.map(c=>c.id));
+        return json({rows:rows.filter(r=>!ids.has(r.chat)),chats:fallback});
       }
       if(b.action==='record'){
         const count=n=>Number.isSafeInteger(n)&&n>=0&&n<100000000?n:0;

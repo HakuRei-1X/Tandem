@@ -759,8 +759,16 @@ const Picks = (() => {
 })();
 
 // ---------- agent header ----------
-function whenUnix(u) { if (!u) return ''; const d = new Date(u * 1000), n = new Date(); return d.toDateString() === n.toDateString() ? 'today ' + hhmm(d) : d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + hhmm(d); }
+function whenUnix(u) { if (!u) return ''; const d = new Date(u < 1e12 ? u * 1000 : +u), n = new Date(); return d.toDateString() === n.toDateString() ? 'today ' + hhmm(d) : d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + hhmm(d); }
 function ago(t) { const s = (Date.now() - t) / 1000; return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : s < 86400 ? Math.floor(s / 3600) + ' h ago' : new Date(t).toLocaleDateString(); }
+function usageWindow(minutes,fallback){
+  const n=Number(minutes);
+  if(!Number.isFinite(n)||n<=0)return fallback;
+  if(n===10080)return 'Weekly';
+  if(n%1440===0)return n===1440?'1 day':n/1440+' days';
+  if(n%60===0)return n===60?'1 hour':n/60+' hours';
+  return n+' min';
+}
 // What an agent's status card shows. Sandbox draws it.
 function agentView(k) {
   const a = S.agents[k], u = a.usage || {}, c = a.ctx, mode = a.permission || 'auto';
@@ -774,7 +782,7 @@ function agentView(k) {
   const meter = (cls, label, v, reset) => `<div class="meter ${cls}"><div class="row"><span>${label}</span><b>${v == null ? '--' : Math.round(v * 100) + '% used'}</b></div><div class="bar"><div class="${v >= .9 ? 'hot' : ''}" style="width:${v == null ? '0' : Math.max(2, Math.min(100, v * 100)) + '%'}"></div></div><div class="sub">${v == null ? (k === 'claude' ? 'Shows after Claude’s next reply' : 'Waiting for Codex logs') : (reset ? 'Resets ' + whenUnix(reset) + '  ·  ' : '') + (cls === 'm5' && window.tandemPlus?.forecast(k) || 'seen ' + ago(u.seen))}</div></div>`;
   const check = k === 'claude' ? '<button class="mcheck" title="Check Claude\'s current usage now (one tiny Haiku request)"><svg width="12" height="12" viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' : '';
   return { ...modelChoices(k), state: text, color: a.busy ? (k === 'claude' ? '#e58d6c' : 'rgb(var(--acc))') : u.limited ? colors.limited : colors[a.state] || colors.idle, mode,
-    meters: meter('m5', '5-HOUR LIMIT' + check, u.five, u.fiveReset) + meter('mw', 'WEEKLY LIMIT', u.week, u.weekReset),
+    meters: meter('m5', usageWindow(u.fiveMinutes,'5 hours').toUpperCase()+' LIMIT'+check, u.five, u.fiveReset) + meter('mw', usageWindow(u.weekMinutes,'Weekly').toUpperCase()+' LIMIT', u.week, u.weekReset),
     permit: NAMES[k] + ' permissions · ' + (a.computerUse ? 'Computer use · Esc to stop' : a.chatOnly ? 'Chat only (no files or commands)' : permissionLabels[mode]) + (a.busy ? ' · change when idle' : ''),
     ctx: ringSvg(c ? c.pct : 0, c && c.pct >= 80 ? '#ff7d6e' : null) + `<span>${c && c.window ? c.pct + '%' : 'Context'}</span>`, ctxTitle: c && c.window ? `Context: ${fmtK(c.used)} of ${fmtK(c.window)} used` : 'Context usage' };
 }
@@ -2408,7 +2416,14 @@ dlg.setAttribute('aria-label','Profile and settings');
    };
    for(const mode of ['Daily','Weekly','Cumulative'])el(modes,'button',mode).onclick=()=>render(mode);
    render('Daily');
-   el(main,'h3','AI usage · 90 days').className='pfTitle';
+   const usageHeading=section('div','pfHeading');
+   el(usageHeading,'h3','AI usage · 90 days').className='pfTitle';
+   el(usageHeading,'button','Limits, credits & savings').onclick=()=>{
+     dlg.close();
+     if(!window.tandemTabs.active)window.tandemTabs.enter();
+     window.tandemTabs.showPanel();
+     const tab=document.querySelector('#logDock [data-tab=usage]');tab.click();tab.focus();
+   };
    // Who did how much, at a glance.
    if(total){const split=section('div','pfSplit'),names=section('div','pfSplitKey');for(const [name,m] of [...models].sort((a,b)=>b[1].tokens-a[1].tokens)){if(!m.tokens)continue;const i=el(split,'i');i.style.cssText='flex:'+m.tokens+' 1 0;background:'+paint(m.ai);i.title=name+' · '+fmt(m.tokens)+' tokens';const k=el(names,'span');k.innerHTML='<i></i>';k.firstChild.style.background=paint(m.ai);k.append(name+' '+Math.max(1,Math.round(m.tokens/total*100))+'%')}}
    const cards=section('div','pfModelCards');

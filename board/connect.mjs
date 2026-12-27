@@ -15,10 +15,10 @@ export const PROVIDERS=[
   {id:'deepseek',name:'DeepSeek',maker:'DeepSeek',base:'https://api.deepseek.com',credit:'/user/balance',keys:'https://platform.deepseek.com/api_keys'},
   {id:'qwen',name:'Qwen',maker:'Alibaba',keys:'https://modelstudio.console.alibabacloud.com/',regions:[
     ['intl','International (Singapore)','https://dashscope-intl.aliyuncs.com/compatible-mode/v1'],['us','US (Virginia)','https://dashscope-us.aliyuncs.com/compatible-mode/v1'],['cn','China (Beijing)','https://dashscope.aliyuncs.com/compatible-mode/v1']]},
-  {id:'kimi',name:'Kimi',maker:'Moonshot AI',keys:'https://platform.moonshot.ai/console/api-keys',regions:[['intl','International','https://api.moonshot.ai/v1'],['cn','China','https://api.moonshot.cn/v1']]},
+  {id:'kimi',name:'Kimi',credit:'/users/me/balance',maker:'Moonshot AI',keys:'https://platform.moonshot.ai/console/api-keys',regions:[['intl','International','https://api.moonshot.ai/v1'],['cn','China','https://api.moonshot.cn/v1']]},
   {id:'glm',name:'GLM',maker:'Z.ai',keys:'https://z.ai/manage-apikey/apikey-list',regions:[['api','Pay as you go','https://api.z.ai/api/paas/v4'],['plan','Coding Plan','https://api.z.ai/api/coding/paas/v4']]},
   {id:'mistral',name:'Mistral',maker:'Mistral AI',base:'https://api.mistral.ai/v1',keys:'https://console.mistral.ai/api-keys'},
-  {id:'openrouter',name:'OpenRouter',maker:'Llama, Gemma and hundreds more with one key',base:'https://openrouter.ai/api/v1',keys:'https://openrouter.ai/settings/keys',list:'/models/user'}
+  {id:'openrouter',name:'OpenRouter',credit:'/key',maker:'Llama, Gemma and hundreds more with one key',base:'https://openrouter.ai/api/v1',keys:'https://openrouter.ai/settings/keys',list:'/models/user'}
 ];
 const NOT_CHAT=/embed|rerank|tts|whisper|speech|audio|transcri|image|imagen|veo|video|moderation|ocr|realtime|native-audio|-live\b|\baqa\b/i;
 const LEVELS=['none','minimal','low','medium','high','xhigh','max','ultra'],MAX_CTX=10000000;
@@ -93,16 +93,31 @@ export function createConnect(file,dpapi){
   const view=()=>[...PROVIDERS.map(p=>({id:p.id,as:AS[p.id],name:p.name,maker:p.maker,keys:p.keys,regions:p.regions?.map(r=>r.slice(0,2)),connected:!!saved[p.id],region:saved[p.id]?.region||'',models:saved[p.id]?.models||[],info:saved[p.id]?.info||{},set:saved[p.id]?.set||{}})),
     ...Object.keys(saved).filter(isCustom).sort((a,b)=>+a.slice(6)-+b.slice(6)).map(id=>({id,name:saved[id].name||'Custom endpoint',maker:saved[id].base,custom:true,connected:true,hasKey:!!saved[id].enc,models:saved[id].models||[],info:saved[id].info||{},set:saved[id].set||{}}))];
 
-  // What is left on the account, for services that tell: https://api-docs.deepseek.com/api/get-user-balance
+  // Return only the reported numbers. OpenRouter /key is a key budget, not an account balance.
+  // https://openrouter.ai/docs/api_reference/limits, https://platform.kimi.ai/docs/api/balance
+  // https://api-docs.deepseek.com/api/get-user-balance
   const credits=new Map();
   async function credit(id){
     const p=find(id),had=credits.get(id);if(!p?.credit||!saved[id])return {credit:null};
     if(had&&Date.now()-had.at<15000)return had.got;
+    const connection=saved[id];
     const got=(async()=>{
       const key=keyOf(id);if(!key)return {credit:null};
       try{
         const r=await call(p,saved[id].region,key,p.credit,{signal:AbortSignal.timeout(10000)});if(!r.ok){await r.body?.cancel();return {credit:null}}
-        const d=await r.json(),rows=(Array.isArray(d?.balance_infos)?d.balance_infos:[]).map(x=>({currency:/^[A-Z]{3}$/.test(x?.currency)?x.currency:'USD',total:+x?.total_balance,granted:+x?.granted_balance||0})).filter(x=>Number.isFinite(x.total));
+        const d=await r.json(),v=d?.data;
+        if(saved[id]!==connection)return {credit:null};
+        const amount=n=>typeof n==='number'&&Number.isFinite(n)||typeof n==='string'&&n.trim()&&Number.isFinite(+n)?+n:null;
+        if(id==='openrouter'){
+          const remaining=amount(v?.limit_remaining),weekly=amount(v?.usage_weekly);
+          const period=['daily','weekly','monthly'].includes(v?.limit_reset)?v.limit_reset:null;
+          return {credit:remaining==null&&weekly==null?null:{remaining,weekly,period}};
+        }
+        if(id==='kimi'){
+          const total=amount(v?.available_balance),granted=amount(v?.voucher_balance)||0;
+          return {credit:total==null?null:{ok:total>0,rows:[{currency:connection.region==='cn'?'CNY':'USD',total,granted}]}};
+        }
+        const rows=(Array.isArray(d?.balance_infos)?d.balance_infos:[]).map(x=>({currency:x?.currency,total:amount(x?.total_balance),granted:amount(x?.granted_balance)||0})).filter(x=>/^[A-Z]{3}$/.test(x.currency)&&x.total!=null);
         return {credit:rows.length?{ok:d.is_available!==false,rows:rows.some(x=>x.total)?rows.filter(x=>x.total):rows.slice(0,1)}:null};
       }catch{return {credit:null}}
     })();
@@ -154,7 +169,7 @@ export function createConnect(file,dpapi){
       if(effort&&!LEVELS.includes(effort))return {error:'Unknown thinking level.'};
       s.set={...s.set,[b.model]:{ctx,effort}};write();return {ok:true,providers:view()};
     }
-    if(b.action==='remove'){delete saved[p.id];cache.delete(p.id);write();return {ok:true,providers:view()}}
+    if(b.action==='remove'){delete saved[p.id];cache.delete(p.id);credits.delete(p.id);write();return {ok:true,providers:view()}}
     if(b.action==='save'){
       if(p.custom)return {error:'Unknown provider.'};
       const typed=typeof b.key==='string'?b.key.trim():'',key=typed||keyOf(p.id);
@@ -163,7 +178,7 @@ export function createConnect(file,dpapi){
       const region=p.regions?(p.regions.find(r=>r[0]===b.region)||p.regions[0])[0]:'';
       const got=await models(p,region,key);if(got.error)return got;
       const enc=typed?dpapi('protect',key):saved[p.id].enc;if(!enc)return {error:'Windows could not encrypt the key, so it was not saved.'};
-      saved[p.id]={enc,region,models:got.models,info:got.info||{},set:saved[p.id]?.set||{}};if(typed)cache.set(p.id,{enc,key});write();
+      saved[p.id]={enc,region,models:got.models,info:got.info||{},set:saved[p.id]?.set||{}};if(typed)cache.set(p.id,{enc,key});credits.delete(p.id);write();
       return {ok:true,providers:view()};
     }
     return {error:'Unknown action.'};

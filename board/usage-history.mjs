@@ -24,6 +24,54 @@ function unpack(full){
   c.stdin.write(tarHeader());from.pipe(c.stdin);return c.stdout;
 }
 
+// Providers send reset times in seconds or milliseconds. The desktop meters use seconds.
+const seconds=t=>Number.isFinite(+t)&&+t>0?(t<1e12?+t:+t/1000):null;
+const number=n=>n!=null&&String(n).trim()!==''&&Number.isFinite(+n)?+n:null;
+export function codexLimits(rl,seen,previous={},now=Date.now()){
+  const u={seen,plan:rl.plan_type,credits:rl.credits?.unlimited?'Unlimited':number(rl.credits?.balance)};
+  for(const [key,w] of [['five',rl.primary],['week',rl.secondary]]){
+    const reset=seconds(w?.resets_at),used=number(w?.used_percent);
+    u[key]=used==null?null:reset&&reset*1000<=now?0:Math.max(0,used/100);
+    u[key+'Reset']=reset;
+    u[key+'Minutes']=number(w?.window_minutes)||null;
+  }
+  const rejection=seconds(previous?.rejectedReset);
+  if(previous?.limited&&previous.seen>seen&&rejection*1000>now){
+    return {...u,seen:previous.seen,limited:previous.limited,rejectedReset:rejection};
+  }
+  // A weekly cap may still apply after a shorter window resets.
+  const end=Math.max(...['five','week'].map(k=>u[k]>=1?u[k+'Reset']||0:0));
+  const limited=u.five>=1||u.week>=1||!!rl.rate_limit_reached_type&&seen+300000>now;
+  u.limited=limited?(end?'Limit reached until '+new Date(end*1000).toLocaleString(undefined,{weekday:'short',hour:'numeric',minute:'2-digit'}):'Limit reached'):null;
+  u.rejectedReset=limited&&!end?(seen+300000)/1000:null;
+  return u;
+}
+
+export function claudeLimits(info,now=Date.now()){
+  const u={limited:info.status==='rejected'?'Limit reached':null};
+  for(const [key,type] of [['five','five_hour'],['week','seven_day']]){
+    const window=info.unifiedWindows?.[type]??(info.rateLimitType===type?info:null);
+    if(number(window?.utilization)==null)continue;
+    u[key]=Math.max(0,+window.utilization);
+    u[key+'Reset']=seconds(window.resetsAt);
+  }
+  u.rejectedReset=u.limited?(seconds(info.resetsAt)||now/1000+300):null;
+  return u;
+}
+
+export function expireLimits(u,now=Date.now()){
+  let changed=false;
+  for(const key of ['five','week']){
+    const reset=seconds(u[key+'Reset']);
+    if(reset&&reset*1000<=now&&u[key]){u[key]=0;changed=true}
+  }
+  const until=seconds(u.rejectedReset);
+  if(u.limited&&(changed||until&&until*1000<=now)&&!(u.five>=1||u.week>=1||until*1000>now)){
+    u.limited=null;u.rejectedReset=null;changed=true;
+  }
+  return changed;
+}
+
 export function createUsageHistory(agent,file,roots){
   const codex=agent==='codex';
   // files: name -> {at: bytes read, cwd, prompts:[[time,length]], replies:{id:[time,model,tokens,effort]}}, and for Codex id, chat, helper, sum, model, effort

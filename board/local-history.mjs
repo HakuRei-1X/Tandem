@@ -23,14 +23,28 @@ export function createLocalHistory(dir) {
   const titleOf = msgs => (msgs.find(m => m.role === 'user')?.content || 'New chat').replace(/\s+/g, ' ').trim().slice(0, 80) || 'New chat';
   const summary = c => ({ id: c.id, title: c.title, model: c.model, created: c.created, updated: c.updated, count: c.messages.length });
 
-  function list() {
+  // Earlier local-only chats stored text but no meter. Count completed exchanges in
+  // the same pass as the directory listing. Do not pass text or titles to Usage.
+  function estimate(c) {
+    let inputTokens=0,outputTokens=0,pending=0;
+    for(const m of c.messages){
+      if(typeof m?.content!=='string'||!m.content.trim())continue;
+      const tokens=Math.ceil(m.content.length/4);
+      if(m.role==='user')pending+=tokens;
+      if(m.role==='assistant'){
+        inputTokens+=pending;pending=0;outputTokens+=tokens;
+      }
+    }
+    return {id:c.id,model:c.model,inputTokens,outputTokens};
+  }
+  function list(project=summary) {
     const out = [];
     for (const f of fs.readdirSync(dir)) {
       if (!f.endsWith('.json')) continue;
       const c = read(f.slice(0, -5));
-      if (c?.id && Array.isArray(c.messages)) out.push(summary(c));
+      if (c?.id && Array.isArray(c.messages)) out.push(project(c));
     }
-    return out.sort((a, b) => b.updated - a.updated);
+    return project===summary?out.sort((a, b) => b.updated - a.updated):out;
   }
 
   function prune() {
@@ -78,5 +92,5 @@ export function createLocalHistory(dir) {
       default: return { error: 'Unknown action.' };
     }
   }
-  return { handle, list };
+  return { handle, list, usage:()=>list(estimate).filter(c=>c.model&&c.outputTokens>0) };
 }

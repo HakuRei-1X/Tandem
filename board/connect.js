@@ -35,7 +35,7 @@
     }catch(x){err.textContent=x.message;err.hidden=false;go.disabled=false;go.textContent='Test and add'}
     finally{busy=false}
   };
-  async function call(body){const r=await post('/connect',body),d=await r.json().catch(()=>({}));if(!d.providers)throw Error(d.error||'Tandem did not answer.');list=d.providers;return d}
+  async function call(body){const r=await post('/connect',body),d=await r.json().catch(()=>({}));if(!d.providers)throw Error(d.error||'Tandem did not answer.');if(body.action==='save'||body.action==='remove')delete credits[body.id];list=d.providers;return d}
   // Context and thinking for each model of a custom endpoint.
   const EFFORT={none:'Off',minimal:'Minimal',low:'Low',medium:'Medium',high:'High',xhigh:'Extra high',max:'Max'};
   const size=n=>n>=1048576?+(n/1048576).toFixed(1)+'M':Math.round(n/1024)+'K';
@@ -182,9 +182,18 @@
     endpoint(model){const at=String(model).indexOf(':'),p=list.find(p=>p.id===String(model).slice(0,at)),m=String(model).slice(at+1);return p&&!p.own?{id:p.id,as:p.as,custom:!!p.custom,name:p.name,model:m,auto:p.custom?0:fixedCtx(p.info?.[m]),models:p.models,info:p.info?.[m]||{},set:p.set?.[m]||{}}:null},
     options,
     // Money left on the account behind a model: undefined when its service does not tell, null while unknown. Asks again when older than 20 seconds.
-    credit(model){
-      const e=this.endpoint(model);if(e?.id!=='deepseek')return undefined;const c=credits[e.id]||={at:0,v:null};
-      if(Date.now()-c.at>20000){c.at=Date.now();post('/connect',{action:'credit',id:e.id}).then(r=>r.json()).then(d=>{if(d.credit&&JSON.stringify(d.credit)!==JSON.stringify(c.v)){c.v=d.credit;changed()}}).catch(()=>{})}
+    credit(model,usage=false){
+      const id=String(model).split(':')[0];
+      if(!['deepseek','kimi'].includes(id)&&!(usage&&id==='openrouter'))return undefined;
+      if(!list.some(p=>p.id===id&&p.connected))return undefined;
+      const c=credits[id]||={at:0,v:null};
+      if(Date.now()-c.at>20000){
+        c.at=Date.now();
+        post('/connect',{action:'credit',id}).then(r=>r.json()).then(d=>d.credit||null,()=>null).then(v=>{
+          if(credits[id]!==c||JSON.stringify(v)===JSON.stringify(c.v))return;
+          c.v=v;changed();
+        });
+      }
       return c.v;
     },
     async tune(model,ctx,effort){const e=this.endpoint(model);try{await call({action:'tune',id:e.id,model:e.model,ctx,effort})}catch(x){toast(x.message)}changed()},

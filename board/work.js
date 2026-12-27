@@ -58,8 +58,8 @@
   // ---------- branch ----------
   function branch(t,m){
     if(K().runs.has(t.id))return toast('Wait for this turn, or press Stop.');const at=t.msgs.indexOf(m);if(at<0)return;const l=structuredClone(t.msgs.slice(0,at+1).map(({ask,...x})=>({...x,asks:undefined,note:undefined}))),mem=structuredClone(K().members(t));
-    const n=T().create({name:(t.name+' (branch)').slice(0,60),cwd:t.cwd,...(t.type==='group'?{type:'group',members:mem}:{type:'model',member:mem[0]}),mode:t.mode,team:structuredClone(t.team)});if(!n)return;
-    n.msgs=l.map(x=>({...x,id:'b'+Math.random().toString(36).slice(2,11),ext:undefined}));for(const k of ['rules','folders'])if(t[k])n[k]=structuredClone(t[k]);T().persist(n);T().open(n.id);toast('A new chat with everything up to that message.');
+    const n=T().create({name:(t.name+' (branch)').slice(0,60),cwd:t.cwd,...(t.type==='group'?{type:'group',members:mem}:{type:'model',member:mem[0]}),mode:t.mode,team:structuredClone(t.team),temp:!!t.temp});if(!n)return;
+    n.msgs=l.map(x=>({...x,usageId:x.usageId||x.id,id:'b'+Math.random().toString(36).slice(2,11),ext:undefined}));for(const k of ['rules','folders'])if(t[k])n[k]=structuredClone(t[k]);T().persist(n);T().open(n.id);toast('A new chat with everything up to that message.');
   }
   const wasButtons=P.buttons;P.buttons=(t,m,add)=>{wasButtons(t,m,add);if(m.streaming||m.event||!m.text)return;add('Branch',()=>branch(t,m),'A new chat up to this message')};
 

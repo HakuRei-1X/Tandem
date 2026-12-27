@@ -42,7 +42,7 @@
   }
   // A reply that is still being written is kept too, so closing Tandem loses nothing. Opened again, it says it was cut off.
   const CUTOFF='Tandem closed before this was finished.',cutOff=e=>e===CUTOFF||e==='Orbitry closed before this was finished.'; // Second: chats saved under the old name.
-  const slimMsgs=(t,n)=>t.msgs.filter(m=>m.event!=='learn'&&(m.text||m.error&&!m.streaming)).slice(-n).map(m=>m.streaming?{...m,error:CUTOFF,steps:(m.steps||[]).map(s=>s.ok===undefined?{...s,ok:false}:s)}:m).map(({id,time,who,label,provider,model,prompt,text,error,stats,to,role,dir,task,step,steps,files,before,after,cwd,undone,event,was,shots,app,proof,recall,fresh,cut,capped,subs,edits,src,from,ext,ctx,use,think,thinkMs,thinkEnd,thinks})=>({ctx,use,step,proof,recall,think:think||undefined,thinkMs,thinkEnd,thinks:thinks?.length?thinks:undefined,event,was,shots,app,fresh,cut,capped,subs,edits,src,from,ext,id,time,who,label,provider,model,prompt:role?undefined:prompt,text,error,stats,to,role,dir,task,steps,files,before,after,cwd,undone}));
+  const slimMsgs=(t,n)=>t.msgs.filter(m=>m.event!=='learn'&&(m.text||m.error&&!m.streaming)).slice(-n).map(m=>m.streaming?{...m,error:CUTOFF,steps:(m.steps||[]).map(s=>s.ok===undefined?{...s,ok:false}:s)}:m).map(({id,usageId,usageTotal,time,who,label,provider,model,prompt,text,error,stats,to,role,dir,task,step,steps,files,before,after,cwd,undone,event,was,shots,app,proof,recall,fresh,cut,capped,subs,edits,src,from,ext,ctx,use,think,thinkMs,thinkEnd,thinks})=>({ctx,use,usageId,usageTotal,step,proof,recall,think:think||undefined,thinkMs,thinkEnd,thinks:thinks?.length?thinks:undefined,event,was,shots,app,fresh,cut,capped,subs,edits,src,from,ext,id,time,who,label,provider,model,prompt:role?undefined:prompt,text,error,stats,to,role,dir,task,steps,files,before,after,cwd,undone}));
   // The newest thinking is kept in full. In a very long chat the oldest goes first, so saving stays quick.
   const trimThinks=l=>{let left=3e6;for(let i=l.length-1;i>=0;i--){const n=(l[i].thinks||[]).reduce((n,x)=>n+x.text.length,0);if(n&&(left-=n)<0)delete l[i].thinks}return l};
   const slim=(t,n=3000)=>({...t,msgs:trimThinks(slimMsgs(t,n)),queue:t.queue?.map(({id,text,to,pics,requiredPics})=>({id,text,to,requiredPics:pics?.length||requiredPics||undefined}))});
@@ -1990,7 +1990,7 @@
     }
     if(!m){m={id:j?.id||uid('m'),who:mem.id,label:mem.label,provider:mem.provider,model:mem.model};t.msgs.push(m)}
     Object.defineProperty(m,'live',{value:j,writable:true,configurable:true,enumerable:false});saveLive();
-    Object.assign(m,{time:j?.time||Date.now(),prompt:text,text:'',error:'',stats:'',note:'',steps:[],asks:[],ctx:undefined,use:undefined,fresh:undefined,cut:undefined,capped:undefined,subs:undefined,think:'',thinkMs:0,thinkEnd:0,thinks:[],heard:Date.now(),streaming:true},extra?.role?{}:{files:undefined,before:undefined,after:undefined,undone:undefined},extra||{});
+    Object.assign(m,{time:j?.time||Date.now(),prompt:text,text:'',error:'',stats:'',note:'',steps:[],asks:[],ctx:undefined,use:undefined,usageTotal:undefined,fresh:undefined,cut:undefined,capped:undefined,subs:undefined,think:'',thinkMs:0,thinkEnd:0,thinks:[],heard:Date.now(),streaming:true},extra?.role?{}:{files:undefined,before:undefined,after:undefined,undone:undefined},extra||{});
     const ctl=new AbortController();r.ctls.add(ctl);r.by.set(m.id,ctl);const t0=performance.now()-(Date.now()-m.time);
     if(T.active===t.id)paintPage();
     let worked=false;
@@ -2094,7 +2094,7 @@
     m.use=use.known?{in:use.in,out:use.out}:{in:Math.ceil(JSON.stringify(messages).length/4),out:Math.ceil((m.text.length+(m.thinks||[]).reduce((n,x)=>n+x.text.length,0))/4),about:true};
     const inline=/^(?:\s*<think>)?([\s\S]*?)<\/think>/.exec(m.text);if(inline?.[1].trim()&&!m.thinks?.length)m.thinks=[{text:inline[1].trim().slice(0,MOSTTHINK),after:'',from:0,to:0}];
     m.text=m.text.replace(/<think>[\s\S]*?<\/think>\s*/g,'').replace(/^[\s\S]*?<\/think>\s*/,'').trim();
-    if(!cloud&&!t.temp&&m.text&&!aside(m)&&m.prompt!=='/status')post('/activity',{action:'record',inputTokens:m.use.in,outputTokens:m.use.out,estimated:!use.known,effort:thinks(mem),duration:Date.now()-began,chat:t.id,model:cfg.model,length:m.prompt.length,output:m.text.length,tokens:use.in+use.out}).catch(()=>{});
+    if(!cloud&&!t.temp&&m.text&&!aside(m)&&m.prompt!=='/status')post('/activity',{action:'record',msg:m.id,inputTokens:m.use.in,outputTokens:m.use.out,estimated:!use.known,effort:thinks(mem),duration:Date.now()-began,chat:t.id,model:cfg.model,length:m.prompt.length,output:m.text.length,tokens:use.in+use.out}).catch(()=>{});
     if(!cloud&&!aside(m))window.askLocalQuestion?.({text:m.text,model:mem.label,send:a=>send(t,a,false,[mem])});
   }
   // Qwen on this PC can answer fast or think first. The choice is kept per model.
@@ -2282,7 +2282,12 @@
   const todayUse=new Map();
   function usedToday(model){
     const had=todayUse.get(model);if(had&&Date.now()-had.at<3000)return had.sum;const from=new Date().setHours(0,0,0,0),sum=noUse();
-    for(const t of T.tabs)if(t.updated>=from)for(const m of t.msgs)if(m.model===model&&m.time>=from)addUse(sum,m);
+    const seen=new Set();
+    for(const t of T.tabs)if(!t.temp&&t.updated>=from)for(const m of t.msgs){
+      const id=m.usageId||m.id;
+      if(m.model!==model||m.time<from||seen.has(id))continue;
+      seen.add(id);addUse(sum,m);
+    }
     todayUse.set(model,{at:Date.now(),sum});return sum;
   }
   const big=n=>n<1e6?short(n):(n/1e6).toFixed(n<1e7?2:1).replace(/\.?0+$/,'')+'M';
@@ -2291,7 +2296,7 @@
     if(left!==undefined){
       const money=(n,c)=>new Intl.NumberFormat('en',{style:'currency',currency:c,currencyDisplay:'narrowSymbol'}).format(n),part=(label,big,sub,title,low)=>'<div class="meter'+(low?' low':'')+'" title="'+esc(title)+'"><div class="row"><span>'+label+'</span><b>'+big+'</b></div><div class="sub">'+sub+'</div></div>';
       const used=(label,u)=>part(label,big(u.in+u.out),u.n?big(u.in)+' in · '+big(u.out)+' out':'No replies yet',big(u.in)+' tokens read, '+big(u.out)+' written'),gift=left?.rows.reduce((n,x)=>n+x.granted,0),all=left?.rows.map(x=>money(x.total,x.currency)).join(' + ');
-      return part('CREDIT',left?all:'--',!left?'Not available':!left.ok?'Too low to use':gift?left.rows.map(x=>money(x.granted,x.currency)).join(' + ')+' free':'Prepaid','Credit left on your DeepSeek account',left&&!left.ok)+used('THIS CHAT',t.msgs.reduce((n,m)=>m.who===mem.id?addUse(n,m):n,noUse()))+used('TODAY',usedToday(mem.model));
+      return part('CREDIT',left?all:'--',!left?'Not available':!left.ok?'Too low to use':gift?left.rows.map(x=>money(x.granted,x.currency)).join(' + ')+' free':'Prepaid','Balance reported by '+window.tandemConnect.name(mem.model),left&&!left.ok)+used('THIS CHAT',t.msgs.reduce((n,m)=>m.who===mem.id?addUse(n,m):n,noUse()))+used('TODAY',usedToday(mem.model));
     }
     const cell=(label,u)=>'<div class="meter"><div class="row"><span>'+label+'</span><b>'+(u.about?'about ':'')+big(u.in+u.out)+' tokens</b></div><div class="sub">'+(u.n?big(u.in)+' read · '+big(u.out)+' written':'No replies yet')+'</div></div>';
     return cell('THIS CHAT',t.msgs.reduce((n,m)=>m.who===mem.id?addUse(n,m):n,noUse()))+cell('TODAY',usedToday(mem.model));
@@ -2356,7 +2361,10 @@
       const anew=live.filter(x=>x.fresh);if(anew.length)m.fresh={n:anew.length,...anew.at(-1).fresh};
       const sig=subs.map(h=>h.id+h.state+(h.log?.length||0)+(h.log?.at(-1)?.ok??'')+h.can).join()+anew.length+(cuts?.n||0)+steps.map(x=>x.id+x.ok+(x.diff?.length||'')).join()+shots.map(x=>x.full).join(),wait=a()?.waiting?'Waiting for your approval below…':'',full=m.role?said.map(x=>x.text).join('\n\n'):reply?.text||'';
       if(full!==m.text||sig!==m.sig||wait!==m.note){m.text=full;m.steps=steps;m.sig=sig;m.note=wait;draw(m)}
-      if(reply&&!reply.streaming&&(!working||cut>0)){m.src={agent:k,id:reply.id};if(reply.edits)m.edits={files:reply.edits.files,add:reply.edits.add,del:reply.edits.del};return}
+      if(reply&&!reply.streaming&&(!working||cut>0)){
+        if(reply.reportedModel)m.model=reply.reportedModel;
+        if(reply.usageTotal>0)m.usageTotal=reply.usageTotal;
+        m.src={agent:k,id:reply.id};if(reply.edits)m.edits={files:reply.edits.files,add:reply.edits.add,del:reply.edits.del};return}
       if(!working&&!reply){
         if(bad)throw Error(bad.text.slice(0,300));
         if(seen&&(idle||=Date.now())&&Date.now()-idle>2500)throw Error(a()?.state==='limited'?NAMES[k]+' is out of usage for now.':NAMES[k]+' ended without a reply.');
@@ -2630,7 +2638,7 @@
       const live=!!last?.streaming||(end<0&&(a.busy||a.queued)),text=said.map(x=>x.text).join('\n\n');
       let m=o.t.msgs.find(x=>x.ext===tag+':r');if(!m){m={id:uid('m'),time:(last||bad).time,who:o.mem.id,label:o.mem.label,provider:k,model:k,steps:[],ext:tag+':r'};o.t.msgs.push(m)}
       const was=m.text+m.streaming;m.text=text;m.streaming=live;if(!text&&bad&&!live)m.error=bad.text.slice(0,300);
-      if(!live){o.done=true;if(last)m.src={agent:k,id:last.id};if(last?.edits)m.edits={files:last.edits.files,add:last.edits.add,del:last.edits.del};persist(o.t);paintSide()}
+      if(!live){o.done=true;if(last){m.src={agent:k,id:last.id};if(last.reportedModel)m.model=last.reportedModel;if(last.usageTotal>0)m.usageTotal=last.usageTotal}if(last?.edits)m.edits={files:last.edits.files,add:last.edits.add,del:last.edits.del};persist(o.t);paintSide()}
       if(was!==m.text+m.streaming&&T.active===o.t.id)live&&was?draw(m):paintPage();
     });
   }
@@ -2698,7 +2706,7 @@
   // The copy has the messages but its own sessions, so both chats can go separate ways.
   function duplicate(t){
     if(busyChat(t))return;const c=structuredClone(slim(t)),n=create({type:c.type,...(t.temp?{temp:true}:{}),...(c.type==='group'?{members:c.members}:{member:c.member}),name:(c.name+' (2)').slice(0,60),mode:c.mode,team:c.team,cwd:c.cwd});if(!n)return;
-    n.rounds=c.rounds;n.msgs=c.msgs.map(m=>({...m,id:uid('m'),ext:undefined}));persist(n);open(n.id);
+    n.rounds=c.rounds;n.msgs=c.msgs.map(m=>({...m,usageId:m.usageId||m.id,id:uid('m'),ext:undefined}));persist(n);open(n.id);
   }
   side.addEventListener('contextmenu',e=>{const el=e.target.closest('.cxItem');if(!el)return;e.preventDefault();chatMenu(el.dataset.id,el)});
 

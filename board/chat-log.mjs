@@ -67,6 +67,7 @@ const extra = m => ({
   ...(Array.isArray(m.shots) ? { shots: m.shots.slice(0, 3).filter(s => s && typeof s.thumb === 'string' && s.thumb.length < 60000 && THUMB.test(s.thumb)).map(s => ({ thumb: s.thumb, ...(s.still ? { still: true } : {}), ...(s.full ? { full: str(s.full, 400) } : {}) })) } : {}),
   ...(typeof m.app === 'string' && m.app ? { app: str(m.app, 400) } : {}),
   ...(m.edits && +m.edits.files > 0 && ['codex', 'claude'].includes(m.src?.agent) ? { edits: { files: +m.edits.files, add: +m.edits.add || 0, del: +m.edits.del || 0 }, src: { agent: m.src.agent, id: +m.src.id || 0 } } : {}),
+  ...(Number.isSafeInteger(m.usageTotal) && m.usageTotal > 0 ? { usageTotal: m.usageTotal } : {}),
   ...(m.use && (+m.use.in > 0 || +m.use.out > 0) ? { use: { in: +m.use.in || 0, out: +m.use.out || 0, ...(+m.use.cached > 0 ? { cached: +m.use.cached } : {}), ...(m.use.about ? { about: true } : {}) } } : {}),
   ...(m.from ? { from: str(m.from, 40) } : {}), ...(m.ext ? { ext: str(m.ext, 80) } : {})
 });
@@ -79,7 +80,7 @@ export function cleanChat(c) {
   const members = (c.type === 'group' ? c.members : [c.member]).map(member).filter(Boolean).slice(0, 8);
   if (!members.length && (c.type !== 'group' || c.msgs?.length)) return null; // A new chat has no model yet.
   const msgs = (Array.isArray(c.msgs) ? c.msgs : []).filter(m => m && (m.text || m.error)).slice(-MAX_MSGS).map(m => ({
-    id: str(m.id, 40), time: +m.time || 0, who: m.who === 'orbitry' ? 'tandem' : str(m.who, 260), label: str(m.label, 80), provider: str(m.provider, 20), model: str(m.model, 120),
+    id: str(m.id, 40), ...(m.usageId ? { usageId: str(m.usageId, 40) } : {}), time: +m.time || 0, who: m.who === 'orbitry' ? 'tandem' : str(m.who, 260), label: str(m.label, 80), provider: str(m.provider, 20), model: str(m.model, 120),
     prompt: str(m.prompt, 20000), text: str(m.text, MAX_TEXT) || '', error: str(m.error, 400), stats: str(m.stats, 80), ...(m.ctx?.used > 0 ? { ctx: { used: +m.ctx.used, size: +m.ctx.size || 0, ...(m.ctx.about ? { about: true } : {}) } } : {}), ...work(m), ...extra(m),
     ...(Array.isArray(m.to) ? { to: m.to.filter(x => typeof x === 'string').slice(0, 8).map(x => x.slice(0, 200)) } : {})
   }));

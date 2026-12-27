@@ -1,0 +1,66 @@
+// Provider-shaped data only. No accounts, external requests or real credentials.
+import {codexLimits,claudeLimits,expireLimits} from '../board/usage-history.mjs';
+import {createConnect} from '../board/connect.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+let n=0;
+const test=(ok,description)=>{assert.ok(ok,description);n++;console.log('PASS '+description)};
+const now=Date.UTC(2026,4,4),hour=3600,short=now/1000+hour,long=short+3*24*hour;
+const both={primary:{used_percent:100,resets_at:short,window_minutes:300},secondary:{used_percent:100,resets_at:long,window_minutes:10080}};
+const u=codexLimits(both,now,{},now);
+test(u.five===1&&u.week===1&&u.limited.includes(new Date(long*1000).toLocaleString(undefined,{weekday:'short',hour:'numeric',minute:'2-digit'})),'the later of two exhausted windows controls the reset');
+test(expireLimits(u,short*1000)&&!u.five&&u.week===1&&u.limited,'the short reset cannot clear a weekly cap');
+test(expireLimits(u,long*1000)&&!u.week&&!u.limited,'the final reset clears the warning');
+const w=codexLimits({secondary:both.secondary,credits:{balance:'0'}},now,null,now);
+test(w.five===null&&w.week===1&&w.credits===0&&w.limited,'weekly only and zero credits');
+const c=codexLimits({credits:{unlimited:true}},now,{},now);
+test(c.week===null&&c.five===null&&c.credits==='Unlimited','credits only');
+const variable=codexLimits({primary:{used_percent:3,window_minutes:60,resets_at:short*1000},credits:{balance:' '}},now,{},now);
+test(variable.five===.03&&variable.fiveMinutes===60&&variable.fiveReset===short&&variable.credits===null,'custom window and millisecond reset');
+const expired=codexLimits({...both,rate_limit_reached_type:'weekly'},now,null,long*1000+100);
+test(!expired.limited&&expired.five===0&&expired.week===0,'an expired log cannot reinstate a warning');
+const old=codexLimits({primary:{used_percent:23}},now,{limited:'Wait',seen:now+1,rejectedReset:short*1000},now+10);
+test(old.limited==='Wait'&&old.rejectedReset===short,'an older report cannot erase a more recent rejection');
+const claude=claudeLimits({rateLimitType:'seven_day',resetsAt:long*1000,utilization:.71},now);
+test(claude.week===.71&&claude.weekReset===long&&!('five' in claude),'standalone Claude weekly event');
+const bothClaude=claudeLimits({unifiedWindows:{five_hour:{utilization:.14,resetsAt:short},seven_day:{utilization:.73,resetsAt:long}}},now);
+test(bothClaude.five===.14&&bothClaude.week===.73,'both Claude windows in a single event');
+const rejected=claudeLimits({status:'rejected',resetsAt:short},now);
+test(expireLimits(rejected,short*1000+100)&&!rejected.limited,'a standalone rejection expires even without percentages');
+
+const dir=fs.mkdtempSync(path.join(import.meta.dirname,'runs','usage-data-')),file=path.join(dir,'test.json');
+const client=createConnect(file,()=> 'test'),original=globalThis.fetch,requests=[];
+let answer;
+globalThis.fetch=async(url,opt)=>{
+  assert.equal(opt.redirect,'error');requests.push(url);
+  return Response.json(/\/models(\/user)?$/.test(url)?{data:[{id:'fake'}]}:answer);
+};
+try{
+  const save=(id,region)=>client.manage({action:'save',id,region,key:'test'});
+  const read=async id=>(await client.manage({action:'credit',id})).credit;
+  await save('kimi','intl');answer={data:{available_balance:0,voucher_balance:0}};
+  const intl=await read('kimi');
+  test(requests.at(-1)==='https://api.moonshot.ai/v1/users/me/balance'&&intl.rows[0].currency==='USD'&&!intl.ok,'Kimi zero balance on the international endpoint');
+  await save('kimi','cn');answer={data:{available_balance:10.25,voucher_balance:2}};
+  const cn=await read('kimi');
+  test(requests.at(-1)==='https://api.moonshot.cn/v1/users/me/balance'&&cn.rows[0].currency==='CNY'&&cn.rows[0].total===10.25&&cn.rows[0].granted===2,'changing region invalidates the old balance');
+  await save('openrouter');answer={data:{limit_remaining:3.25,limit_reset:'weekly',usage_weekly:1.75,usage:1000,label:'private',hash:'private'}};
+  const key=await read('openrouter');
+  test(requests.at(-1)==='https://openrouter.ai/api/v1/key'&&key.remaining===3.25&&key.weekly===1.75&&key.period==='weekly'&&Object.keys(key).length===3,'only key spend, allowance and reset period leave the service adapter');
+  const at=requests.length;await read('openrouter');
+  test(requests.length===at,'repeat reads reuse the response');
+  await client.manage({action:'remove',id:'openrouter'});
+  test(await read('openrouter')===null&&requests.length===at,'disconnecting clears access to stored spend');
+  await save('openrouter');answer={data:{limit_remaining:null,usage_weekly:0}};
+  const uncapped=await read('openrouter');
+  test(uncapped.remaining===null&&uncapped.weekly===0,'uncapped and zero are different');
+  await save('deepseek');answer={is_available:true,balance_infos:[{currency:'USD',total_balance:'3.51',granted_balance:'2.2'}]};
+  const balance=await read('deepseek');
+  test(balance.ok&&balance.rows[0].total===3.51&&balance.rows[0].granted===2.2,'DeepSeek total includes the gift amount once');
+  await save('deepseek');answer={balance_infos:[{currency:'USD',total_balance:null}]};
+  test(await read('deepseek')===null,'missing balances are not shown as zero');
+  const count=requests.length;
+  test(await read('custom1')===null&&requests.length===count,'no balance requests to arbitrary endpoints');
+}finally{globalThis.fetch=original;fs.rmSync(dir,{recursive:true,force:true})}
+console.log(n+' passed, 0 failed');

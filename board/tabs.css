@@ -551,10 +551,23 @@ html:not(.still) .cxGate .go{animation:fbCall .5s ease-out .2s 2}
 /* Top bar */
 #app .top .ghbtn{border-color:transparent;padding-inline:9px}#app .top .ghbtn:hover{border-color:var(--line2)}
 #app .top #dockBtn{position:relative;margin-left:8px}#app .top #dockBtn::before{content:'';position:absolute;left:-9px;top:6px;bottom:6px;width:1px;background:var(--line2)}
-/* Side panel: nine tabs fit in two even rows. */
-#foldLog{background:none}
-@container(min-width:400px) and (max-width:435px){#app .tabs:has(>[data-tab=shared]:not([hidden])){grid-template-columns:repeat(5,minmax(0,1fr)) 21px}#app .tabs:has(>[data-tab=shared]:not([hidden]))>#foldLog{grid-column:6}}
-@container(min-width:436px){#app .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) 21px;padding-block:5px}#app .tabs:has(>[data-tab=shared]:not([hidden])){grid-template-columns:repeat(5,minmax(0,1fr)) 21px}#app .tabs .tab{justify-content:center;padding-inline:2px;height:26px}#app .tabs>#foldLog{grid-column:-2;grid-row:1}}
+/* The dock has nine tabs in Unified and one more in Split. Allow a badge to wrap
+   within its own button so incoming work never covers the next label. */
+#app #logDock .tabs{display:grid;grid-template-columns:repeat(15,minmax(0,1fr)) 22px;gap:2px 0;padding:5px 6px}
+#app #logDock .tabs .tab{grid-column:span 5;justify-content:center;align-content:center;min-height:26px;height:auto;line-height:16px;gap:0 4px;flex-wrap:wrap;padding:1px;font-size:12px!important}
+#app #logDock .tabs #foldLog{background:none;grid-column:-2;grid-row:1/span 2;align-self:start;height:24px}
+#app #logDock .tab .badge{margin:0;padding-inline:4px}
+@container(max-width:399px){
+  #app #logDock .tabs:has(>[data-tab=shared]:not([hidden]))>[data-tab=shared]{grid-column:span 4}
+  #app #logDock .tabs:has(>[data-tab=shared]:not([hidden]))>:is([data-tab=work],[data-tab=usage]){grid-column:span 3}
+}
+@container(min-width:375px){
+  #app #logDock .tabs:has(>[data-tab=shared][hidden]){grid-template-columns:repeat(20,minmax(0,1fr)) 22px}
+  #app #logDock .tabs:has(>[data-tab=shared][hidden])>.tab:not(:nth-last-child(-n+4)){grid-column:span 4}
+}
+@container(min-width:400px){
+  #app #logDock .tabs:has(>[data-tab=shared]:not([hidden]))>.tab{grid-column:span 3}
+}
 #tabPage.split .cxBar .cxToChip{max-width:200px}#tabPage .cxMain>.cxUseBar .cxUse .meters{margin-right:10px}
 
 /* Plugins in a message: a small picture and the name, in the box and in the chat. */
