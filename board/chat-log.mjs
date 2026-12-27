@@ -119,7 +119,7 @@ export function cleanChat(c) {
   const member = m => m && typeof m.id === 'string' ? { id: str(m.id, 260), kind: m.kind === 'agent' ? 'agent' : 'model', provider: str(m.provider, 20), model: str(m.model, 240), label: str(m.label, 80), ...(m.base ? { base: str(m.base, 80) } : {}), ...(m.job ? { job: str(m.job, 2000) } : {}), ...(['off', 'read', 'edit', 'ask'].includes(m.tools) ? { tools: m.tools } : {}), ...(/^(minimal|low|medium|high|xhigh|max|ultra)$/.test(m.effort) ? { effort: m.effort } : {}), ...(Number.isFinite(m.max) && m.max >= 0 ? { max: Math.min(2e6, Math.round(m.max)) } : {}) } : null;
   if (c.type === 'group' && !Array.isArray(c.members)) return null;
   const members = (c.type === 'group' ? c.members : [c.member]).map(member).filter(Boolean).slice(0, 8);
-  if (!members.length && (c.type !== 'group' || c.msgs?.length)) return null; // A new chat has no model yet.
+  if (!members.length && c.type !== 'group') return null; // A new chat has no model yet, and you can take the last one out of an old chat.
   const msgs = (Array.isArray(c.msgs) ? c.msgs : []).filter(m => m && (m.text || m.error || m.of && m.steps?.length)).slice(-MAX_MSGS).map(m => ({
     id: str(m.id, 40), ...(m.hotFor ? { hotFor: str(m.hotFor, 260) } : {}), ...(m.usageId ? { usageId: str(m.usageId, 40) } : {}), time: +m.time || 0, who: m.who === 'orbitry' ? 'tandem' : str(m.who, 260), label: str(m.label, 80), provider: str(m.provider, 20), model: str(m.model, 120),
     prompt: str(m.prompt, 20000), text: str(m.text, MAX_TEXT) || '', error: str(m.error, 400), stats: str(m.stats, 80), ...(m.ctx?.used > 0 ? { ctx: { used: +m.ctx.used, size: +m.ctx.size || 0, ...(m.ctx.about ? { about: true } : {}) } } : {}), ...work(m), ...extra(m),

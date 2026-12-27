@@ -25,7 +25,7 @@
   // ---------- saving: a small cache in localStorage, every message on disk via /chat-log ----------
   function adopt(list){
     for(const t of Array.isArray(list)?list:[]){
-      if(!t||!t.id||!(t.type==='model'?t.member:Array.isArray(t.members)&&(t.members.length||!t.msgs?.length)))continue;
+      if(!t||!t.id||!(t.type==='model'?t.member:Array.isArray(t.members)))continue; // Also when its last model was taken out.
       t.msgs=(Array.isArray(t.msgs)?t.msgs:[]).filter(m=>m&&(m.text||m.error||m.of&&m.steps?.length));
       t.rounds=t.rounds||2;t.mode=['turns','team'].includes(t.mode)?t.mode:'together';t.sessions=t.sessions||{};
       if(t.flow?.stage==='run'&&!runs.has(t.id))t.flow.stage='stopped';
@@ -341,9 +341,11 @@
     T.tabs.push(t);persist(t);open(t.id);return t;
   }
   // Chats without a project folder run in an empty folder of Tandem's own, which is not a project.
-  const realFolder=p=>/[\\/](Tandem|Orbitry)[\\/]no-folder[\\/]?$/i.test(p||'')?'':p||'';
+  const given=p=>/[\\/](Tandem|Orbitry)[\\/]no-folder[\\/]?$/i.test(p||'')?'':p||'';
+  // Tandem's own program folder is no place for your work, unless you chose it in board.cfg.
+  const realFolder=p=>S.appFolder&&p&&placeOf(p)===placeOf(S.appFolder)?'':given(p);
   const agentFolder=()=>realFolder(S.agents?.claude?.cwd)||realFolder(S.agents?.codex?.cwd);
-  const placeNow=()=>(cur()?cur().cwd:agentFolder())||home();
+  const placeNow=()=>(cur()?realFolder(cur().cwd):agentFolder())||home();
   // Chats without a project share one folder, so every model can always make files.
   const home=()=>kit.home||localStorage.tandemHome||'';
   // A new chat starts without any model. You pick who answers, every time.
@@ -2962,7 +2964,7 @@
         const have=T.tabs.find(t=>t.msgs.some(m=>m.ext===tag));let t=have||chatOf(k,a.sessionId);
         if(!t){
           if(T.tabs.length>=MAXCHATS)return;
-          t={id:uid('t'),type:'model',member:agentMember(k),name:strip(u.text).slice(0,48).trim()||'Chat',msgs:[],rounds:2,mode:'together',sessions:{},cwd:realFolder(a.cwd),created:Date.now(),updated:Date.now()};T.tabs.push(t);
+          t={id:uid('t'),type:'model',member:agentMember(k),name:strip(u.text).slice(0,48).trim()||'Chat',msgs:[],rounds:2,mode:'together',sessions:{},cwd:given(a.cwd),created:Date.now(),updated:Date.now()};T.tabs.push(t);
         }
         if(a.sessionId&&!chatOf(k,a.sessionId))t.sessions[k]=a.sessionId;
         if(!have){t.msgs.push({id:uid('m'),time:u.time,who:'you',label:'You',text:u.text,from:u.note.slice(5).split(' · ')[0],ext:tag,to:t.type==='group'?[members(t).find(m=>m.kind==='agent'&&m.provider===k)?.id].filter(Boolean):undefined});persist(t)}

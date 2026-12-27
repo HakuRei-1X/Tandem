@@ -1,5 +1,6 @@
 // Tandem server: runs Codex and Claude Code headless and serves the web UI.
 // Start: node board/server.mjs [--x N --y N --w N --h N] [--no-window]
+import './steady.mjs';
 import {place} from './names.mjs';
 import {createConnect} from './connect.mjs';
 import { makeGitHub } from './github.mjs';
@@ -90,8 +91,6 @@ function readCfg(chosen=true) {
     codex_exe: findTool('codex'),
     claude_args: '--permission-mode acceptEdits',
     codex_args: '-c sandbox_mode=workspace-write',
-    claude_cwd: fs.existsSync(path.join(ROOT, 'claude')) ? path.join(ROOT, 'claude') : ROOT,
-    codex_cwd: ROOT,
   };
   try {
     for (const l of fs.readFileSync(path.join(ROOT, 'board.cfg'), 'utf8').split(/\r?\n/)) {
@@ -99,6 +98,9 @@ function readCfg(chosen=true) {
       const i = l.indexOf('='); cfg[l.slice(0, i).trim()] = l.slice(i + 1).trim();
     }
   } catch {}
+  // Without a folder of your own in board.cfg, work goes to the shared folder in Documents, never between Tandem's own files.
+  if (!cfg.codex_cwd && !cfg.claude_cwd) { cfg.codex_cwd = cfg.claude_cwd = sharedFolder() || ROOT; cfg.noPlace = true; }
+  cfg.codex_cwd ||= cfg.claude_cwd; cfg.claude_cwd ||= cfg.codex_cwd;
   // A saved place that is gone, for example after the tool was updated or installed anew, must not hide the one that works.
   for (const n of ['codex', 'claude']) if (path.isAbsolute(cfg[n + '_exe'] || '') && !fs.existsSync(cfg[n + '_exe'])) { const f = findTool(n); if (path.isAbsolute(f)) cfg[n + '_exe'] = f; }
   if (!chosen) return cfg; // Without the programs you picked yourself.
@@ -292,7 +294,7 @@ function mkAgent(key) {
     usage: s.usage || null, state: 'idle', stateText: 'Idle', started: 0, tokens: 0, liveModel: '',
     chatOnly: !!s.chatOnly, proc: null, queue: (s.queue || [])[0] || null, later: (s.queue || []).slice(1), paused: !!s.paused, stopping: false, lastReply: '', reply: '', limitMsg: null, errTail: '', lastErr: '',
     activity: '', turn: 0, kind: 'chat',
-    cwd: s.cwd || '', ctx: s.ctx || null, autoCompact: s.autoCompact == null ? 100000 : s.autoCompact, carry: s.carry || '', prefaced: s.prefaced || null, prefacePending: false,
+    cwd: s.cwd || (readText(sessFile).trim() && readCfg(false).noPlace ? ROOT : ''), ctx: s.ctx || null, autoCompact: s.autoCompact == null ? 100000 : s.autoCompact, carry: s.carry || '', prefaced: s.prefaced || null, prefacePending: false,
   };
 }
 // Count a provider call once. Cached input and reasoning are subsets for Codex.
@@ -2062,7 +2064,7 @@ const answerTo = async (req, res) => {
   if (url.pathname === '/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
     res.phone=phone; clients.add(res); req.on('close', () => clients.delete(res));
-    res.write('data: ' + JSON.stringify({ t: 'snapshot', ui:uiStamp, style:styleStamp, suggestions, ...(phone?{}:{desktop:DESKTOP,displayName,approvals:[...approvalViews.values()],outputs:Object.fromEntries(outputs)}), discord: dcPub(), phone: phonePub(), root: ROOT, token: TOKEN, fileBase: `http://127.0.0.1:${FILE_PORT}/files/`, agents: { codex: pub(agents.codex), claude: pub(agents.claude) }, hist, files, models: modelLists(), defaults: { codexEffort: codexModels().defEffort } }) + '\n\n');
+    res.write('data: ' + JSON.stringify({ t: 'snapshot', ui:uiStamp, style:styleStamp, suggestions, ...(phone?{}:{desktop:DESKTOP,displayName,approvals:[...approvalViews.values()],outputs:Object.fromEntries(outputs)}), discord: dcPub(), phone: phonePub(), root: ROOT, appFolder: readCfg(false).noPlace ? ROOT : '', token: TOKEN, fileBase: `http://127.0.0.1:${FILE_PORT}/files/`, agents: { codex: pub(agents.codex), claude: pub(agents.claude) }, hist, files, models: modelLists(), defaults: { codexEffort: codexModels().defEffort } }) + '\n\n');
     return;
   }
   // Calls from tandem-tools.mjs (any agent). Ask/plan hold the request open until the user answers.
@@ -2985,7 +2987,7 @@ server.listen(PORT, '127.0.0.1', () => { if (!argv.includes('--no-window')) open
 // index.html changes: tell open pages to reload. server.mjs changes: restart once no agent is working.
 const mtime = f => { try { return fs.statSync(path.join(HERE, f)).mtimeMs; } catch { return 0; } };
 const uiVersion=()=>['index.html','usage.js','home-hexes.js','usage.css','draw.js','daily.js','go.js','daily.css','work.js','work.css','browse.js','browse.css','guide.js','guide.css','display.js','display.css','surface.js','archive.js','fun.js','fun.css','picker.js','picker.css','spelling.js','asks.js','asks.css','tabs.js','tabs.css','menus.js','menus.css','plus.js','media.js','plus.css','care.js','project.js','pages.js','flow.js','lab.js','lab.css','studio.js','studio.css','versions.js','versions.css','welcome.js','welcome.css','profiles.js','ai.js','ai.css','connect.js','team-view.js','team-view.css','carousel.js','team-dialog.js','team-dialog.css'].map(mtime).join('/');
-const serverVersion=()=>['server.mjs','page-film.mjs','studio-link.mjs','connect.mjs','setup.mjs','jobs.mjs','steer.mjs','opencode.mjs','antigravity.mjs','learn.mjs','recall.mjs','harness.mjs','harness-guard.mjs','allow.mjs','omp.mjs','providers.mjs','shellwords.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs','lab.mjs','studio.mjs','studio-desk.mjs','bigsafe.mjs','site.mjs','hunt.mjs','project.mjs','pc.mjs','kids.mjs','mcp.mjs','trim.mjs','subs.mjs'].map(mtime).join('/');
+const serverVersion=()=>['server.mjs','steady.mjs','page-film.mjs','studio-link.mjs','connect.mjs','setup.mjs','jobs.mjs','steer.mjs','opencode.mjs','antigravity.mjs','learn.mjs','recall.mjs','harness.mjs','harness-guard.mjs','allow.mjs','omp.mjs','providers.mjs','shellwords.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs','lab.mjs','studio.mjs','studio-desk.mjs','bigsafe.mjs','site.mjs','hunt.mjs','project.mjs','pc.mjs','kids.mjs','mcp.mjs','trim.mjs','subs.mjs'].map(mtime).join('/');
 // Esc pressed during full computer use: pc-mcp writes a stop file. Stop that turn and switch control off.
 function pcStopFile(a) { return path.join(HERE, 'pc-stop-' + a.key + '.flag'); }
 setInterval(() => { for (const a of Object.values(agents)) if (a.computerUse && fs.existsSync(pcStopFile(a))) {

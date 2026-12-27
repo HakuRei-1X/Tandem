@@ -60,5 +60,6 @@ try{await p.waitFor('window.tandemTabs&&tandemTabs.active&&TOKEN');await sl(800)
   const st=await p.eval(cur+'.pipe?.stage');if(st==='stopped'){ok((await free()).length>4,'stopped half way: the yes waits for Carry on',await free());
    await p.eval("[...document.querySelectorAll('.cxResume .go')].find(b=>b.offsetHeight).click()");asked=false;for(let i=0;i<160;i++){if(await p.eval(BTN+'.length>0')){asked=true;break}if(i>4&&!await p.eval('tandemTabs.kit.runs.has(tandemTabs.active)'))break;if(await p.eval('!!'+gate))await p.eval(gate+'.click()');await sl(250)}ok(!asked,'Carry on goes on without asking');await sl(400);ok(await free()==='[]','and it ends with the job',await free())}else ok(false,'it stopped half way',st);
  }
- ok(!p.errors.length,'no errors on the page',p.errors)}catch(e){ok(false,'stopped',e.message);await p.screenshot('shots/jobfree-fail-'+kind+'.png').catch(()=>{})}
+ // This test stops a team half way, and the browser may note that those replies were cut.
+ {const e=p.errors.filter(x=>!(kind==='team'&&/INCOMPLETE_CHUNKED_ENCODING .*\/extra$/.test(x)));ok(!e.length,'no errors on the page',e)}}catch(e){ok(false,'stopped',e.message);await p.screenshot('shots/jobfree-fail-'+kind+'.png').catch(()=>{})}
 await p.close();await t.stop();console.log(n+' passed, '+bad+' failed');process.exit(bad?1:0);

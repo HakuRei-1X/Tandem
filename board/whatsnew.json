@@ -1,6 +1,9 @@
 {
-  "for": "1.8.8",
+  "for": "1.8.9",
   "items": [
+    "On a new installation your first chats work in Documents, in the folder Tandem files. Before, they could end up inside the program folder of Tandem.",
+    "Removing Tandem only takes away its own files. Updates wait when a virus scanner holds a file for a moment.",
+    "A chat whose last model you took out is still there after a restart, and settings are saved also when another program holds the file for a moment.",
     "Models can play what they make: they press keys and click in a hidden browser and look at the pictures, so games and buttons get a real test. No extra setup.",
     "Fewer questions: commands that only look, such as listing the project folder, run without asking. Steps read like plain words.",
     "Autopilot keeps going when you are away. A question nobody answers is skipped after 3 minutes, and you can let ordinary commands run without asking.",

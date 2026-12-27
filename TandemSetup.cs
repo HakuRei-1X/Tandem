@@ -72,6 +72,16 @@ class Setup {
  static string StartLink(){ return Place("Start",Environment.SpecialFolder.Programs); }
  static string DeskLink(){ return Place("Desktop",Environment.SpecialFolder.DesktopDirectory); }
  static string[] Links(){ return new[]{ StartLink(), DeskLink() }; }
+ // A virus scanner can hold a new file for a moment. Try for ten seconds before giving up.
+ static void Patient(Action a){ for(int i=0;;i++) try { a(); return; } catch(Exception ex){ if(i>=25||!(ex is IOException||ex is UnauthorizedAccessException)) throw; System.Threading.Thread.Sleep(400); } }
+ static bool IsLink(string p){ return (File.GetAttributes(p)&FileAttributes.ReparsePoint)!=0; }
+ // Deletes what is in this folder. A link to another folder only goes away itself: the files behind it are not Tandem's.
+ static void Clear(string dir,string keep){
+  foreach(var f in Directory.GetFiles(dir)) if(!f.Equals(keep,StringComparison.OrdinalIgnoreCase)) try { if(!IsLink(f)) File.SetAttributes(f,FileAttributes.Normal); File.Delete(f); } catch {}
+  foreach(var d in Directory.GetDirectories(dir)) try { if(!IsLink(d)) Clear(d,keep); Directory.Delete(d); } catch {}
+ }
+ // Folders left empty, deepest first, never through a link.
+ static void Tidy(string dir){ foreach(var d in Directory.GetDirectories(dir)) try { if(IsLink(d)) continue; Tidy(d); if(!Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d); } catch {} }
  // One step failing must not take the others with it.
  static bool Try(string what,Action a){ try { a(); return true; } catch(Exception ex){ Record(what+" failed: "+ex.Message); return false; } }
 
@@ -194,13 +204,13 @@ class Setup {
      string target=Path.GetFullPath(Path.Combine(dir,e.FullName));
      if(!target.StartsWith(root,StringComparison.OrdinalIgnoreCase)) throw new IOException("Bad payload path "+e.FullName);
      Directory.CreateDirectory(Path.GetDirectoryName(target));
-     e.ExtractToFile(target,true);
+     var one=e; Patient(()=>one.ExtractToFile(target,true));
     }
    }else{
     string temp=dir+".install-"+Guid.NewGuid().ToString("N");
     zip.ExtractToDirectory(temp);
     Directory.CreateDirectory(Path.GetDirectoryName(dir));
-    Directory.Move(temp,dir);
+    Patient(()=>Directory.Move(temp,dir));
    }
    if(!test) File.WriteAllLines(Path.Combine(dir,Manifest),files);
   }
@@ -238,7 +248,7 @@ class Setup {
  static int Uninstall(string dir,bool deleteData){
   if(!File.Exists(Path.Combine(dir,"Tandem.exe"))&&!File.Exists(Path.Combine(dir,Manifest))) throw new IOException("Tandem is not installed in "+dir);
   if(!silent){
-   var r=Ask("Remove Tandem?\n\nIf you keep your chats and settings, a later install picks them up. Downloaded local models are not removed.\n\n"+dir,"Cancel","Remove everything","Remove, keep my chats");
+   var r=Ask("Remove Tandem?\n\nIf you keep your chats and settings, a later install picks them up. \"Remove everything\" deletes them for good. Your projects and downloaded local models stay.\n\n"+dir,"Cancel","Remove everything","Remove, keep my chats");
    if(r=="Cancel"){ Record("Uninstall cancelled"); return 1; }
    deleteData=r=="Remove everything";
   }
@@ -246,11 +256,17 @@ class Setup {
   foreach(var l in Links().Concat(Links().Select(OldName))) if(Ours(l,dir)) try { File.Delete(l); } catch {}
   if(linksIn==null) try { Registry.CurrentUser.DeleteSubKeyTree(Key,false); } catch {}
   string self=Process.GetCurrentProcess().MainModule.FileName, root=Norm(dir);
+  bool left=false; // Files that are not Tandem's.
   if(deleteData){
-   foreach(var f in Directory.EnumerateFiles(dir,"*",SearchOption.AllDirectories).ToList())
-    if(!f.Equals(self,StringComparison.OrdinalIgnoreCase)) try { File.SetAttributes(f,FileAttributes.Normal); File.Delete(f); } catch {}
+   // Only what Tandem brought or made. Before 1.8.9 a first chat could work in this folder, so there may be projects of yours.
+   string listed=Path.Combine(dir,Manifest);
+   var mine=new System.Collections.Generic.HashSet<string>(new[]{"board","core","tandem-sync","orbitry-sync","board.cfg","session.txt","codex-thread.txt","commands.log","notes.txt","status.txt",Manifest,"Tandem.exe","Orbitry.exe","node.exe","orbitry-scene.dll"},StringComparer.OrdinalIgnoreCase);
+   if(File.Exists(listed)) foreach(var rel in File.ReadAllLines(listed)) mine.Add(rel.Split('\\')[0]);
+   foreach(var d in Directory.GetDirectories(dir)) if(mine.Contains(Path.GetFileName(d))) try { if(!IsLink(d)) Clear(d,self); Directory.Delete(d); } catch {}
+   foreach(var f in Directory.GetFiles(dir)) if(mine.Contains(Path.GetFileName(f))&&!f.Equals(self,StringComparison.OrdinalIgnoreCase)) try { if(!IsLink(f)) File.SetAttributes(f,FileAttributes.Normal); File.Delete(f); } catch {}
+   left=Directory.EnumerateFileSystemEntries(dir).Any(x=>!x.Equals(self,StringComparison.OrdinalIgnoreCase)&&!mine.Contains(Path.GetFileName(x)));
    // Local agent settings live beside the models folder (server.mjs); the models themselves stay.
-   foreach(var name in new[]{"Tandem","Orbitry"}){ string shared=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),name);
+   if(linksIn==null) foreach(var name in new[]{"Tandem","Orbitry"}){ string shared=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),name);
     if(Directory.Exists(shared)) foreach(var f in Directory.GetFiles(shared,"local-agent-*.json")) try { File.Delete(f); } catch {}
    }
   }else{
@@ -262,14 +278,12 @@ class Setup {
    }
    try { File.Delete(list); } catch {}
   }
-  // Remove folders left empty, deepest first.
-  foreach(var d in Directory.EnumerateDirectories(dir,"*",SearchOption.AllDirectories).OrderByDescending(x=>x.Length).ToList())
-   try { if(deleteData) Directory.Delete(d,true); else if(!Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d); } catch {}
+  if(!deleteData) Tidy(dir);
   Record("Uninstalled"+(deleteData?" with data":", data kept"));
   // This program cannot delete itself while running: a hidden cmd finishes after it exits.
   string selfIn=self.StartsWith(root,StringComparison.OrdinalIgnoreCase)?"del /f /q \""+self+"\" & ":"";
   Process.Start(new ProcessStartInfo("cmd.exe","/c ping -n 3 127.0.0.1 >nul & "+selfIn+"rmdir \""+dir.TrimEnd('\\')+"\" 2>nul"){CreateNoWindow=true,UseShellExecute=false,WindowStyle=ProcessWindowStyle.Hidden});
-  if(!silent) Ask("Tandem was removed."+(deleteData?"":"\n\nYour chats and settings are still in\n"+dir),"OK");
+  if(!silent) Ask("Tandem was removed."+(deleteData?left?"\n\nFiles that are not Tandem's are still in\n"+dir:"":"\n\nYour chats and settings are still in\n"+dir),"OK");
   return 0;
  }
 
