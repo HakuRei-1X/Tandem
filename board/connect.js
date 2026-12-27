@@ -195,6 +195,12 @@
     endpoint(model){const at=String(model).indexOf(':'),p=list.find(p=>p.id===String(model).slice(0,at)),m=String(model).slice(at+1);return p&&!p.own?{id:p.id,as:p.as,custom:!!p.custom,name:p.name,model:m,auto:p.custom?0:fixedCtx(p.info?.[m]),models:p.models,info:p.info?.[m]||{},set:p.set?.[m]||{}}:null},
     options,
     // Money left on the account behind a model: undefined when its service does not tell, null while unknown. Asks again when older than 20 seconds.
+    // Reading the backup picker must never make requests to other accounts.
+    knownEmpty(model){
+      const c=credits[String(model).split(':')[0]];
+      if(!c?.v||Date.now()-c.at>20000)return false;
+      return c.v.ok===false||c.v.remaining!=null&&c.v.remaining<=0;
+    },
     credit(model,usage=false){
       const id=String(model).split(':')[0];
       if(!['deepseek','kimi'].includes(id)&&!(usage&&id==='openrouter'))return undefined;

@@ -35,8 +35,13 @@ try{
   r=await save('cohere');ok(of(r,'cohere').models.join()==='command-x'&&of(r,'cohere').info['command-x'].ctx===128000,'Cohere: its own kind of list works too',of(r,'cohere').models);
   answer=u=>/whoami/.test(u)?Response.json({name:'x'}):Response.json({data:[{id:'m',providers:[{context_length:32768},{context_length:131072}]}]});
   r=await save('huggingface');ok(of(r,'huggingface').info.m?.ctx===32768,'Hugging Face: the size comes from the services behind it');
-  const chat=async(id,model)=>{seen.length=0;answer=(u)=>new Response(/responses/.test(u)?'data: {"type":"response.output_text.delta","delta":"Hi"}\n\n':'data: {"choices":[{"delta":{"content":"Hi"}}]}\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
+  const chat=async(id,model,response)=>{seen.length=0;answer=(u)=>response||new Response(/responses/.test(u)?'data: {"type":"response.output_text.delta","delta":"Hi"}\n\n':'data: {"choices":[{"delta":{"content":"Hi"}}]}\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
     let out='';const res=new Writable({write(b,e,f){out+=b;f()}});res.writeHead=()=>{res.headersSent=true};let err;await c.chat({id,model,messages:[{role:'user',content:'Hi'}]},res,(j)=>{err=j});return {out,err,url:seen[0]?.url,head:seen[0]?.opt.headers,body:JSON.parse(seen[0]?.opt.body||'{}')}};
+  const denied=async(status,error)=>(await chat('openai','gpt-6',Response.json({error},{status}))).err?.error||'';
+  ok(/^OpenAI is out of quota/.test(await denied(429,{code:'insufficient_quota',message:'Check billing details.'})),'a structured quota rejection can trigger the selected backup');
+  ok(/^OpenAI is out of quota/.test(await denied(429,{type:'insufficient_quota'})),'quota can also be reported in the error type');
+  ok(/limiting requests/.test(await denied(429,{code:'rate_limit_exceeded',message:'Try again in 2s'})),'ordinary throttling is not a billing failure');
+  ok(/no credit left/.test(await denied(402,{})),'a credit rejection is identified without a vendor-specific message');
   const o=await chat('openai','gpt-6');ok(/"content":"Hi"/.test(o.out)&&o.url==='https://api.openai.com/v1/responses'&&o.body.store===false,'an OpenAI chat works and asks OpenAI not to keep it',o);
   const a=await chat('anthropic','claude-b');ok(/"content":"Hi"/.test(a.out)&&a.url==='https://api.anthropic.com/v1/chat/completions'&&a.head.authorization==='Bearer test-key-123'&&a.body.stream_options?.include_usage&&!('reasoning_effort' in a.body),'a Claude API chat works and reports its tokens',a);
   for(const id of ['groq','minimax','cohere','nvidia']){const x=await chat(id,'m');ok(/"content":"Hi"/.test(x.out)&&!x.err,id+' chat works',x.err)}

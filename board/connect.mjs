@@ -65,9 +65,10 @@ export function createConnect(file,dpapi){
   async function problem(p,r,key,testing){
     const body=await r.text().catch(()=>''),bad=[401,403].includes(r.status)||(r.status===400&&/api.?key/i.test(body));
     if(bad)return p.name+' did not accept this key.'+(testing&&p.regions?' Check the region too.':testing?'':' Update it in Connect an AI.');
-    let said='';try{const j=JSON.parse(body),x=Array.isArray(j)?j[0]:j;said=x.error?.message||(typeof x.error==='string'?x.error:'')||x.message||x.detail||''}catch{}
+    let said='',quota=false;try{const j=JSON.parse(body),x=Array.isArray(j)?j[0]:j;quota=[x.error?.code,x.error?.type,x.code,x.type].includes('insufficient_quota');said=x.error?.message||(typeof x.error==='string'?x.error:'')||x.message||x.detail||''}catch{}
     if(typeof said!=='string')said='';
     if(r.status===402)return p.name+' says this account has no credit left.';
+    if(r.status===429&&(quota||/insufficient_quota|exceeded (?:your )?(?:current )?quota|out of (?:quota|credits)|usage limit reached|quota exhausted/i.test(said)))return p.name+' is out of quota.';
     if(r.status===429)return p.name+' is limiting requests or this account is out of quota. Try again later.';
     if(r.status>=500)return p.name+' has a problem right now ('+r.status+'). Try again later.';
     return p.name+' refused the request ('+r.status+').'+(said?' '+safe(said,key):'');

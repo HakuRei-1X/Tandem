@@ -72,6 +72,69 @@
   const pair=(p,label,value,cls='')=>{const line=make(p,'div','ugPair '+cls);make(line,'span','',label);make(line,'b','',value);return line};
   const title=make(pane,'header','ugPair');make(title,'h2','','Usage');
   const refresh=button(title,'Refresh',load);
+  // One decision per chat. Selecting a radio is a draft until Save is pressed.
+  const activeChat=()=>window.tandemTabs?.find(window.tandemTabs.active);
+  const hot=button(title,'Hot swap',()=>window.openHotSwap(activeChat()));
+  hot.className='ugHot';hot.setAttribute('aria-haspopup','dialog');
+  function hotStatus(){
+    const t=activeChat(),id=window.tandemTabs?.hotSwap.get(t);
+    hot.dataset.on=String(!!id);hot.textContent='Hot swap · '+(!id?'Off':id==='auto'?'Auto':'On');
+    hot.title=t?'Choose a backup for '+t.name:'Open a chat to choose a backup';
+  }
+  window.addEventListener('tandem-hot-swap',hotStatus);
+  window.openHotSwap=t=>{
+    if(!t)return toast('Open a chat to choose a backup.');
+    const api=window.tandemTabs.hotSwap,options=api.options(t),saved=api.get(t);
+    const s=window.tandemPlus.dialog('Hot swap','ugSwap'),d=s.closest('dialog');
+    d.setAttribute('aria-label','Hot swap');
+    make(s,'b','ugChat','This chat · '+t.name);
+    make(s,'p','plNote','If a model runs out of usage or credits, one backup can finish the reply or team task. Your original model stays selected.'+(t.mode==='team'?' The others in this team take over by themselves, also when this is off.':''));
+    const group=make(s,'div','ugModes');group.role='radiogroup';group.ariaLabel='When a model runs out';
+    let mode=!saved?'off':saved==='auto'?'auto':'pick',choice=mode==='pick'?saved:'';
+    function radio(parent,name,value,label,detail,checked){
+      const line=make(parent,'label','plRow'),input=make(line,'input'),text=make(line,'span','plText');
+      input.type='radio';input.name=name;input.value=value;input.checked=checked;
+      make(text,'b','',label);if(detail)make(text,'small','',detail);
+      return input;
+    }
+    const box=make(s,'div','ugPicker'),search=make(box,'input','ugFind');
+    search.type='search';search.placeholder='Find a backup model';search.ariaLabel=search.placeholder;
+    const list=make(box,'div','ugChoices');list.role='radiogroup';list.ariaLabel='Backup model';
+    const empty=make(box,'p','plNote','No matching models.');
+    for(const m of options){
+      const kind=m.kind==='agent'?'Full agent':m.provider==='local'?'Local':m.provider==='cloud'?window.tandemConnect.name(m.model):m.provider==='codex'?'Codex':'Claude';
+      const input=radio(list,'backup',m.id,m.label,kind+(m.label===m.model?'':' · '+m.model),m.id===choice);
+      input.onchange=()=>{choice=m.id;paint()};
+    }
+    search.oninput=()=>{
+      for(const l of list.children)l.hidden=!l.textContent.toLowerCase().includes(search.value.trim().toLowerCase());
+      empty.hidden=!!list.querySelector('label:not([hidden])');
+    };
+    const status=make(s,'p','plNote ugStatus');status.role='status';
+    const disclosure=make(s,'p','plNote','The backup can receive the request, chat history, attachments and project context. Another provider may charge for usage. PC control never transfers.');
+    const bar=make(s,'div','plBar'),save=button(bar,'Save',()=>{
+      const id=mode==='off'?'':mode==='auto'?'auto':choice;
+      if(!api.set(t,id))return toast('Could not save this setting.');
+      d.close();toast(id?'Hot swap is on for this chat.':'Hot swap is off for this chat.');
+    });
+    save.className='btn go';save.dataset.save='hot';
+    function paint(){
+      box.hidden=mode!=='pick';disclosure.hidden=mode==='off';
+      const selected=options.find(m=>m.id===choice);
+      save.disabled=mode==='pick'&&!selected||mode==='auto'&&!options.length;
+      status.textContent=mode==='off'?t.mode==='team'?'Only the models in this team can take over.':'No automatic switch at a usage limit.':
+        !options.length?'No compatible backup. Add a model on a different account or check project permissions.':
+        mode==='pick'?selected?'Backup · '+selected.label:choice?'Saved backup unavailable. Choose another or turn off hot swap.':'Choose one backup.':
+        'First available · '+options.slice(0,3).map(m=>m.label).join(', ')+(options.length>3?' and '+(options.length-3)+' more':'');
+    }
+    for(const [id,label,detail] of [
+      ['off','Off','Keep the current model.'],
+      ['auto','Next best available','Prefer compatible chat members, then starred models, then other configured models. Skip exhausted accounts.'],
+      ['pick','Choose a model','Only the model you select can take over.']
+    ])radio(group,'hotMode',id,label,detail,id===mode).onchange=()=>{mode=id;paint()};
+    search.oninput();paint();
+    if(choice)list.querySelector('input:checked')?.scrollIntoView({block:'nearest'});
+  };
   refresh.title='Reload saved activity and available balances. Account limits update with provider reports.';
   const nav=make(pane,'div','ugNav');nav.role='group';nav.ariaLabel='Show usage for';
   const views=[['all','All'],['accounts','Accounts'],['local','Local']];
@@ -173,6 +236,7 @@
   }
   let priorFilter=false;
   function draw(force=false){
+    hotStatus();
     if(!pane.classList.contains('on')||(!force&&body.contains(document.activeElement)&&document.activeElement.matches('input')))return;
     const rows=collect(),groups=new Map([['codex',[]],['claude',[]]]);
     for(const r of rows)if(r.group!=='local'){

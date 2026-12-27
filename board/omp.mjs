@@ -2,6 +2,7 @@
 // The omp you already have is never touched. A version from here gets a folder of its own, and is only used after it
 // matched the published file and passed a trial. So the one you had, and the one before, always still work.
 import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import http from 'node:http';import {createHash,randomBytes} from 'node:crypto';import {EventEmitter} from 'node:events';
+import {pipeline} from 'node:stream/promises';
 import {createHarness} from './harness.mjs';import {createAllow} from './allow.mjs';
 const REPO='can1357/oh-my-pi',WEB='https://github.com/'+REPO+'/releases',VERSION=/^v?(\d+)\.(\d+)\.(\d+)$/,MAX=900e6,DAY=864e5;
 const nums=v=>(VERSION.exec(v)||[]).slice(1).map(Number);
@@ -85,21 +86,39 @@ export function createOmp({dir,choice,own,exec,test,get=fetch,arch=process.arch,
       fs.mkdirSync(dir,{recursive:true});for(const n of fs.readdirSync(dir))if(/^new-\d/.test(n))fs.rmSync(path.join(dir,n),{recursive:true,force:true}); // Downloads that were cut off.
       const disk=fs.statfsSync(dir);if(disk.bavail*disk.bsize<o.size+1e9)throw Error('There is not enough free space for this version.');
       fs.mkdirSync(hold);const file=path.join(hold,'omp.exe'),r=await ask(o.url,{signal:AbortSignal.any([w.stop.signal,AbortSignal.timeout(60*60e3)])});if(!r.ok)throw Error('The download failed ('+r.status+').');
-      const hash=createHash('sha256'),out=fs.createWriteStream(file);let bad=null;out.on('error',e=>{bad=e});
-      try{for await(const c of r.body){w.got+=c.length;if(bad)throw bad;if(w.got>o.size)throw Error('The download is larger than the published file.');hash.update(c);if(!out.write(c))await new Promise(ok=>{out.once('drain',ok);out.once('error',ok)})}}
-      finally{await new Promise(ok=>{out.once('close',ok);bad?out.destroy():out.end()})}
-      if(bad)throw bad;if(hash.digest('hex')!==o.sha)throw Error('The download does not match the published file.');
+      const hash=createHash('sha256'),signal=w.stop.signal;
+      await pipeline(r.body,async function* (source){
+        for await(const chunk of source){
+          w.got+=chunk.length;
+          if(w.got>o.size)throw Error('The download is larger than the published file.');
+          hash.update(chunk);
+          yield chunk;
+        }
+      },fs.createWriteStream(file),{signal});
+      if(w.got!==o.size||hash.digest('hex')!==o.sha)throw Error('The download does not match the published file.');
+      signal.throwIfAborted();
       w.step='trial';if(await version(file)!==o.version)throw Error('This version does not start on this PC.');
+      signal.throwIfAborted();
       await test(file).catch(e=>{throw Error('It did not pass the trial: '+e.message)});
-      if(w.stop.signal.aborted)throw Error('Cancelled.');
       // Windows can hold a program for a moment after it ran.
-      for(let i=0;;i++)try{fs.renameSync(hold,path.join(dir,o.version));break}catch(e){if(i>=20)throw e;await new Promise(r=>setTimeout(r,250))}
+      for(let i=0;;i++){
+        signal.throwIfAborted();
+        try{fs.renameSync(hold,path.join(dir,o.version));break}
+        catch(e){if(i>=20)throw e;await new Promise(r=>setTimeout(r,250))}
+      }
       pick(place(o.version));w.done=true;
     }catch(e){w.error=(w.stop.signal.aborted?'Cancelled.':e.message)+' You still use the omp you had.';for(let i=0;i<20;i++)try{fs.rmSync(hold,{recursive:true,force:true});break}catch{await new Promise(r=>setTimeout(r,250))}}
     finally{w.over=true}
   }
+  // Reserve the selection before the first asynchronous probe. Both requests
+  // can otherwise pass the busy check and one can erase the other's download.
+  let selecting=false;
+  const exclusive=action=>async id=>{
+    if(selecting||work&&!work.over)throw Error('Another version is being added. Wait for it, or cancel it.');
+    selecting=true;
+    try{return await action(id)}finally{selecting=false}
+  };
   async function use(id){
-    if(work&&!work.over)throw Error('Another version is being added. Wait for it, or cancel it.');
     const got=(await here()).find(x=>x.path===id);if(got){pick(got.path);return {ok:true,version:got.version}}
     const o=(await published()).find(x=>x.version===id);if(!o)throw Error('That version is not there any more.');
     work={version:o.version,step:'download',got:0,size:o.size,stop:new AbortController()};work.ends=download(o,work);return {ok:true,work:state()};
@@ -114,5 +133,5 @@ export function createOmp({dir,choice,own,exec,test,get=fetch,arch=process.arch,
   async function auto(){
     if(!current())return;try{const v=await look(),cur=await version(current());if(newerOmp(v,cur)&&mem.told!==v){mem.told=v;save();news(v)}}catch{}
   }
-  return {mine,overview,use,remove,auto,look,state,ends:()=>work?.ends,cancel(){if(work&&!work.over)work.stop.abort();return {ok:true}},newer:v=>newerOmp(mem.latest||'',v||'')?mem.latest:''};
+  return {mine,overview,use:exclusive(use),remove:exclusive(remove),auto,look,state,ends:()=>work?.ends,cancel(){if(work&&!work.over)work.stop.abort();return {ok:true}},newer:v=>newerOmp(mem.latest||'',v||'')?mem.latest:''};
 }

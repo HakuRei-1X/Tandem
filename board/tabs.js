@@ -42,7 +42,7 @@
   }
   // A reply that is still being written is kept too, so closing Tandem loses nothing. Opened again, it says it was cut off.
   const CUTOFF='Tandem closed before this was finished.',cutOff=e=>e===CUTOFF||e==='Orbitry closed before this was finished.'; // Second: chats saved under the old name.
-  const slimMsgs=(t,n)=>t.msgs.filter(m=>m.event!=='learn'&&(m.text||m.error&&!m.streaming||m.of&&m.steps?.length)).slice(-n).map(m=>m.streaming?{...m,error:CUTOFF,steps:(m.steps||[]).map(s=>s.ok===undefined?{...s,ok:false}:s)}:m).map(({id,usageId,usageTotal,time,who,label,provider,model,prompt,text,error,stats,to,role,dir,task,step,steps,files,before,after,cwd,undone,event,was,shots,app,proof,recall,fresh,cut,capped,subs,edits,src,from,ext,ctx,use,think,thinkMs,thinkEnd,thinks,of,upto})=>({of,upto,ctx,use,usageId,usageTotal,step,proof,recall,think:think||undefined,thinkMs,thinkEnd,thinks:thinks?.length?thinks:undefined,event,was,shots,app,fresh,cut,capped,subs,edits,src,from,ext,id,time,who,label,provider,model,prompt:role?undefined:prompt,text,error,stats,to,role,dir,task,steps,files,before,after,cwd,undone}));
+  const slimMsgs=(t,n)=>t.msgs.filter(m=>m.event!=='learn'&&(m.text||m.error&&!m.streaming||m.of&&m.steps?.length)).slice(-n).map(m=>m.streaming?{...m,error:CUTOFF,steps:(m.steps||[]).map(s=>s.ok===undefined?{...s,ok:false}:s)}:m).map(({id,usageId,usageTotal,time,who,hotFor,label,provider,model,prompt,text,error,stats,to,role,dir,task,step,steps,files,before,after,cwd,undone,event,was,shots,app,proof,recall,fresh,cut,capped,subs,edits,src,from,ext,ctx,use,think,thinkMs,thinkEnd,thinks,of,upto})=>({of,upto,ctx,use,usageId,usageTotal,step,proof,recall,think:think||undefined,thinkMs,thinkEnd,thinks:thinks?.length?thinks:undefined,event,was,shots,app,fresh,cut,capped,subs,edits,src,from,ext,id,time,who,hotFor,label,provider,model,prompt:role?undefined:prompt,text,error,stats,to,role,dir,task,steps,files,before,after,cwd,undone}));
   // The newest thinking is kept in full. In a very long chat the oldest goes first, so saving stays quick.
   const trimThinks=l=>{let left=3e6;for(let i=l.length-1;i>=0;i--){const n=(l[i].thinks||[]).reduce((n,x)=>n+x.text.length,0);if(n&&(left-=n)<0)delete l[i].thinks}return l};
   const slim=(t,n=3000)=>({...t,msgs:trimThinks(slimMsgs(t,n)),queue:t.queue?.map(({id,text,to,pics,requiredPics})=>({id,text,to,requiredPics:pics?.length||requiredPics||undefined}))});
@@ -388,7 +388,7 @@
   }
   function drop(id){
     const t=tab(id);if(!t)return;
-    runs.get(id)?.stop(true);T.tabs.splice(T.tabs.indexOf(t),1);dirty.delete(id);
+    setHot(t,'');runs.get(id)?.stop(true);T.tabs.splice(T.tabs.indexOf(t),1);dirty.delete(id);
     drafts.delete(id);reading.delete(id);clips.delete(id);failedSaves.delete(id);
     post('/chat-log',{action:'delete',id}).catch(()=>{});
     if(T.active===id){T.active='';const next=sorted().find(x=>!x.closed);if(next)open(next.id);else newChat()}
@@ -640,7 +640,9 @@
       {id:'together',label:many?'Together':'Chat',hint:many?'everyone answers at once':'one model'},
       ...(many?[{id:'turns',label:'In turn',hint:'each sees the last reply'}]:[]),
       {id:'team',label:'Team',hint:'plan, build, audit'},
-      {id:'saver',label:'Saver',hint:'local first, stronger one when stuck'}],done:x=>{
+      {id:'saver',label:'Saver',hint:'local first, stronger one when stuck'},
+      {id:'hotswap',label:'Hot swap',hint:hotChoice(t)?'On · choose a backup':'Off · switch at a usage limit'}],done:x=>{
+        if(x.id==='hotswap')return window.openHotSwap(t);
         if(x.id==='team')return makeTeam(t);
         if(x.id==='saver')return window.tandemPlus.lab.saver(t);
         if(t.saver?.on)t.saver={...t.saver,on:false};
@@ -797,7 +799,7 @@
     for(let i=t.msgs.length-1;i>=0;i--){
       const m=t.msgs[i];
       if(m.event==='who'&&Array.isArray(m.was)){here=m.was.some(x=>x.id===mem.id);continue}
-      if(m.who===mem.id){answered=true;out.push(m);continue}
+      if(m.who===mem.id||m.hotFor===mem.id){answered=true;out.push(m);continue}
       if(m.who!=='you'){if(isSaid(m))others=true;continue}
       // Chats from before those changes were written down: others answered this one and this model never did.
       if(m.to?m.to.includes(mem.id):here&&(answered||!others))out.push(m);
@@ -1499,7 +1501,7 @@
   function paintResume(){
     const t=cur(),x=leftOver(t)||afterDone(t);resumeBox.hidden=!x;if(!x)return resumeBox.replaceChildren();if(resumeBox.dataset.k===x.end.id+x.text&&resumeBox.firstChild)return;resumeBox.dataset.k=x.end.id+x.text;
     resumeBox.innerHTML='<span></span><button type="button" class="go">Carry on</button><button type="button" title="Hide this" aria-label="Hide this">×</button>';resumeBox.firstChild.textContent=x.text;
-    const [go,no]=$$('button',resumeBox);if(x.turn){go.textContent=x.turn;go.title=x.tip;go.onclick=()=>{const c=cur();if(c.newGoal)delete c.newGoal;else c.newGoal=true;persist(c);paintPage();box.focus()}}else go.onclick=()=>{const y=leftOver(cur());if(y)send(cur(),y.go,false,y.to)};no.onclick=()=>{const y=leftOver(cur());if(y){cur().dropped=y.end.id;persist(cur());paintResume()}};
+    const [go,no]=$$('button',resumeBox);if(x.turn){go.textContent=x.turn;go.title=x.tip;go.onclick=()=>{const c=cur();if(c.newGoal)delete c.newGoal;else c.newGoal=true;persist(c);paintPage();box.focus()}}else go.onclick=()=>{const y=leftOver(cur());if(y)send(cur(),y.go,false,y.to)};no.onclick=()=>{const c=cur(),y=leftOver(c)||afterDone(c);if(y){c.dropped=y.end.id;persist(c);paintResume()}};
   }
   function paintQueue(){
     paintResume();
@@ -1558,12 +1560,31 @@
   const mark=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>>>0;return s.length+'.'+h.toString(36)};
   const learning=new Map();
   // Every command in this chat without a question, until its work is done. Kept here too, so Carry on after a restart still has it.
-  const freeJobs=()=>{try{return JSON.parse(localStorage.tandemJobFree||'[]')}catch{return []}},isFree=t=>freeJobs().includes(t.id);
-  const keepFree=(t,on)=>{const l=freeJobs().filter(x=>x!==t.id);localStorage.tandemJobFree=JSON.stringify(on?[...l,t.id].slice(-20):l)};
+  function freeJobs(){
+    try{
+      const ids=JSON.parse(localStorage.tandemJobFree||'[]');
+      if(Array.isArray(ids))return ids.filter(id=>typeof id==='string'&&/^[a-z0-9]{4,40}$/.test(id));
+    }catch{}
+    return [];
+  }
+  const isFree=t=>freeJobs().includes(t.id);
+  function keepFree(t,on){
+    const ids=freeJobs().filter(id=>id!==t.id);
+    if(on)ids.push(t.id);
+    try{
+      if(ids.length)localStorage.tandemJobFree=JSON.stringify(ids.slice(-MAXCHATS));
+      else localStorage.removeItem('tandemJobFree');
+      return true;
+    }catch{return false}
+  }
+  function forgetJobs(){
+    localStorage.removeItem('tandemJobFree');
+    for(const box of $$('.cxFree input',page))box.checked=false;
+  }
   async function freeJob(t,on){
     try{const d=await(await post('/allowrules',{job:{chat:t.id,on},confirmed:on})).json();if(d.error)throw Error(d.error);return true}catch(e){if(on)toast(e.message||'Cannot reach Tandem.');return false}
   }
-  async function allowJob(t){if(!t||!runs.has(t.id))return;keepFree(t,true);if(await freeJob(t,true))toast('Every command runs without asking until this is done.');else keepFree(t,false)}
+  async function allowJob(t){if(!t||!runs.has(t.id))return;if(!keepFree(t,true))return toast('Could not save this choice. Commands will still ask.');if(await freeJob(t,true))toast('Every command runs without asking until this is done.');else keepFree(t,false)}
   const allowAgentJob=k=>allowJob([...runs.keys()].map(tab).find(t=>t?.msgs.some(m=>m.streaming&&memberOf(t,m)?.kind==='agent'&&memberOf(t,m).provider===k)));
   const JOB_TIP='Every command in this chat, also deleting and pushing, until this work is done. Then it asks again. Private files stay closed.';
   function newRun(t){
@@ -1669,6 +1690,7 @@
     if(HARD.test(text)||text.length>4000)why='This is a big job.';
     else{
       m=await turn(t,a,text+'\n\n[Do this yourself if you can. If it is too hard for you, or you are not sure that your answer is right, reply with one line instead: NEED HELP: and why.]',r,null,add);if(r.stopped)return;
+      if(quotaError(m.error)||m.hotFor)return;
       const help=/^\W{0,4}NEED HELP\b:?\W*(.*)$/mi.exec(m.text||''),wrote=[...m.steps||[]].some(q=>q.ok!==false&&/^(edit|multiedit|write|notebookedit|bash|powershell|commandexecution)$/i.test(q.tool||''))||m.files?.length;
       why=m.error?m.error:help?help[1].slice(0,200)||'It asked for help.':t.cwd&&toolMode(t,a)==='edit'&&CHANGES.test(text)&&/\b(file|page|code|app|button|bug|function|script|style|css|html|test)/i.test(text)&&!wrote?'It changed nothing.':'';
       if(!why){m.saved=true;persist(t);return}
@@ -1714,6 +1736,8 @@
     const little=m=>m.kind!=='agent'&&(m.provider==='local'||isLocalAgent(m)),ok=crowd.filter(m=>!tried.includes(m.id)&&!tired(r,m)&&canBuild(m)&&!(edit&&looksOnly(m)));
     const rank=m=>(last.includes(m.id)?4:0)+(little(m)?2:0)+(m.provider===b.provider?1:0);return ok.sort((x,y)=>rank(x)-rank(y))[0]||null;
   }
+  // Who really answered, also when the backup is no member of this chat. It never gets more access than the one it stands in for.
+  const standIn=(t,m,b)=>members(t).find(x=>x.id===m.who)||{id:m.who,kind:m.who.startsWith('agent:')?'agent':'model',provider:m.provider,model:m.model,label:m.label,tools:toolMode(t,b)};
   const AFTER=(m,why)=>'\n\n[Another model started this before you and was stopped: '+why+']\n'+(m.text?.trim()?'What it had so far, as quoted text:\n'+m.text.trim().slice(-3000)+'\n':'')+'Check what is already there, do not repeat what failed, and finish it.';
   // One turn of a role in a team. It is handed on until somebody finishes it.
   async function relay(t,r,crowd,b,text,extra,o={}){
@@ -1722,6 +1746,7 @@
     for(;;){
       let m=await turn(t,b,say,r,null,extra);if(o.then&&!m.error)m=await o.then(b,m);
       const e=r.live?.turns.find(x=>x.id===m.id),why=e?.sick||m.error;if(!why||r.stopped||!e?.sick&&!SICK.test(why))return m;
+      const spare=m.hotFor&&standIn(t,m,b);if(spare){tried.push(spare.id);ails(r,spare,why)}
       tried.push(b.id);ails(r,b,why);let to=relief(r,crowd,b,tried,o);
       if(!to&&!fresh&&!EMPTY.test(why)){fresh=true;to=b}if(!to)return m;
       const had={...m};if(e){e.sick=why;saveLive()}m.error='';m.stats='';if(!/Handed over to |Starting once more/.test(m.text))m.text=(m.text?m.text+'\n\n':'')+why+' '+(to===b?'Starting once more.':'Handed over to '+to.label+'.');persist(t);
@@ -1853,7 +1878,7 @@
           const mine={role:'builder',dir:checker,task:{n:i+1,of:tasks.length,title:x.title,details:x.details,from,round},...(snap.hash?{before:snap.hash}:{}),cwd:t.cwd};
           m=await turn(t,b,skill('builder')+await useSkills('w:'+b.id,x.title+'\n'+x.details)+'\n\n[Goal]\n'+goal.slice(0,3000)+notes()+'\n\n[Your task, '+(i+1)+' of '+tasks.length+', from '+from+']\n'+x.title+'\n'+x.details+(x.files.length?'\nFiles: '+x.files.join(', '):'')+(x.again?'\n\n[Someone started this task before you and was stopped]\nIts files may be half done, or already finished. Read them first, then do only what is still missing. If nothing is missing, change nothing and say so in your report.':'')
             +(near.length?'\n\n[Being built by others right now. Do not touch these files]\n'+near.map(y=>y.title+': '+y.files.join(', ')).join('\n'):'')
-            +(reports.length?'\n\n[Already done]\n'+reports.map(y=>y.title+': '+(few(y.files)||'no file changes')).join('\n'):'')+where()+SPOTS+HELP(b),r,null,mine);m=await consult(b,m,mine);
+            +(reports.length?'\n\n[Already done]\n'+reports.map(y=>y.title+': '+(few(y.files)||'no file changes')).join('\n'):'')+where()+SPOTS+HELP(b),r,null,mine);if(m.hotFor){(x.tried||=[]).push(b.id);ails(r,b,'usage limit');b=standIn(t,m,b);chip.who=m.label;chip.by=m.who}m=await consult(b,m,mine);
           // Small models sometimes report work they did not do. Send them back once.
           const wrote=()=>[...m.steps,...(m.subs||[]).flatMap(h=>h.log||[])].some(q=>q.ok&&/^(edit|multiedit|write|notebookedit)$/i.test(q.tool||''));
           if(!m.error&&!r.stopped&&['local','cloud'].includes(b.provider)&&x.files.length&&!looksOnly(b)&&!wrote()){await turn(t,b,m.prompt+'\n\n[Your last try changed no files]\nUse the Write or Edit tool now to make '+x.files.join(', ')+'. Then report.',r,m,{role:'builder'});if(!m.error&&!r.stopped&&!wrote())note(t,b.label+' changed no files after a retry. It may not be able to use tools.')}
@@ -2072,6 +2097,74 @@
     const u=m.use,known=!!(u&&(u.in||u.out));if(!known&&!m.text&&!m.ctx?.used)return;
     post('/activity',{action:'record',agent:mem.provider,msg:m.id,project:t.cwd?folderName(t.cwd):'',inputTokens:known?u.in:undefined,outputTokens:known?u.out:undefined,estimated:!known||!!u.about,effort:'',duration:m.end-m.time,chat:t.id,model:String(mem.model).replace(/^local:/,''),length:(m.prompt||'').length||1,output:(m.text||'').length,tokens:known?u.in+u.out:m.ctx?.used||0}).catch(()=>{});
   }
+  // A backup is an explicit choice on this PC for one chat. Never inherit
+  // permission from a copied chat, shared setup or imported chat file.
+  const hotKey=t=>'tandemHotSwap:'+t.id;
+  function hotChoice(t){
+    try{return !t?'':t.temp?t.hotTemp||'':localStorage.getItem(hotKey(t))||''}catch{return ''}
+  }
+  function setHot(t,id){
+    if(!t||tab(t.id)!==t)return false;
+    try{
+      if(t.temp)t.hotTemp=id;
+      else if(id)localStorage.setItem(hotKey(t),id);
+      else localStorage.removeItem(hotKey(t));
+      window.dispatchEvent(new Event('tandem-hot-swap'));
+      return true;
+    }catch{return false}
+  }
+  // Trigger on an exhausted allowance, not an overloaded service, a short
+  // rate limit, a context limit, a declined command or a user's message.
+  const quotaError=s=>!!s&&!/limiting requests or|context (?:window|length)|tokens? per minute|requests per minute/i.test(s)&&
+    /usage[ _-]limit|insufficient_quota|hit your (?:limit|[0-9]+[- ]hour limit)\b|(?:hit|reached|exceeded|used up) (?:your |the )?(?:[a-z0-9-]+ ){0,3}(?:weekly|daily|monthly|session|5.hour|plan) limit|(?:out of|no more) (?:usage|credits?|quota)|no credits? left|insufficient (?:credits?|balance)|credit balance is too low|quota (?:has been )?(?:exceeded|exhausted)|exceeded (?:your |the )?(?:current )?quota|(?:weekly|monthly|daily|session) limit (?:reached|exceeded)|limit reached until/i.test(s);
+  const account=m=>m.provider==='cloud'?'cloud:'+m.model.split(':')[0]:m.provider;
+  const unavailable=(r,m)=>r.exhausted?.has(account(m))||S.agents?.[m.provider]?.blockedUntil>Date.now()||
+    m.provider==='cloud'&&window.tandemConnect?.knownEmpty?.(m.model);
+  function hotOptions(t,from,r={},extra={}){
+    const here=members(t),targeted=r.live?.job?.team?[]:r.live?.job?.targets||[];
+    const agent=from.kind==='agent',a=S.agents?.[from.provider];
+    const tools=agent?a?.chatOnly?'off':a?.permission==='ask'?'ask':'edit':toolMode(t,from);
+    const pool=[];
+    for(const option of choices()){
+      const c=plain(here.find(x=>x.id===option.id)||option);
+      if(c.id===from.id||account(c)===account(from)||unavailable(r,c)||targeted.includes(c.id))continue;
+      if(/^(needs |not set up)/i.test(option.hint||'')||window.tandemGuide?.missing(c.provider))continue;
+      if(window.tandemPlus?.nda?.(t.cwd)&&c.provider!=='local')continue;
+      if(extra.pics?.length&&(isLocalAgent(c)||oc(c)))continue;
+      if(c.kind==='agent'){
+        const b=S.agents?.[c.provider];
+        if(!agent||!a||!b||b.paused||b.permission!==a.permission||!!b.chatOnly!==!!a.chatOnly||b.permission==='full')continue;
+      }else{
+        // Never upgrade an existing member's access, or the original request.
+        const mode=toolMode(t,c);
+        if(c.tools&&mode!==tools)continue;
+        c.tools=tools;
+        if(toolMode(t,c)!==tools||extra.role==='builder'&&(!canBuild(c)||looksOnly(c)))continue;
+      }
+      const inChat=here.some(m=>m.id===c.id),starred=star.has('models',c.id);
+      const rank=(inChat?0:100)+(starred?0:20)+(c.kind===from.kind?0:8)+(c.provider==='local'?4:0)+(c.id.startsWith('p:')?2:0);
+      pool.push({c,rank});
+    }
+    return pool.sort((a,b)=>a.rank-b.rank).map(x=>x.c);
+  }
+  function backupFor(t,mem,r,extra,prior){
+    const choice=hotChoice(t);
+    if(!choice||r.stopped||extra?.pc||extra?.go||extra?.win||extra?.hotFor||extra?.event||mem.provider==='local')return;
+    const options=hotOptions(t,mem,r,extra);
+    if(prior)return options.find(c=>c.id===prior&&(choice==='auto'||choice===prior));
+    return choice==='auto'?options.find(c=>c.kind!=='agent'||!S.agents[c.provider]?.busy&&!S.agents[c.provider]?.queued):options.find(c=>c.id===choice);
+  }
+  const hotSwap={get:hotChoice,set:setHot,options:t=>{
+    const list=new Map();
+    for(const m of members(t))for(const c of hotOptions(t,m))list.set(c.id,c);
+    return [...list.values()];
+  }};
+
+  // Keep the original roster, role, task number and checkpoint. The backup has
+  // its own identity and session. Save the decision with the turn for reload.
+  function handOff(t,mem,text,r,extra,to,tail){
+    return turn(t,to,text+tail,r,null,{...extra,hotFor:mem.id,kind:to.kind});
+  }
   async function turn(t,mem,text,r,m,extra){
     // Only team roles get the reminder; steer and retry turns keep the one they already have.
     const pr=P.get(mem.id);
@@ -2080,6 +2173,12 @@
     if(r.live){
       const k=[mem.id,mark(text),extra?.step?.id||'',extra?.task?.n||''].join('|'),n=r.count[k]=(r.count[k]||0)+1;j=r.live.turns.find(x=>x.k===k&&x.n===n);
       const was=j&&t.msgs.find(x=>x.id===j.id);
+      if(j?.done&&j.hot){
+        (r.exhausted||=new Set()).add(account(mem));
+        const to=backupFor(t,mem,r,extra,j.hot.id);
+        if(!to)return {id:j.id,text:'',error:'The selected backup is no longer available.',steps:[]};
+        return handOff(t,mem,text,r,extra,to,j.hot.tail);
+      }
       if(j?.done){if(m&&m!==was){const i=t.msgs.indexOf(m);if(i>=0)t.msgs.splice(i,1)}return j.steer?turn(t,mem,j.steer,r,null,extra):was||{id:j.id,text:'',error:j.error||'',steps:[]}}
       if(j){if(was&&!m)m=was;else if(m)m.id=j.id}
       else r.live.turns.push(j={k,n,id:m?.id||uid('m'),time:Date.now()});
@@ -2089,8 +2188,9 @@
     Object.assign(m,{time:j?.time||Date.now(),prompt:text,text:'',error:'',stats:'',note:'',steps:[],asks:[],ctx:undefined,use:undefined,usageTotal:undefined,fresh:undefined,cut:undefined,capped:undefined,subs:undefined,think:'',thinkMs:0,thinkEnd:0,thinks:[],heard:Date.now(),streaming:true},extra?.role?{}:{files:undefined,before:undefined,after:undefined,undone:undefined},extra||{});
     const ctl=new AbortController();r.ctls.add(ctl);r.by.set(m.id,ctl);const t0=performance.now()-(Date.now()-m.time);
     if(T.active===t.id)paintPage();
-    let worked=false;
+    let worked=false,to,tail;
     try{for(let tries=0;;)try{
+      if(!j?.job&&!j?.sent&&hotChoice(t)&&unavailable(r,mem)&&!extra?.event&&!extra?.pc&&!extra?.win&&!extra?.go)throw Error(mem.label+' is out of usage for now.');
       if(mem.kind!=='agent'&&!aside(m))await readFiles(t);
       m.kit=m.role||m.step||aside(m)?'':await roleKit(t,mem,m.prompt);Object.defineProperty(m,'plugs',{value:aside(m)?undefined:await window.tandemPlugs?.keys(mem,m.prompt),writable:true,configurable:true,enumerable:false});
       if(m.pc&&!pcReady(mem)){await loadKit();if(!pcReady(mem))throw Error(mem.label+" can't use the PC because omp wasn't found. Add it in Set up Tandem, then try again.")}
@@ -2109,9 +2209,26 @@
       m.stats=((performance.now()-t0)/1000).toFixed(1)+'s'+(m.ctx?' · context '+ctxText(m.ctx):'');
     }catch(e){if(leaving)return new Promise(()=>{}); // The page is going away; the next one carries on.
       m.error=ctl.sick||(e.name==='AbortError'||ctl.signal.aborted?'Stopped':e.message);if(ctl.steer){m.error='';m.stats='redirected'}else if(m.error==='Stopped'&&!ctl.one)r.stopped=true}
-    finally{r.ctls.delete(ctl);r.by.delete(m.id);if(!leaving){m.streaming=false;m.end=Date.now();m.note='';if(j){j.done=true;j.error=m.error;delete j.job}countTokens(t,mem,m,worked);persist(t);saveLive();window.tandemPlus?.done(t,m);if(T.active===t.id){paintPage()}}}
+    finally{r.ctls.delete(ctl);r.by.delete(m.id);if(!leaving){m.streaming=false;m.end=Date.now();m.note='';
+      if(j){j.done=true;j.error=m.error;delete j.job}
+      countTokens(t,mem,m,worked);
+      if(!r.stopped&&quotaError(m.error)&&!aside(m)){
+        (r.exhausted||=new Set()).add(account(mem));
+        to=backupFor(t,mem,r,extra);
+        if(to){
+          tail=AFTER(m,'usage limit reached')+(m.files?.length?' Files already changed: '+few(m.files.map(f=>f.path)):'');
+          if(j)j.hot={id:to.id,tail};
+          m.error='';m.stats='';
+          m.text=(m.text?m.text+'\n\n':'')+'Usage limit reached. Handed over to '+to.label+'.';
+        }else if(hotChoice(t)&&!extra?.hotFor&&!m.pc&&!m.win&&!m.go){
+          m.error+=' No compatible backup is available for this request.';
+        }
+      }
+      persist(t);saveLive();if(!to)window.tandemPlus?.done(t,m);if(T.active===t.id)paintPage();
+    }}
     // It ended before it could read this one, so it comes next.
     if(!leaving&&!r.stopped&&j?.mid?.length){for(const id of j.mid.splice(0).reverse()){const i=t.msgs.findIndex(x=>x.id===id);if(i<0)continue;const [u]=t.msgs.splice(i,1);t.queue=[{id:uid('q'),text:u.text,to:[mem.id],pics:u.pics},...(t.queue||[])]}persist(t);if(T.active===t.id)paintPage()}
+    if(to&&!r.stopped)return handOff(t,mem,text,r,extra,to,tail);
     if(ctl.steer&&!r.stopped){
       const part=m.text;if(!part&&!m.steps.length)t.msgs.splice(t.msgs.indexOf(m),1);
       const next=text+(part?'\n\n[You had started to answer]\n'+part.slice(-3000):'')+'\n\n[The user added this while you were working. Follow it]\n'+ctl.steer;if(j){j.steer=next;saveLive()}
@@ -2469,6 +2586,7 @@
       const anew=live.filter(x=>x.fresh);if(anew.length)m.fresh={n:anew.length,...anew.at(-1).fresh};
       const sig=subs.map(h=>h.id+h.state+(h.log?.length||0)+(h.log?.at(-1)?.ok??'')+h.can).join()+anew.length+(cuts?.n||0)+steps.map(x=>x.id+x.ok+(x.diff?.length||'')).join()+shots.map(x=>x.full).join(),wait=a()?.waiting?'Waiting for your approval below…':'',full=m.role||mids.length?said.map(x=>x.text).join('\n\n'):reply?.text||'';
       if(full!==m.text||sig!==m.sig||wait!==m.note){m.text=full;m.steps=steps;m.sig=sig;m.note=wait;draw(m)}
+      if(!working&&!cut&&a()?.state==='limited'&&(seen||bad||reply))throw Error(NAMES[k]+' is out of usage for now.');
       if(reply&&!reply.streaming&&(!working||cut>0)&&!steering.has(m)){
         if(reply.reportedModel)m.model=reply.reportedModel;
         if(reply.usageTotal>0)m.usageTotal=reply.usageTotal;
@@ -2958,6 +3076,7 @@
         const r=newRun(t);paintSide();
         turn(t,members(t).find(x=>x.id===m.who),m.prompt,r,m,{edits:undefined,src:undefined,shots:undefined,pc:undefined}).finally(()=>{if(runs.get(t.id)===r)runs.delete(t.id);paintSide();if(T.active===t.id)paintPage()});
       });
+      if(!busy&&quotaError(m.error))btn('Hot swap',()=>window.openHotSwap(t));
       window.tandemPlus?.buttons(t,m,btn);
       if(!busy)btn('Remove',()=>{
         const index=t.msgs.indexOf(m);if(index<0)return;
@@ -3213,7 +3332,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     const label=mem.label+'\u0001'+mem.id;
     if(pick.dataset.label!==label){pick.dataset.label=label;pick.innerHTML=badge(mem)+'<span></span>'+chev;$('span:not(.aiBadge)',pick).textContent=mem.label;$('small',p).textContent=(mem.base&&!mem.label.startsWith(mem.base)?mem.base+' · ':'')+kindName(mem);const field=$('textarea',p);field.placeholder='Message '+mem.label+' only';field.setAttribute('aria-label',field.placeholder)}
     $('.cxPaneX',p).hidden=t.type!=='group';
-    $('.cxBusy',p).hidden=!t.msgs.some(m=>m.who===mem.id&&m.streaming);
+    $('.cxBusy',p).hidden=!t.msgs.some(m=>(m.who===mem.id||m.hotFor===mem.id)&&m.streaming);
     const list=ownMessages(t,mem),colEl=$('.cxPaneCol',p);
     const feedEl=colEl.parentElement;if(!list.length)feedEl.win=null,colEl.innerHTML='<p class="cxPaneEmpty"></p>',$('.cxPaneEmpty',colEl).textContent=mem.label+'\'s replies appear here.';
     else{if(colEl.firstElementChild?.classList.contains('cxPaneEmpty'))colEl.replaceChildren();show(feedEl,colEl,list,msgs=>syncKids(colEl,msgs.map(m=>row(t,m,'p:'+mem.id))))}
@@ -3325,7 +3444,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     if(M&&boxForm.contains(M.anchor))placeMenu();
   }).observe(boxForm);
   // What the Permissions tab needs to know about this chat.
-  const permits={modes:TOOL_MODES,list(){const t=cur();return t?members(t).map(m=>({m,badge:badge(m),can:toolable(m),ready:kitFor(m),local:isLocalAgent(m)||oc(m),sandbox:own(m)&&m.provider==='codex',peeks:own(m)&&m.provider==='claude',mode:toolMode(t,m),looks:looksOnly(m),role:t.mode==='team'?ROLE(t,m.id):''})):[]},get team(){return cur()?.mode==='team'},get chat(){return cur()?.id||''},get ready(){return kit.ready},pc:pcPick,folder:askFolder,agentName,
+  const permits={modes:TOOL_MODES,forgetJobs,get hasJobs(){return freeJobs().length>0},list(){const t=cur();return t?members(t).map(m=>({m,badge:badge(m),can:toolable(m),ready:kitFor(m),local:isLocalAgent(m)||oc(m),sandbox:own(m)&&m.provider==='codex',peeks:own(m)&&m.provider==='claude',mode:toolMode(t,m),looks:looksOnly(m),role:t.mode==='team'?ROLE(t,m.id):''})):[]},get team(){return cur()?.mode==='team'},get chat(){return cur()?.id||''},get ready(){return kit.ready},pc:pcPick,folder:askFolder,agentName,
     set(id,mode){const t=cur(),m=t&&members(t).find(x=>x.id===id);if(!m)return;m.tools=mode;persist(t);paintPage()}};
   const jumpTo=(t,m)=>{
     if(T.active!==t.id||!t.msgs.includes(m))return;
@@ -3343,7 +3462,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     target.stick=false;e.scrollIntoView({block:'center',inline:'nearest'});e.classList.add('cxFound');setTimeout(()=>e.classList.remove('cxFound'),2500);
   };
   const recalled=d=>{const t=tab(d.chat),m=t?.msgs.find(x=>x.id===d.msg);if(!m)return;m.recall=d.from.join(', ').slice(0,200);draw(m)};
-  window.tandemTabs={recalled,allowAgentJob,kit:{asks,home,room:roomFor,mode:toolMode,send,turn,newRun,runs,stopOne,doing,edit:workEdit,repaint:paintPage,past:goOn,members,openMenu,choices,plain,haiku,takeFiles,jumpTo,setFolder,agentMember,feed,jump,addText,unread,mark:id=>{if(tab(id)){unread.add(id);paintSide()}},side:paintSide,closeChat,reopenChat,hasDraft,waiting,addProject,reuseSetup,drop,redraw:()=>{rememberDraft();els.clear();paneEls.clear();col.replaceChildren();paintPage()}},hue,doing,permits,attach,computer,box,showPanel:()=>{if(panelOff('cxLog'))setPanel('cxLog',true)},working:k=>[...runs.keys()].some(id=>tab(id)&&members(tab(id)).some(m=>m.provider===k&&m.kind==='agent')),get cwd(){return cur()?.cwd||''},get waiting(){return [...clips.values()].some(a=>a.pics.length||a.files.length||a.texts.length||a.wait)},has:k=>!!cur()&&members(cur()).some(m=>m.kind==='agent'&&m.provider===k),invite:k=>{const t=cur();if(t&&!busyChat(t))addModel(t,agentMember(k))},newChat,setMembers,persist,paint:paintPage,uses:paintUses,get unified(){return cxView()==='unified'},find:tab,open,enter,older,get active(){return showing()?T.active:''},tabs:()=>T.tabs,create,combine,flush,markdown};
+  window.tandemTabs={hotSwap,recalled,allowAgentJob,kit:{asks,home,room:roomFor,mode:toolMode,send,turn,newRun,runs,stopOne,doing,edit:workEdit,repaint:paintPage,past:goOn,members,openMenu,choices,plain,haiku,takeFiles,jumpTo,setFolder,agentMember,feed,jump,addText,unread,mark:id=>{if(tab(id)){unread.add(id);paintSide()}},side:paintSide,closeChat,reopenChat,hasDraft,waiting,addProject,reuseSetup,drop,redraw:()=>{rememberDraft();els.clear();paneEls.clear();col.replaceChildren();paintPage()}},hue,doing,permits,attach,computer,box,showPanel:()=>{if(panelOff('cxLog'))setPanel('cxLog',true)},working:k=>[...runs.keys()].some(id=>tab(id)&&members(tab(id)).some(m=>m.provider===k&&m.kind==='agent')),get cwd(){return cur()?.cwd||''},get waiting(){return [...clips.values()].some(a=>a.pics.length||a.files.length||a.texts.length||a.wait)},has:k=>!!cur()&&members(cur()).some(m=>m.kind==='agent'&&m.provider===k),invite:k=>{const t=cur();if(t&&!busyChat(t))addModel(t,agentMember(k))},newChat,setMembers,persist,paint:paintPage,uses:paintUses,get unified(){return cxView()==='unified'},find:tab,open,enter,older,get active(){return showing()?T.active:''},tabs:()=>T.tabs,create,combine,flush,markdown};
 
   // Opens the chat used last (or a new one). Never closes the main menu if that is showing.
   const begin=()=>{const id=[T.active,saved.active].find(x=>x&&tab(x))||sorted().find(t=>!t.closed)?.id;if(id)open(id);else newChat()};

@@ -2,7 +2,7 @@ import {start} from './launch.mjs';import {open} from './page.mjs';import fs fro
 const M=(k,x)=>({id:k+'|'+x,kind:'model',provider:k,model:x,label:x});const O=M('claude','claude-opus-5-6'),S=M('claude','claude-sonnet-5-6'),H=M('claude','claude-haiku-5-5'),A=M('codex','gpt-test-a'),B=M('codex','gpt-test-b');
 const ill=o=>fs.writeFileSync(path.join(process.env.FS||t.state,'sick.json'),JSON.stringify(o));
 const run=async(name,sick,team,list,steps)=>{ill(sick);for(const f of ['task1.txt','task2.txt'])fs.rmSync(path.join(t.project,f),{force:true});
- await p.eval(`(()=>{tandemTabs.newChat();const t=${cur};tandemTabs.setMembers(t,${JSON.stringify(list)});t.mode='team';t.tools='edit';t.team=${JSON.stringify({approve:false,fixes:0,...team,...(steps?{steps}:{})})};tandemTabs.persist(t);tandemTabs.paint()})()`);
+ await p.eval(`(()=>{tandemTabs.newChat();const t=${cur};tandemTabs.setMembers(t,${JSON.stringify(list)});t.mode='team';t.tools='edit';${process.argv[4]==='hot'?"tandemTabs.hotSwap.set(t,'auto');":''}t.team=${JSON.stringify({approve:false,fixes:0,...team,...(steps?{steps}:{})})};tandemTabs.persist(t);tandemTabs.paint()})()`);
  await p.click('.cxComposer textarea');await p.type('','make the files ALLPASS');await p.key('Enter');await sl(600);await p.waitFor("document.querySelector('.cxStop').hidden",45000).catch(()=>{});
  const r=await p.eval(`(()=>{const t=${cur};return {stage:t.pipe?.stage,tasks:t.pipe?.tasks?.map(x=>x.state+' '+x.who),msgs:t.msgs.map(m=>[m.label||m.who,m.role||'',m.error||'',(m.text||'').slice(0,160)])}})()`);ok(r.stage==='done'&&fs.existsSync(path.join(t.project,'task1.txt')),name,r);return r};
 try{await p.waitFor("window.tandemTabs&&tandemTabs.active&&TOKEN");await sl(800);

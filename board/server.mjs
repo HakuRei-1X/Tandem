@@ -382,6 +382,8 @@ function quotaFallback(a,job,progress=''){
   const to=agents[a.key==='codex'?'claude':'codex'];
   const note=text=>addMsg(a,{role:'note',text});
   if(job.paired)return note(a.name+' reached its limit. '+to.name+' already received this request.');
+  // The old unified send path must also wait for explicit opt-in.
+  if(job.hotSwap!=='auto'&&job.hotSwap!=='agent:'+to.key)return note(a.name+' reached its usage limit.');
   if(job.retried||blockedUntil(to))return note('Usage limit reached. No further retry available.');
   if(agentCwd(to)!==job.folder||agentCwd(a)!==job.folder||to.permission!==job.permission||!!to.chatOnly!==job.chatOnly)
     return note('Usage limit reached. Match both folders, permissions and chat modes to enable fallback.');
@@ -700,7 +702,7 @@ function send(a, prompt, shown, opts = {}) {
   if(opts.team)job.team=true;
   if(opts.about)job.about=true;
   if(Array.isArray(opts.folders)&&opts.folders.length)job.folders=opts.folders;
-  if(opts.unified)Object.assign(job,{unified:true,paired:opts.paired,retried:opts.retried,sharedId:opts.sharedId,folder:agentCwd(a),permission:a.permission,chatOnly:!!a.chatOnly});
+  if(opts.unified)Object.assign(job,{unified:true,hotSwap:opts.hotSwap,paired:opts.paired,retried:opts.retried,sharedId:opts.sharedId,folder:agentCwd(a),permission:a.permission,chatOnly:!!a.chatOnly});
   if (job.source==='discord') job.model = discordModel(a.key);
   clearSuggestion(a);
   job.msgId = addMsg(a, { role: 'user', text: shown, sharedId:opts.sharedId, thumbs: opts.thumbs || undefined, fullPaths:opts.fullPaths, note: opts.note || (opts.source==='phone' ? 'From your phone' : job.images.length ? 'You · '+job.images.length+' image'+(job.images.length===1?'':'s') : null), queued: !!a.proc || !!a.paused }).id;
@@ -2438,7 +2440,7 @@ const answerTo = async (req, res) => {
       const older={};if(local&&b.back===true)for(const k of targets)older[k]=await lookBack(b,agentCwd(pick(k)),k,String(b.said||'').slice(0,8000),String(b.chat||'').slice(0,40));
       if(once){if(sentOnce.has(once))return json({ok:true});sentOnce.add(once);if(sentOnce.size>200)sentOnce.delete(sentOnce.values().next().value)}
       const picks={};if(local&&b.plugs)for(const k of targets)picks[k]=await pickNote(b.plugs,k);
-      for (const k of targets) send(pick(k), (picks[k]||'')+preface(pick(k), both, sharedId) + join + assignment, text,{source,unified,paired:both||!!parallel,sharedId,images,fullPaths,thumbs:images.length&&thumbs.length?thumbs:undefined,force:local&&b.force===true,guide:local&&b.guide===true,team:local&&b.team===true,about:local&&b.about===true,folders:local?b.folders:undefined,...(local?{said:typeof b.said==='string'?b.said.slice(0,8000):'',chat:String(b.chat||'').slice(0,40),older:older[k]}:{})});
+      for (const k of targets) send(pick(k), (picks[k]||'')+preface(pick(k), both, sharedId) + join + assignment, text,{source,unified,hotSwap:unified?b.hotSwap:undefined,paired:both||!!parallel,sharedId,images,fullPaths,thumbs:images.length&&thumbs.length?thumbs:undefined,force:local&&b.force===true,guide:local&&b.guide===true,team:local&&b.team===true,about:local&&b.about===true,folders:local?b.folders:undefined,...(local?{said:typeof b.said==='string'?b.said.slice(0,8000):'',chat:String(b.chat||'').slice(0,40),older:older[k]}:{})});
       shared('YOU  ->  ' + (both ? 'CODEX + CLAUDE CODE' : targets[0] === 'codex' ? 'CODEX' : 'CLAUDE CODE'), text);
       return json({ ok: true,...(parallel?{started:targets}:{}) });
     }

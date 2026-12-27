@@ -25,10 +25,49 @@ function flow(v, ok) {
   const has = new Set(nodes.map(n => n.id));
   return nodes.length ? { on: v.on === true, rounds: Math.min(5, Math.max(1, +v.rounds || 2)), nodes, links: (Array.isArray(v.links) ? v.links : []).filter(l => l && has.has(l.a) && has.has(l.b) && l.a !== l.b).slice(0, 60).map(l => ({ a: l.a, b: l.b, when: ['pass', 'fix'].includes(l.when) ? l.when : 'ok' })) } : undefined;
 }
+// Only the short summary goes to the next revision. Never nest whole boards.
+const array = x => Array.isArray(x) ? x : [];
+function revision(v) {
+  if (!v || typeof v.goal !== 'string') return {};
+  const asked = array(v.asked).filter(x => typeof x === 'string').slice(-6).map(x => x.slice(0, 800));
+  const tasks = array(v.tasks).filter(x => typeof x?.title === 'string').slice(-24).map(x => ({
+    title: str(x.title, 200), who: str(x.who, 80) || '', files: str(x.files, 3300) || '', ...(x.open === true ? { open: true } : {})
+  }));
+  return { base: { goal: str(v.goal, 3000), asked, tasks, ...(v.open === true ? { open: true } : {}), ...(v.check ? { check: str(v.check, 1500) } : {}) } };
+}
+
+// The team board must survive eviction from the small browser cache. Save task data,
+// never running processes, permission decisions or live callbacks.
+function teamRun(v) {
+  if (!v || typeof v.goal !== 'string') return undefined;
+  const count = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
+  const stages = ['plan', 'wait', 'build', 'audit', 'done', 'failed', 'stopped'];
+  const states = ['todo', 'now', 'held', 'ok', 'failed', 'skip', 'fix'];
+  const valid = x => typeof x?.title === 'string';
+  const task = x => ({
+    title: str(x.title, 200), details: str(x.details, 12000) || '',
+    files: array(x.files).filter(f => typeof f === 'string').slice(0, 30).map(f => str(f, 400)),
+    ...(Array.isArray(x.after) ? { after: x.after.filter(n => count(n) > 0).slice(0, 128) } : {}),
+    ...(x.who ? { who: str(x.who, 260) } : {})
+  });
+  const card = (x, i) => ({
+    ...task(x), n: count(x.n) || i + 1, round: count(x.round),
+    state: states.includes(x.state) ? x.state : 'todo', ...(x.by ? { by: str(x.by, 260) } : {})
+  });
+  return {
+    goal: str(v.goal, 16000), at: count(v.at), stage: stages.includes(v.stage) ? v.stage : 'stopped',
+    round: count(v.round), fixes: v.fixes === 'auto' ? 'auto' : Math.min(5, count(v.fixes)),
+    skip: { plan: v.skip?.plan === true, audit: v.skip?.audit === true }, ...revision(v.base),
+    tasks: array(v.tasks).filter(valid).slice(0, 128).map(card),
+    ...(Array.isArray(v.past) ? { past: v.past.filter(valid).slice(-128).map(card) } : {}),
+    ...(Array.isArray(v.next) ? { next: v.next.filter(valid).slice(0, 128).map(task) } : {})
+  };
+}
+
 function flowRun(v) {
   if (!v || typeof v.goal !== 'string') return undefined;
   const pick = (o, f) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k]) => FID.test(k)).slice(0, 12).map(([k, x]) => [k, f(x)]).filter(([, x]) => x));
-  return { ...(v.base && typeof v.base.goal === 'string' ? { base: { goal: v.base.goal.slice(0, 3000), asked: (Array.isArray(v.base.asked) ? v.base.asked : []).filter(x => typeof x === 'string').slice(-6).map(x => x.slice(0, 800)), tasks: [] } } : {}), goal: v.goal.slice(0, 12000), at: +v.at || 0, stage: ['run', 'done', 'failed', 'stopped'].includes(v.stage) ? v.stage : 'stopped', state: pick(v.state, x => ['todo', 'now', 'ok', 'failed', 'skip'].includes(x) && x), did: pick(v.did, x => x && typeof x.text === 'string' && { text: x.text.slice(0, 8000), ...(['pass', 'fix'].includes(x.verdict) ? { verdict: x.verdict } : {}) }) };
+  return { ...revision(v.base), goal: v.goal.slice(0, 12000), at: +v.at || 0, stage: ['run', 'done', 'failed', 'stopped'].includes(v.stage) ? v.stage : 'stopped', state: pick(v.state, x => ['todo', 'now', 'ok', 'failed', 'skip'].includes(x) && x), did: pick(v.did, x => x && typeof x.text === 'string' && { text: x.text.slice(0, 8000), ...(['pass', 'fix'].includes(x.verdict) ? { verdict: x.verdict } : {}) }) };
 }
 // Skills and memory of one agent in the team. Key: planner, auditor, w:<worker> or s:<your own role>.
 function kits(v) {
@@ -78,10 +117,11 @@ const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : undefined;
 export function cleanChat(c) {
   if (!c || !ID.test(String(c.id)) || !['model', 'group'].includes(c.type)) return null;
   const member = m => m && typeof m.id === 'string' ? { id: str(m.id, 260), kind: m.kind === 'agent' ? 'agent' : 'model', provider: str(m.provider, 20), model: str(m.model, 240), label: str(m.label, 80), ...(m.base ? { base: str(m.base, 80) } : {}), ...(m.job ? { job: str(m.job, 2000) } : {}), ...(['off', 'read', 'edit', 'ask'].includes(m.tools) ? { tools: m.tools } : {}), ...(/^(minimal|low|medium|high|xhigh|max|ultra)$/.test(m.effort) ? { effort: m.effort } : {}), ...(Number.isFinite(m.max) && m.max >= 0 ? { max: Math.min(2e6, Math.round(m.max)) } : {}) } : null;
+  if (c.type === 'group' && !Array.isArray(c.members)) return null;
   const members = (c.type === 'group' ? c.members : [c.member]).map(member).filter(Boolean).slice(0, 8);
   if (!members.length && (c.type !== 'group' || c.msgs?.length)) return null; // A new chat has no model yet.
   const msgs = (Array.isArray(c.msgs) ? c.msgs : []).filter(m => m && (m.text || m.error || m.of && m.steps?.length)).slice(-MAX_MSGS).map(m => ({
-    id: str(m.id, 40), ...(m.usageId ? { usageId: str(m.usageId, 40) } : {}), time: +m.time || 0, who: m.who === 'orbitry' ? 'tandem' : str(m.who, 260), label: str(m.label, 80), provider: str(m.provider, 20), model: str(m.model, 120),
+    id: str(m.id, 40), ...(m.hotFor ? { hotFor: str(m.hotFor, 260) } : {}), ...(m.usageId ? { usageId: str(m.usageId, 40) } : {}), time: +m.time || 0, who: m.who === 'orbitry' ? 'tandem' : str(m.who, 260), label: str(m.label, 80), provider: str(m.provider, 20), model: str(m.model, 120),
     prompt: str(m.prompt, 20000), text: str(m.text, MAX_TEXT) || '', error: str(m.error, 400), stats: str(m.stats, 80), ...(m.ctx?.used > 0 ? { ctx: { used: +m.ctx.used, size: +m.ctx.size || 0, ...(m.ctx.about ? { about: true } : {}) } } : {}), ...work(m), ...extra(m),
     ...(Array.isArray(m.to) ? { to: m.to.filter(x => typeof x === 'string').slice(0, 8).map(x => x.slice(0, 200)) } : {})
   }));
@@ -95,6 +135,8 @@ export function cleanChat(c) {
     ...(c.arena && FID.test(String(c.arena.id)) ? { arena: { id: c.arena.id, from: str(c.arena.from, 400) || '', chat: str(c.arena.chat, 40) || '', task: str(c.arena.task, 8000) || '', at: +c.arena.at || 0, ...(c.arena.won === true ? { won: true } : {}) } } : {}),
     ...(c.saver && typeof c.saver.first === 'string' ? { saver: { on: c.saver.on === true, first: str(c.saver.first, 260), then: str(c.saver.then, 260) || '' } } : {}),
     ...(c.flow ? { flow: flowRun(c.flow) } : {}),
+    ...(c.pipe ? { pipe: teamRun(c.pipe) } : {}),
+    ...(c.newGoal === true ? { newGoal: true } : {}),
     ...(c.dropped ? { dropped: str(c.dropped, 40) } : {}),
     ...(c.testDone === true ? { testDone: true } : {}), ...(c.auto && typeof c.auto.goal === 'string' ? { auto: { goal: c.auto.goal.slice(0, 8000), left: Math.min(30, Math.max(0, +c.auto.left || 0)), n: +c.auto.n || 0 } } : {}),
     off: (Array.isArray(c.off) ? c.off : []).filter(x => typeof x === 'string' && members.some(m => m.id === x)),

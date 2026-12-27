@@ -1,4 +1,4 @@
-// "Allow all until it is done": every command in one chat, only while its work runs. node jobfree.mjs <port> agent|codex|picked|team|omp
+// "Allow all until it is done": every command in one chat, only while its work runs. node jobfree.mjs <port> agent|codex|picked|team|reset|omp
 import {start} from './launch.mjs';import {open} from './page.mjs';import fs from 'node:fs';import path from 'node:path';import http from 'node:http';
 const sl=ms=>new Promise(r=>setTimeout(r,ms));let n=0,bad=0;const ok=(v,l,x='')=>{v?n++:bad++;console.log((v?'PASS ':'FAIL ')+l+(v?'':' '+(JSON.stringify(x)||'').slice(0,1200)))};
 const kind=process.argv[3]||'agent';
@@ -22,7 +22,26 @@ const A={id:'agent:claude',kind:'agent',provider:'claude',model:'claude',label:'
 const chat=(list,x='')=>p.eval(`(()=>{tandemTabs.newChat();const t=${cur};tandemTabs.setMembers(t,${JSON.stringify(list)});t.cwd=${JSON.stringify(t.project)};t.tools='edit';${x}tandemTabs.persist(t);tandemTabs.paint()})()`);
 const say=async x=>{await p.click('.cxComposer textarea');await p.type('',x);await p.key('Enter');await sl(300)},BTN="[...document.querySelectorAll('button')].filter(b=>b.offsetHeight&&b.textContent.trim()==='Allow all until it is done')",asks=()=>p.waitFor(BTN+".length>0",15000),free=()=>p.eval("localStorage.tandemJobFree||'[]'"),idle=()=>p.waitFor("!tandemTabs.kit.runs.has(tandemTabs.active)",30000),saved=()=>{try{return JSON.parse(fs.readFileSync(path.join(t.root,'board/harness/allowed.json'),'utf8'))['*']?.every}catch{return undefined}};
 try{await p.waitFor('window.tandemTabs&&tandemTabs.active&&TOKEN');await sl(800);
- if(kind!=='team'){
+ if(kind==='reset'){
+  await chat([A,P,O],"t.mode='team';t.team={planner:'agent:claude',builders:['claude|claude-sonnet-5-6'],auditor:'claude|claude-opus-5-6',approve:true,fixes:0};");
+  const id=await p.eval('tandemTabs.active');
+  const reset="[...document.querySelectorAll('#pane-perms button')].find(b=>b.textContent==='Ask again')";
+  await p.eval("document.querySelector('#logDock .tab[data-tab=perms]').click();tandemPermits.show('all')");
+  await sl(300);
+  for(const active of [true,false]){
+    // A stopped job keeps a local choice for Carry on, but no active server permission.
+    if(active)await t.post('/allowrules',{job:{chat:id,on:true},confirmed:true});
+    await p.eval("localStorage.tandemJobFree=JSON.stringify([tandemTabs.active]);tandemPermits.load()");
+    ok(await p.eval('!!'+reset),'Ask again is available for '+(active?'running':'paused')+' work');
+    await p.eval(reset+'?.click()');await sl(450);
+    ok(await free()==='[]'&&!(await t.post('/allowrules',{})).session,'Ask again clears both running and saved permission choices',await free());
+  }
+  await p.eval("localStorage.tandemJobFree='{}'");
+  await say('ALLPASS make a small page');
+  await p.waitFor('document.querySelector(".cxGate .go")',12000);
+  ok(!await p.eval('document.querySelector(".cxFree input").checked'),'a damaged preference cannot block a new turn or grant permission');
+  await p.eval("tandemTabs.kit.runs.get(tandemTabs.active)?.stop(true)");await idle();
+ }else if(kind!=='team'){
   await chat([{agent:A,codex:C,picked:P}[kind]]);await sl(300);await say('RISKYASK');await asks();ok(true,'the question offers it');await p.screenshot('shots/jobfree-'+kind+'.png');
   await p.eval(BTN+'[0].click()');await p.waitFor(cur+".msgs.some(m=>/Risky/.test(m.text)&&!m.streaming)",20000);await idle();ok(await p.eval(cur+".msgs.some(m=>/Risky yes yes yes/.test(m.text))"),'one click answers all three',await p.eval(cur+'.msgs.map(m=>m.text)'));
   await sl(400);ok(await free()==='[]'&&!saved(),'it ended with the reply, and no setting changed',[await free(),saved()]);

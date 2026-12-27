@@ -37,3 +37,19 @@
 #pane-usage .ugLogo{display:inline-grid;place-items:center;width:20px;height:20px;margin-right:8px;vertical-align:-4px}
 #pane-usage .ugName .ugLogo svg{width:19px;height:19px}
 #pane-usage .ugLetter{border:1px solid var(--line2);border-radius:4px;box-sizing:border-box;font-size:12px;font-weight:700;color:var(--dim)}
+
+#pane-usage>header{flex-wrap:wrap;align-items:center}
+#pane-usage>header h2{margin-right:auto}
+#pane-usage .ugHot[data-on=true]{background:rgba(var(--acc),.12);border-color:rgba(var(--acc),.52)}
+.ugSwap .ugChat,.ugSwap .ugStatus{overflow-wrap:anywhere}
+.ugSwap .ugModes,.ugSwap .ugPicker:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+.ugSwap section>*{flex-shrink:0}
+.ugSwap .ugChoices{max-height:min(24vh,220px);overflow:auto;overscroll-behavior:contain}
+.ugSwap label.plRow{cursor:pointer;min-height:40px;font-size:14px}
+.ugSwap label[hidden],.ugSwap [hidden]{display:none!important}
+.ugSwap label:is(:hover,:focus-within,:has(:checked)){background:rgba(var(--acc),.09);border-color:rgba(var(--acc),.55)}
+.plDlg.ugSwap input[type=radio]{flex:0 0 16px;padding:0;margin:0;width:16px;height:16px;accent-color:rgb(var(--acc))}
+.ugSwap .ugFind{width:100%;min-width:0;background:transparent;color:inherit;border:1px solid var(--line2);padding:9px;border-radius:var(--r,4px)}
+.ugSwap .ugStatus{color:var(--fg);font-weight:600}
+.ugSwap .plBar{justify-content:flex-end}
+.ugSwap button[data-save=hot]{min-width:90px;justify-content:center;text-align:center}

@@ -22,6 +22,9 @@ async function turn(prompt,{canEdit,model,t,tool,askPermission}){
   const {role,s,flag}=scene(prompt,canEdit);
   if(flag('SLOW'))await sleep(5000);
   let ill='';try{ill=JSON.parse(fs.readFileSync(path.join(STATE,'sick.json'),'utf8'))[model]||''}catch{}
+  if(ill==='delay')await sleep(4000);
+  if(ill==='rate')throw Error('Rate limit reached. Too many requests per minute.');
+  if(ill==='credits')throw Error('This account has no credit left.');
   if(ill==='limit')throw Error('You have hit your weekly limit, usage limit reached');if(ill==='loop')for(let i=0;i<9;i++)await tool('Read',{file_path:path.join(cwd,'readme.txt')},true);if(ill==='mute')await sleep(60000);if(ill==='fail')for(let i=0;i<14;i++)await tool('Glob',{pattern:'x'+i},false);
   if(flag('FAIL')&&!/MANYJOB/.test(prompt))throw Error('Scripted error');
   let text;
