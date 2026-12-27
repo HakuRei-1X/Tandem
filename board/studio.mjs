@@ -223,6 +223,14 @@ export async function pageLook(f,o={}){
 const MARK='Tandem picture ',sum=b=>createHash('sha1').update(b).digest('hex');
 const mark=f=>{const b=fs.readFileSync(f),body=Buffer.from('tEXtComment\0'+MARK+sum(b)),n=Buffer.alloc(4),c=Buffer.alloc(4);n.writeUInt32BE(body.length-4);c.writeUInt32BE(crc32(body));fs.writeFileSync(f,Buffer.concat([b.subarray(0,33),n,body,c,b.subarray(33)]))};
 const ours=f=>{try{const b=fs.readFileSync(f),n=b.readUInt32BE(33),t=b.toString('latin1',37,41+n);return t.startsWith('tEXtComment\0'+MARK)&&t.slice(12+MARK.length)===sum(Buffer.concat([b.subarray(0,33),b.subarray(45+n)]))}catch{return false}};
+// The same for a PDF, as a comment after its end.
+const markPdf=f=>{const b=fs.readFileSync(f);fs.appendFileSync(f,'%'+MARK+sum(b)+'\n')},oursPdf=f=>{try{const b=fs.readFileSync(f),n=1+MARK.length+41,t=b.toString('latin1',b.length-n);return t==='%'+MARK+sum(b.subarray(0,b.length-n))+'\n'}catch{return false}};
+// A page on paper: a resume, letter, invoice or menu.
+export async function pagePdf(f,o={}){
+  f=here(f,PAGE,'a web page (.html)');const size={a4:[8.27,11.69],a5:[5.83,8.27],letter:[8.5,11]}[String(o.paper||'a4').toLowerCase()]||stop('Paper: a4, a5 or letter.'),out=target(f,o.to,'print','.pdf',{...o,replace:o.replace||!!o.to&&oursPdf(path.resolve(o.to))});
+  const {openPage}=await import('./page-film.mjs'),p=await openPage(f,{root:o.root||process.cwd(),width:1024,height:1400,signal:o.signal});
+  try{await p.play(1500);await p.pdf(out,size);const n=(fs.readFileSync(out,'latin1').match(/\/Type\s*\/Page\b(?!s)/g)||[]).length;markPdf(out);return {file:out,pages:n,wrong:p.wrong}}finally{p.close()}
+}
 // A drawing (.svg) or a page as a PNG: logos, icons, posters. A drawing keeps its shape, and what is empty stays see-through.
 export async function pagePicture(f,o={}){
   f=here(f,/\.(svg|html?)$/i,'a drawing (.svg) or a web page (.html)');const n=v=>v===undefined?0:Number.isInteger(+v)&&+v>=16&&+v<=8192?+v:stop('A width or height is between 16 and 8192.'),svg=/\.svg$/i.test(f),out=target(f,o.to,'picture','.png',{...o,replace:o.replace||!!o.to&&ours(path.resolve(o.to))});let w=n(o.width),h=n(o.height);
@@ -299,6 +307,7 @@ page film F.html [OUT.mp4|.gif] [--seconds 8] [--fps 30] [--width 1920 --height 
                                                          an animated page as a video, every frame exact
 page picture F.svg|F.html [OUT.png] [--width 2000] [--height] [--at 1]
                                                          a real PNG of a drawing or page (logo, icon, poster), see-through where it is empty. The same name again updates it
+page pdf F.html [OUT.pdf] [--paper a4|a5|letter]          a page as a PDF to print or send, and how many sheets it takes
 blender look F                                           what is in the scene, problems, a picture (.blend .glb .fbx .obj .stl)
 blender run F.blend SCRIPT.py [--to OUT.blend]           runs your bpy script, saves the scene, shows the result. A new F makes a new scene
   look and run also take: --object NAME (close up)  --frames 1,20,40,60 (an animation, four moments)  --camera (through the scene's camera)
@@ -324,6 +333,7 @@ async function main(argv){
   }
   if(part==='page'){
     if(verb==='look'){const r=await pageLook(f,{...o,at:flags.at,width:flags.width,height:flags.height,full:flags.full,seconds:flags.seconds,do:flags.do});return (r.times.length?'Seconds '+r.times.join(', ')+(r.cols?', left to right, '+r.cols+' in a row':'')+' (the animation lasts '+r.long.toFixed(1)+' s). ':'The whole page. ')+'Open the picture to see it:\n'+r.sheets.map(slash).join('\n')+sayWrong(r.wrong)}
+    if(verb==='pdf'){const r=await pagePdf(f,{...o,to:second||flags.to,paper:flags.paper});return 'Made '+slash(r.file)+' ('+r.pages+(r.pages===1?' page':' pages')+').'+sayWrong(r.wrong)}
     if(verb==='picture'){const r=await pagePicture(f,{...o,to:second||flags.to,width:flags.width,height:flags.height,at:flags.at});return 'Made '+slash(r.file)+' ('+r.width+' x '+r.height+').'+sayWrong(r.wrong)}
     if(verb==='film'){const r=await pageFilm(f,{...o,to:second||flags.to,seconds:flags.seconds,fps:flags.fps,width:flags.width,height:flags.height,sound:flags.sound});return made(r)+', '+r.frames+' frames.'+sayWrong(r.wrong)}
   }

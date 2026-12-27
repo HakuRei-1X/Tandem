@@ -76,6 +76,8 @@ export async function openPage(file,{root,width=1920,height=1080,scale=1,phone=f
       await mouse('mouseMoved',x,y);if(a.click){const o={button:'left',clickCount:1};await mouse('mousePressed',x,y,{...o,buttons:1});await mouse('mouseReleased',x,y,o);await calm()}return true;
     };
     return {js,to,play,act,long:()=>js('__film.long()'),tall:()=>js('Math.min(12000,Math.max(document.documentElement.scrollHeight,document.body?.scrollHeight||0))'),wrong,close,
+      // On paper. The page's own @page size comes first.
+      pdf:async(f,[w,h])=>fs.writeFileSync(f,Buffer.from((await send('Page.printToPDF',{printBackground:true,preferCSSPageSize:true,paperWidth:w,paperHeight:h,marginTop:.4,marginBottom:.4,marginLeft:.4,marginRight:.4})).data,'base64')),
       // What the page leaves empty stays see-through in a PNG.
       clear:()=>send('Emulation.setDefaultBackgroundColorOverride',{color:{r:0,g:0,b:0,a:0}}),
       size:(w,h)=>send('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:scale,mobile:phone}),

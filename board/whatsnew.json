@@ -1,6 +1,7 @@
 {
-  "for": "1.8.12",
+  "for": "1.8.13",
   "items": [
+    "Ask for a resume, invoice or letter as PDF and get a real PDF file, without extra programs or questions.",
     "When models try an app they can now type into its boxes, and they also try an app you asked them to fix.",
     "Ask for a logo, icon or poster and get real PNG files, at any size up to 8192 and see-through where it is empty. Works for every model that can use files.",
     "When Claude Code or Codex is not installed yet, every model now says so and shows a button that opens the setup.",
