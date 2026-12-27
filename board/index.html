@@ -5,6 +5,8 @@
 <title>Tandem</title>
 <!--kept-->
 <script>
+// Buttons show up before the code behind them is loaded. A click in that moment does nothing instead of failing.
+addEventListener('click',e=>{if(document.readyState==='loading'){e.stopImmediatePropagation();e.preventDefault()}},true);
 // Your choices were lost from the web view's storage: put back the copy Tandem keeps, before anything reads them.
 (()=>{const k=window.tandemKept;if(!k?.items)return;try{
   if(!localStorage.tandemKept||k.again)for(const [n,v] of Object.entries(k.items))if(k.again||localStorage.getItem(n)===null)localStorage.setItem(n,v);
@@ -715,7 +717,9 @@ function editProfile(firstRun=false){
   };
   document.body.append(dlg);dlg.showModal();
 }
-const post = (u, b, extra) => fetch(u, Object.assign({ method: 'POST', headers: { 'content-type': 'application/json', 'x-board': TOKEN, 'x-tandem-desktop':DESKTOP }, body: JSON.stringify(b || {}) }, extra || {}));
+// Right after a reload the page is not connected yet. What you press then waits for that, instead of being refused.
+let pageReady; const pageConnects = new Promise(ok => pageReady = ok);
+const post = async (u, b, extra) => { if (!TOKEN) await Promise.race([pageConnects, new Promise(ok => setTimeout(ok, 10000))]); return fetch(u, Object.assign({ method: 'POST', headers: { 'content-type': 'application/json', 'x-board': TOKEN, 'x-tandem-desktop':DESKTOP }, body: JSON.stringify(b || {}) }, extra || {})); };
 
 function ringSvg(pct, color) {
   const r = 7, c = 2 * Math.PI * r, v = Math.max(0, Math.min(1, pct / 100));
@@ -1633,7 +1637,7 @@ function connect() {
     if (d.t === 'snapshot' && d.ui) { if (uiSeen && uiSeen !== d.ui) softReload(); uiSeen = d.ui; }
     switch (d.t) {
       case 'style': applyStyle(d.version);break;
-      case 'snapshot': { applyStyle(d.style); const first = !TOKEN, prev = S, changed = FILE_BASE !== d.fileBase; TOKEN = d.token; DESKTOP=d.desktop||''; /* Before anything paints: painting already sends requests. */ preferredName=d.displayName||"";window.refreshHomeIdentity?.();window.paintMe?.(); if(first&&d.displayName===null)addEventListener('load',()=>showWelcome(true),{once:true}),document.readyState==='complete'&&setTimeout(()=>showWelcome(true),0); FILE_BASE = d.fileBase; if(first||changed)window.TandemSurface?.connect(); approvals.restore(d.approvals||[]); commandOutput=new Map(Object.entries(d.outputs||{})); setTimeout(() => Ghost.all(d.suggestions)); Mem.load(); if (d.discord) Disc.set(d.discord); if (d.phone) Phone.set(d.phone); setTimeout(() => { GH.load(); if (tab === 'display') Display.render(); if(first) restoreScroll(); }, 60); reportVis(); S = { agents: d.agents, hist: d.hist, files: d.files, models: d.models, root: d.root, defaults: d.defaults || {} };
+      case 'snapshot': { applyStyle(d.style); const first = !TOKEN, prev = S, changed = FILE_BASE !== d.fileBase; TOKEN = d.token; DESKTOP=d.desktop||''; /* Before anything paints: painting already sends requests. */ pageReady(); preferredName=d.displayName||"";window.refreshHomeIdentity?.();window.paintMe?.(); if(first&&d.displayName===null)addEventListener('load',()=>showWelcome(true),{once:true}),document.readyState==='complete'&&setTimeout(()=>showWelcome(true),0); FILE_BASE = d.fileBase; if(first||changed)window.TandemSurface?.connect(); approvals.restore(d.approvals||[]); commandOutput=new Map(Object.entries(d.outputs||{})); setTimeout(() => Ghost.all(d.suggestions)); Mem.load(); if (d.discord) Disc.set(d.discord); if (d.phone) Phone.set(d.phone); setTimeout(() => { GH.load(); if (tab === 'display') Display.render(); if(first) restoreScroll(); }, 60); reportVis(); S = { agents: d.agents, hist: d.hist, files: d.files, models: d.models, root: d.root, defaults: d.defaults || {} };
         for (const k of ['codex','claude']) renderAgent(k);
         if(first || JSON.stringify(prev.hist.commands)!==JSON.stringify(S.hist.commands)) renderCmds();
         renderFiles(first || changed || JSON.stringify(prev.files)!==JSON.stringify(S.files) ? null : 'status'); break; }

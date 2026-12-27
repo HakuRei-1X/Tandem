@@ -52,6 +52,8 @@ let p;try{
   x=await turn('hello');ok(/hooks/.test(x.error||''),'a project with its own hooks is not opened',x);fs.rmSync(path.join(t.project,'.agents'),{recursive:true});
   x=await turn('hello',{model:'antigravity:gone'});ok(/does not have gone/.test(x.error||''),'a model that is gone is said plainly',x);
   d=await t.post('/connect',{action:'usage',id:'antigravity'});ok(d.lines?.length===2&&/73% left/.test(d.lines[0]),'what is left of the plan is read',d);
+  await t.post('/chat-log',{action:'save',chat:{id:'abcd1234',type:'group',name:'x',members:[{id:'cloud|opencode:x',provider:'cloud',model:'opencode:x',label:'x'}],work:{a:'ses_4f0e2bd1affeZkQ9mPq7LrTuvw',b:'sess-0001-abcd'},msgs:[{id:'m1',who:'you',text:'hi',time:Date.now()}]}});
+  d=(await t.post('/chat-log',{action:'list'})).chats?.find(c=>c.id==='abcd1234');ok(d?.work?.a&&d.work.b,'a saved chat remembers where OpenCode and Antigravity were',d?.work);await t.post('/chat-log',{action:'delete',id:'abcd1234'});
   // In the window
   p=await open(t,{width:1300,height:950});await p.waitFor("window.tandemConnect?.models.some(m=>m.model==='antigravity:gemini-helium')");
   ok(await p.eval("tandemConnect.models.find(m=>m.model==='antigravity:gemini-helium').label==='Gemini Helium'"),'the picker shows its real names');

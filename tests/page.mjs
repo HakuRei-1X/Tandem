@@ -19,6 +19,7 @@ export async function open(t,{width=1600,height=900,url='/',init=''}={}){
   for(const d of ['Page','Runtime','Network','Log'])await send(d+'.enable');
   await send('Network.setExtraHTTPHeaders',{headers:{'x-tandem-session':t.session}});
   await send('Network.setBlockedURLs',{urls:['https://*']}); // Nothing leaves this PC, session header included.
+  await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:dir}); // Never into the user's own Downloads.
   await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
   if(!process.env.LEARN)await send('Page.addScriptToEvaluateOnNewDocument',{source:'window.tandemLearnWait=1e9'});
   if(!process.env.RECAP)await send('Page.addScriptToEvaluateOnNewDocument',{source:"localStorage.tandemRecap='off'"});
