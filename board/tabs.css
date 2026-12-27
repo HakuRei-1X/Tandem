@@ -225,6 +225,7 @@ html:not(.inTab) #tabPage{display:none}
 .cxTools[aria-pressed=true]{color:rgb(var(--acc));border-color:rgba(var(--acc),.4)}
 .cxGate{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;padding:10px 12px;border:1px solid rgba(var(--acc),.4);border-radius:var(--r,4px);background:rgba(var(--acc),.08);font:13px var(--sans)}
 .cxFree{display:flex;align-items:center;gap:8px;flex:1 0 100%;order:9;color:var(--cx-text);cursor:pointer}
+.cxNeed{flex:1 0 100%;order:8;display:grid;gap:4px}.cxNeed>div{display:flex;align-items:center;gap:8px;min-height:24px}.cxNeed b{min-width:52px}.cxNeed button{height:28px;padding:0 10px}.cxNeed [data-low=true] span{color:var(--amber)}
 .cxGate span{flex:1;min-width:12em;color:var(--cx-dim)}
 .cxGate button{height:32px;padding:0 14px;border-radius:var(--r,4px);border:1px solid var(--line2);color:var(--cx-text);font:600 13px var(--sans);cursor:pointer}
 .cxGate .go{background:rgb(var(--acc));border-color:transparent;color:#141418}

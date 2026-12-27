@@ -1345,7 +1345,7 @@
     const hello=/^(?:hi+|hello|hey+|yo|sup|thanks?|thank you|thx|ty|good (?:morning|afternoon|evening|night|job|work)|nice|great|cool|ok(?:ay)?)\b/i.test(text.replace(/^\s*(?:@\S+\s+)+/,''))&&text.trim().split(/\s+/).length<=6;
     const lead=t.mode==='team'&&!targets&&!hello&&!asks(text)&&mentioned(t,text),named=lead&&lead.length===1&&lead[0].id===t.team?.planner&&t.team.builders?.length?null:mentioned(t,text);
     if(t.mode==='team'&&!t.cwd&&!targets&&!named){box.value=text;box.dispatchEvent(new Event('input'));askFolder($('.cxFolder',page)).then(ok=>{if(ok&&T.active===t.id&&box.value===text){box.value='';box.dispatchEvent(new Event('input'));send(t,text,force,targets,pics,job)}});return}
-    const team=t.mode==='team'&&!targets&&!named;if(team&&!job){job=goOn(t,text);if(!job&&!t.newGoal){const base=madeBy(t);if(base)job={base}}}delete t.newGoal;const all=!targets&&!named;
+    const team=t.mode==='team'&&!targets&&!named;if(team&&!job){job=goOn(t,text);if(!job&&!t.newGoal){const base=madeBy(t);if(base){job={base};if(t.part&&!hello&&!asks(text)){Object.assign(job,partJob(t.part,text));delete t.part}}}}delete t.newGoal;const all=!targets&&!named;
     const picked=team||targets||mentioned(t,text)?[]:window.tandemPlugs?.named(text)||[],has=picked.length?targetsOf(t).filter(m=>picked.some(i=>window.tandemPlugs.can(m,i))):[];
     targets=team?[members(t).find(m=>m.id===(t.team.planner||t.team.builders[0]))]:targets||mentioned(t,text)||(has.length?has:targetsOf(t));
     if(t.name==='New chat'){t.name=window.tandemNames?.from(text)||strip(text).slice(0,48).trim()||'Chat';if(window.tandemNames)setTimeout(()=>window.tandemNames.better(t),4000)}
@@ -1354,15 +1354,24 @@
     start(t,{text,targets,rounds:all&&!team&&t.talk&&t.type==='group'?t.rounds||2:0,team,pics,...job});
   }
   // What the team made, for a message that comes after it: that message changes this work, it does not start over.
+  // Cards of the work before this one. at..till: when that job ran, so each card finds its own reply.
+  function keptCards(p,at,part){
+    if(!p||p.at===at)return (p?.past||[]).filter(x=>x.kept);
+    const same=(x,from)=>part&&part.n===x.n&&(part.round||0)===(x.round||0)&&part.at===from;
+    const add=x=>({...x,state:'ok',kept:true,at:p.at||0,till:at});
+    return [...(p.past||[]).filter(x=>x.state!=='skip').map(x=>x.kept?x:add(x)),...(p.tasks||[]).filter(x=>x.state==='ok').map(add)].filter(x=>!same(x,x.at)).slice(-24);
+  }
   const MADE='\n\n[Finished work]\n';
   function madeBy(t){
     if(t.mode!=='team')return;
     if(t.team?.flow?.on){const f=t.flow,b=f?.base;return f?.goal&&f.stage==='done'?{goal:(b?.goal||f.goal).slice(0,3000),asked:[...(b?.asked||[]),...(b?[f.goal.slice(0,800)]:[])].slice(-6),tasks:[]}:undefined}
     const p=t.pipe,b=p?.base;if(!p?.goal||!p.tasks?.length||!['done','stopped','failed'].includes(p.stage))return;
     const line=x=>({title:x.title,who:x.who||'',files:few(x.files||[],8),...(undone(x)?{open:true}:{})}),seen=t.msgs.findLast(m=>m.role==='auditor'&&m.text&&!m.error&&m.time>=(p.at||0));
-    return {goal:(b?.goal||p.goal).slice(0,3000),asked:[...(b?.asked||[]),...(b?[p.goal.slice(0,800)]:[])].slice(-6),tasks:[...(b?.tasks||[]),...(p.past||[]).filter(x=>x.state!=='skip').map(x=>line({...x,state:'ok'})),...p.tasks.filter(x=>x.state!=='skip').map(line)].slice(-24),
+    return {goal:(b?.goal||p.goal).slice(0,3000),asked:[...(b?.asked||[]),...(b?[p.goal.slice(0,800)]:[])].slice(-6),tasks:[...(b?.tasks||[]),...(p.past||[]).filter(x=>x.state!=='skip'&&!x.kept).map(x=>line({...x,state:'ok'})),...p.tasks.filter(x=>x.state!=='skip').map(line)].slice(-24),
       ...(p.stage==='done'?{}:{open:true}),...(seen?{check:noTasks(seen.text).slice(0,1500)}:{})};
   }
+  // "Change this" on a finished card: only that part is done again, by the one who made it. No planning.
+  const partJob=(p,text)=>({part:{n:p.n,round:p.round,at:p.at},tasks:[{title:p.title,files:p.files,who:p.by,details:'Change this part of the finished work: '+p.title+'\n\nWhat the user wants:\n'+text.slice(0,8000)+(p.details?'\n\nHow this part was described when it was made:\n'+p.details.slice(0,1500):'')+'\n\nChange only what this needs. Everything else in it stays exactly as it is.'}]});
   const madeText=b=>MADE+(b.open?'The team worked on this before. Not everything is finished.':'The team already finished this.')+' What it was about:\n'+b.goal+(b.asked.length?'\n\nChanged after that:\n'+b.asked.map(x=>'- '+x.replace(/\s+/g,' ')).join('\n'):'')
     +(b.tasks.length?'\n\nWho made what:\n'+b.tasks.map(x=>'- '+x.title+(x.who?' ('+x.who+')':'')+(x.files?': '+x.files:'')+(x.open?' [not finished]':'')).join('\n'):'')+(b.check?'\n\nThe last check said:\n'+b.check:'')
     +'\n\n[Change it, do not start over]\nThe user\'s message is about this work. Start from the files as they are now and change only what the message names. Everything else stays exactly as it is, also its style and how it works. Only when the message is clearly about something else is it new work.';
@@ -1496,12 +1505,13 @@
   // The team is done: your next message changes its work, unless you say it is something new.
   function afterDone(t){
     if(!t||runs.has(t.id)||(t.team?.flow?.on?t.flow:t.pipe)?.stage!=='done'||!madeBy(t))return null;const end=t.msgs.findLast(m=>!m.event);if(!end||t.dropped===end.id)return null;
+    if(t.part)return {end,text:'Your next message changes "'+strip(t.part.title).slice(0,70)+'".',turn:'Change everything',tip:'Say what to change in all of the finished work'};
     return t.newGoal?{end,text:'Your next message is a new goal.',turn:'Change the finished work',tip:'Go back to changing what the team made'}:{end,text:'Your next message changes the finished work.',turn:'New goal',tip:'Start something new instead. What was made stays.'};
   }
   function paintResume(){
     const t=cur(),x=leftOver(t)||afterDone(t);resumeBox.hidden=!x;if(!x)return resumeBox.replaceChildren();if(resumeBox.dataset.k===x.end.id+x.text&&resumeBox.firstChild)return;resumeBox.dataset.k=x.end.id+x.text;
     resumeBox.innerHTML='<span></span><button type="button" class="go">Carry on</button><button type="button" title="Hide this" aria-label="Hide this">×</button>';resumeBox.firstChild.textContent=x.text;
-    const [go,no]=$$('button',resumeBox);if(x.turn){go.textContent=x.turn;go.title=x.tip;go.onclick=()=>{const c=cur();if(c.newGoal)delete c.newGoal;else c.newGoal=true;persist(c);paintPage();box.focus()}}else go.onclick=()=>{const y=leftOver(cur());if(y)send(cur(),y.go,false,y.to)};no.onclick=()=>{const c=cur(),y=leftOver(c)||afterDone(c);if(y){c.dropped=y.end.id;persist(c);paintResume()}};
+    const [go,no]=$$('button',resumeBox);if(x.turn){go.textContent=x.turn;go.title=x.tip;go.onclick=()=>{const c=cur();if(c.part)delete c.part;else if(c.newGoal)delete c.newGoal;else c.newGoal=true;persist(c);paintPage();box.focus()}}else go.onclick=()=>{const y=leftOver(cur());if(y)send(cur(),y.go,false,y.to)};no.onclick=()=>{const c=cur(),y=leftOver(c)||afterDone(c);if(y){c.dropped=y.end.id;delete c.part;persist(c);paintPage()}};
   }
   function paintQueue(){
     paintResume();
@@ -1649,7 +1659,7 @@
     runs.get(t.id)?.stop();
     const r=newRun(t),at=live?t.msgs.findIndex(m=>m.id===live.last):-1,old=(live&&at>=0?t.msgs.slice(0,at+1):live?[]:t.msgs).map(m=>m.id),add=job.pics||job.go||job.win||job.pc?{pics:job.pics,go:job.go,win:job.win,pc:job.pc}:undefined;
     // Pictures go along when they are small enough to keep.
-    r.live=live||(job.win?null:{job:{text:job.text,targets:job.targets.map(m=>m.id),rounds:job.rounds,team:job.team,tasks:job.tasks,goal:job.goal,again:job.again,base:job.base,pc:job.pc,...(job.pics&&JSON.stringify(job.pics).length<1.5e6?{pics:job.pics}:{})},members:members(t).map(plain),setup:job.team?structuredClone(t.team):undefined,last:t.msgs.at(-1)?.id,at:Date.now(),turns:[],api:[],gates:[],give:{},skip:{}});
+    r.live=live||(job.win?null:{job:{text:job.text,targets:job.targets.map(m=>m.id),rounds:job.rounds,team:job.team,tasks:job.tasks,goal:job.goal,again:job.again,base:job.base,part:job.part,pc:job.pc,...(job.pics&&JSON.stringify(job.pics).length<1.5e6?{pics:job.pics}:{})},members:members(t).map(plain),setup:job.team?structuredClone(t.team):undefined,last:t.msgs.at(-1)?.id,at:Date.now(),turns:[],api:[],gates:[],give:{},skip:{}});
     r.count={};r.apis=r.gates=0;saveLive();paintSide();paintPage();
     for(const q of live?.side||[])if(!q.done)sideGo(t,r,q); // Questions that were being answered when the page reloaded.
     if(!live&&!job.goal)keepFree(t,false); // New work starts with your usual rules. Only the same work going on keeps its yes.
@@ -1657,7 +1667,7 @@
       try{
         if(isFree(t))await freeJob(t,true);
         if(job.team&&r.live.setup?.flow?.on)await flowRun(t,job.goal||job.text,r,job.pics,job.again,job.base);
-        else if(job.team){await teamRun(t,job.goal||job.text,r,job.pics,job.tasks,job.base);if((!t.pipe||r.told)&&!r.stopped&&t.type==='group')await answerMentions(t,r,old)}
+        else if(job.team){await teamRun(t,job.goal||job.text,r,job.pics,job.tasks,job.base,job.part);if((!t.pipe||r.told)&&!r.stopped&&t.type==='group')await answerMentions(t,r,old)}
         else if(job.text&&!job.pc&&saving(t,job.targets)){await saverRun(t,job.text,r,add)}
         else if(job.text){
           if(t.mode==='turns'||job.targets.length<2){for(const m of job.targets){if(r.stopped)return;await turn(t,m,job.text,r,null,add)}}
@@ -1731,6 +1741,47 @@
   // Codex and Claude share one allowance over all their models. A connected service counts per model.
   const purse=m=>['codex','claude'].includes(m.provider)&&!isLocalAgent(m)?m.provider:m.id;
   const tired=(r,m)=>!!r.rest?.has(purse(m)),ails=(r,m,why)=>{if(EMPTY.test(why))(r.rest||=new Set()).add(purse(m))};
+  // ---------- does the usage last for this plan? ----------
+  // A finished team job tells how much of each limit it took, so the next plan can be estimated. Nothing is guessed before two jobs were measured.
+  const ACCOUNTS=['claude','codex'],limitOf=(u,w)=>{const at=+u[w+'Reset']*(u[w+'Reset']<1e12?1000:1)||0;return !(u[w]>=0)||typeof u[w]!=='number'?null:{used:at&&at<Date.now()?0:u[w],at}};
+  const costs=()=>{try{const x=JSON.parse(localStorage.tandemJobCost||'{}');return x&&typeof x==='object'?x:{}}catch{return {}}};
+  const limitsNow=()=>Object.fromEntries(ACCOUNTS.map(k=>[k,S.agents?.[k]?.usage]).filter(([,u])=>u).map(([k,u])=>[k,{seen:+u.seen||0,...Object.fromEntries(['five','week'].map(w=>[w,limitOf(u,w)]).filter(([,x])=>x))}]));
+  // One share for every task it builds, one for planning and one for the check.
+  function shares(team,crowd,tasks,who){
+    const n={},add=(id,x)=>{const m=crowd.find(y=>y.id===id),k=m&&purse(m);if(ACCOUNTS.includes(k))n[k]=(n[k]||0)+x};
+    add(team.planner,1);add(team.auditor,1);for(const x of tasks){const id=who(x);if(id)add(id,1);else for(const b of team.builders)add(b,1/team.builders.length)}return n;
+  }
+  function measured(t,L){
+    const was=L.meter;if(!was||L.mixed||!t.pipe)return;const p=t.pipe,n=shares(L.setup,L.members,[...(p.past||[]).filter(x=>!x.kept),...p.tasks],x=>x.by);
+    // The last numbers arrive a moment after the last reply.
+    setTimeout(()=>{const now=limitsNow(),all=costs();for(const k in n){const a=was[k],b=now[k],row={n:n[k]};if(!a||!b||b.seen<=a.seen)continue;
+      for(const w of ['five','week'])if(a[w]&&b[w]&&Math.abs(a[w].at-b[w].at)<300000&&b[w].used>=a[w].used)row[w]=b[w].used-a[w].used;
+      if('five' in row||'week' in row)all[k]=[...(Array.isArray(all[k])?all[k]:[]),row].slice(-12)}
+      try{localStorage.tandemJobCost=JSON.stringify(all)}catch{}},window.tandemQuiet?50:8000);
+  }
+  function needs(t,r){
+    const L=r.live,W=r.work;if(!L?.setup||L.setup.flow?.on||!W)return [];const now=limitsNow(),all=costs(),n=shares(L.setup,L.members,W.open.map(i=>W.tasks[i]),x=>x.give?.id);
+    return Object.keys(n).filter(k=>now[k]).map(k=>{
+      const rows=['five','week'].filter(w=>now[k][w]).map(w=>{const l=(Array.isArray(all[k])?all[k]:[]).filter(x=>x[w]>=0&&x.n>0).map(x=>x[w]/x.n).sort((a,b)=>a-b),mid=l.length>1?(l[(l.length-1)>>1]+l[l.length>>1])/2:null,left=Math.max(0,1-now[k][w].used);
+        return {k,w,left,at:now[k][w].at,est:mid===null?null:mid*n[k]}});
+      const x=rows.sort((a,b)=>(a.left-(a.est||0))-(b.left-(b.est||0)))[0];return x&&{...x,low:x.left<=.1||x.est!==null&&x.est>=x.left};
+    }).filter(Boolean);
+  }
+  const pc100=x=>x<.01?'under 1%':Math.round(x*100)+'%';
+  const needLine=x=>{const d=new Date(x.at),when=x.at?' until '+(x.at-Date.now()<72e6?'':d.toLocaleDateString(undefined,{weekday:'short'})+' ')+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'):'',lim=x.w==='five'?'5-hour limit':'weekly limit';return x.est===null?(x.left?pc100(x.left)+' of the '+lim+' left':'nothing left of the '+lim)+when:'needs about '+pc100(x.est)+' of the '+lim+', '+(x.left?pc100(x.left):'nothing')+' left'+when};
+  // Everything the plan would give to an account that runs low goes to one other model.
+  function moveWork(t,r,k,to){
+    const W=r.work;if(!W||r.stopped||!r.gate)return;if(!r.live.members.some(y=>y.id===to.id))r.live.members.push(plain(to));
+    for(const i of W.open){const x=W.tasks[i],chip=t.pipe?.tasks[i],now=x.give;if(!chip||now&&purse(now)!==k)continue;x.give=to;r.live.give[W.round+':'+i]=to.id;chip.by=to.id;chip.who=to.label}
+    saveLive();persist(t);if(T.active===t.id)paintPage();
+  }
+  function paintNeeds(g,t,r,list){
+    let box=$('.cxNeed',g);if(!list.length)return box?.remove();if(!box){box=document.createElement('div');box.className='cxNeed';g.append(box)}
+    box.replaceChildren(...list.map(x=>{const row=document.createElement('div'),b=document.createElement('b'),s=document.createElement('span');row.dataset.low=x.low;b.textContent=NAMES[x.k];s.textContent=needLine(x);row.append(b,s);
+      const W=r.work,mine=W.open.some(i=>{const y=W.tasks[i].give;return y?purse(y)===x.k:r.live.setup.builders.some(id=>{const m=r.live.members.find(z=>z.id===id);return m&&purse(m)===x.k})}),others=mine&&x.low?members(t).filter(m=>canBuild(m)&&!looksOnly(m)&&purse(m)!==x.k&&!list.some(y=>y.low&&y.k===purse(m))):[];
+      if(others.length){const a=document.createElement('button');a.type='button';a.textContent='Give its tasks to…';a.onclick=()=>openMenu(a,{items:others.map(o=>({id:o.id,label:o.label,hint:o.kind==='agent'?'Agent':''})),done:o=>{const to=others.find(m=>m.id===o.id);if(to&&runs.get(t.id)===r)moveWork(t,r,x.k,to)}});row.append(a)}
+      return row}));
+  }
   // Who is next: somebody who has not tried, still has usage, and may do this job. last: only when nobody else is left.
   function relief(r,crowd,b,tried,{edit=false,last=[]}={}){
     const little=m=>m.kind!=='agent'&&(m.provider==='local'||isLocalAgent(m)),ok=crowd.filter(m=>!tried.includes(m.id)&&!tired(r,m)&&canBuild(m)&&!(edit&&looksOnly(m)));
@@ -1759,7 +1810,7 @@
     if(ctl&&!ctl.signal.aborted&&Date.now()-(m.heard||m.time)>(q||min*60000)){ctl.one=true;ctl.sick='No sign of life for '+min+' minutes, so it was stopped.';ctl.abort()}}}},window.tandemQuiet?300:15000);
   // The files nearest to the top first: those are the ones somebody wrote by hand.
   const few=(list,most=15)=>{const l=(Array.isArray(list)?list:String(list||'').split(', ')).filter(Boolean);if(l.length<=most)return l.join(', ');const deep=p=>p.split('/').length;return [...l].sort((a,b)=>deep(a)-deep(b)).slice(0,most).join(', ')+' and '+(l.length-most)+' more files'};
-  async function teamRun(t,goal,r,pics,own,base){
+  async function teamRun(t,goal,r,pics,own,base,part){
     const L=r.live,V=window.teamView,crowd=L.members,by=id=>crowd.find(m=>m.id===id),team=structuredClone(L.setup),lead=by(team.planner),audit=by(team.auditor),crew=team.builders.map(by);
     if(!teamOk(team,crowd))throw Error('Choose a model for every role in the Work tab first.');
     const checker=audit?.label||'The user',boss=lead&&!own;
@@ -1783,7 +1834,9 @@
     // Unfinished work stays: when the planner only answers you, its board and Continue come back.
     if(t.pipe?.stage==='done'&&t.pipe.at!==L.at)L.made=structuredClone(t.pipe);
     const was=L.made?L.made:t.pipe?.goal&&t.pipe.at!==L.at&&t.pipe.stage!=='done'?{...t.pipe,hold:false,stage:t.pipe.stage==='failed'?'failed':'stopped',tasks:(t.pipe.tasks||[]).map(x=>x.state==='now'?{...x,state:'todo'}:x)}:null;
-    t.pipe=null;stage(boss?'plan':'build',{at:L.at,goal:goal.slice(0,12000),...(base?{base}:{}),skip:{plan:!boss,audit:!audit}});
+    L.meter??=limitsNow();if([...runs.keys()].some(id=>id!==t.id))L.mixed=true;
+    const kept=base?keptCards(t.pipe,L.at,part):[];
+    t.pipe=null;stage(boss?'plan':'build',{at:L.at,goal:goal.slice(0,12000),...(kept.length?{past:kept}:{}),...(base?{base}:{}),skip:{plan:!boss,audit:!audit}});
     const res=await teamApi({action:'roles'});if(!res.roles)throw Error(res.error||'Could not load the team roles.');
     // Skills for one role: the ones you ticked in the Work tab, then the ones that fit the work.
     const useSkills=async(k,text,most=16000)=>{
@@ -1821,7 +1874,7 @@
       }
       return m;
     };
-    const words=r.words=[],finish=async done=>{if(await extras('end',done))stage('done')},notes=()=>(base?madeText(base):'')+(said?'\n\n[From the other roles]\n'+said.slice(-8000):'')+(words.length?'\n\n[The user also said this while the team was working. It counts over the goal and the plan]\n'+words.map(x=>'- '+x).join('\n').slice(-6000):'');
+    const words=r.words=[],finish=async done=>{if(await extras('end',done)){stage('done');measured(t,L)}},notes=()=>(base?madeText(base):'')+(said?'\n\n[From the other roles]\n'+said.slice(-8000):'')+(words.length?'\n\n[The user also said this while the team was working. It counts over the goal and the plan]\n'+words.map(x=>'- '+x).join('\n').slice(-6000):'');
     let syncs=0,bonus=0;
     const sync=async wait=>{
       const k=syncs++,kept=L.sync||=[];let got=kept[k];
@@ -1850,7 +1903,8 @@
       const more=await sync(true);if(r.stopped)return;if(more.got.length){feedback=more.got.map(x=>x.text).join('\n');query=false;continue}
       if(!tasks.length){m.dir='You';t.pipe=was;r.told=true;return}
       stage(team.approve?'wait':'build',{tasks:plan0(tasks,0)});
-      if(!team.approve)break;
+      // Without a plan to approve, a short warning is all: the work goes on.
+      if(!team.approve){const low=needs(t,r).filter(x=>x.low);if(low.length)note(t,low.map(x=>NAMES[x.k]+' '+needLine(x)).join('. ')+'. The team may run out before it is done.');break}
       const gi=r.gates++,g=L.gates[gi]||await new Promise(done=>{r.gate={id:m.id,done};paintPage()});r.gate=null;
       if(g.stop||r.stopped)return;
       L.gates[gi]=g;saveLive();
@@ -2015,7 +2069,8 @@
       run();
     }});
   }
-  function jobAct(t,act,m,i,el){
+  function jobAct(t,act,m,i,el,card){
+    if(act==='part'){if(runs.has(t.id)||!card)return;t.part={title:card.title,details:card.details||'',files:card.files||[],by:card.by||'',n:card.n,round:card.round||0,at:card.kept?card.at:t.pipe?.at};delete t.newGoal;delete t.dropped;persist(t);paintPage();box.focus();return}
     if(act==='diff')return showDiff(m);if(act==='undo')return undoBuild(t,m);
     if(!runs.has(t.id))return jobAfter(t,act,i,el);
     const r=runs.get(t.id),W=r?.work,x=W?.tasks[i],chip=t.pipe?.tasks[i];if(!x||!chip||r.stopped)return;
@@ -2380,7 +2435,7 @@
     button(a.kind==='command'?'Run once':'Allow','',say('once'),true);return g;
   }
   function paintAsks(t){
-    const gate=runs.get(t.id)?.gate,list=t.msgs.flatMap(m=>(m.asks||[]).map(a=>[a,m])),sig=JSON.stringify([t.id,gate?.id,list.map(([a])=>a.run+a.id)]);
+    const gate=runs.get(t.id)?.gate,list=t.msgs.flatMap(m=>(m.asks||[]).map(a=>[a,m])),need=gate&&!gate.flow?needs(t,runs.get(t.id)):[],sig=JSON.stringify([t.id,gate?.id,need,need.length&&runs.get(t.id).work.tasks.map(x=>x.give?.id),list.map(([a])=>a.run+a.id)]);
     if(asksBox.dataset.sig===sig)return;asksBox.dataset.sig=sig;asksBox.hidden=!gate&&!list.length;
     // Cards that stay are kept, so a second question does not move the button you are about to press.
     const old=new Map([...asksBox.children].map(e=>[e.key,e])),want=[];
@@ -2391,7 +2446,7 @@
         const [no,yes]=$$('button',g),free=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.checked=isFree(t);free.className='cxFree';free.title=JOB_TIP;free.append(box,'Run every command without asking until it is done');g.append(free);
         no.onclick=()=>runs.get(t.id)?.stop(true);yes.onclick=async()=>{yes.disabled=true;if(box.checked!==isFree(t)){if(box.checked)await allowJob(t);else{keepFree(t,false);await freeJob(t,false)}}runs.get(t.id)?.gate?.done({ok:true})};
       }
-      want.push(g);
+      paintNeeds(g,t,runs.get(t.id),need);want.push(g);
     }
     for(const [a,m] of list){const key=a.run+a.id;let g=old.get(key);if(!g){g=askCard(a,m);g.key=key}want.push(g)}
     asksBox.replaceChildren(...want);
@@ -3020,7 +3075,7 @@
     const row=[...col.children].find(el=>el.msg&&el.getBoundingClientRect().bottom>top);
     if(row)reading.set(editorId,{id:row.msg.id,offset:row.getBoundingClientRect().top-top});
   }
-  Ghost.bind(box,'sandbox',()=>{const t=cur();return (t?.msgs||[]).slice(-24).filter(m=>m.text&&!m.streaming&&!m.event).map(m=>({role:m.who==='you'?'user':'agent',text:m.text,time:m.time}))},()=>!!T.active&&runs.has(T.active));
+  Ghost.bind(box,'sandbox',()=>{const t=cur();return (t?.msgs||[]).slice(-24).filter(m=>m.text&&!m.streaming&&!m.event).map(m=>({role:m.who==='you'?'user':'agent',text:m.text,time:m.time}))},()=>!!T.active&&(runs.has(T.active)||!!cur()?.part));
 
   // ---------- rendering: rows are built once and patched; streaming text renders at most every 90 ms ----------
   const memberOf=(t,m)=>members(t).find(x=>x.id===m.who)||m;
@@ -3127,7 +3182,7 @@
   const workShown=()=>!!workPane?.classList.contains('on')&&workPane.offsetParent!==null;
   const paintWork=t=>{if(!workPane)return;
     const live=(t?.msgs||[]).filter(m=>m.streaming).length,b=$('#workbadge');b.hidden=!live;if(b.textContent!==String(live))b.textContent=live;
-    if(t&&workPane.classList.contains('on'))window.teamView.board(workPane,t,{badge,busy:runs.has(t.id),edit:workEdit(t),act:(a,m,i,el)=>jobAct(t,a,m,i,el),others:id=>othersFor(t,id),show:id=>{const el=els.get('log|'+id)||els.get('p:'+t.msgs.find(m=>m.id===id)?.who+'|'+id);const still=root.classList.contains('still')||matchMedia('(prefers-reduced-motion:reduce)').matches;el?.scrollIntoView({block:'center',behavior:still?'instant':'smooth'});if(!still)el?.animate?.([{background:'rgba(var(--acc),.18)'},{background:'transparent'}],1400)}});
+    if(t&&workPane.classList.contains('on'))window.teamView.board(workPane,t,{badge,busy:runs.has(t.id),edit:workEdit(t),act:(a,m,i,el,x)=>jobAct(t,a,m,i,el,x),others:id=>othersFor(t,id),show:id=>{const el=els.get('log|'+id)||els.get('p:'+t.msgs.find(m=>m.id===id)?.who+'|'+id);const still=root.classList.contains('still')||matchMedia('(prefers-reduced-motion:reduce)').matches;el?.scrollIntoView({block:'center',behavior:still?'instant':'smooth'});if(!still)el?.animate?.([{background:'rgba(var(--acc),.18)'},{background:'transparent'}],1400)}});
     clearTimeout(workTick);if(live)workTick=setTimeout(()=>{if(showing()&&!document.hidden)paintWork(cur())},1000)};
   const paintDock=t=>{if(dock&&t&&!page.classList.contains('logOff')){if(!chatPane.classList.contains('on'));else if(t.msgs.length)show(dockFeed,dockCol,t.msgs,msgs=>window.teamView?.dock(dockCol,t,{badge,msgs}));else{dockFeed.win=null;window.teamView?.dock(dockCol,t,{badge})}paintWork(t)}};
   const pending=new Set();let drawTimer=0,drawWait=50;

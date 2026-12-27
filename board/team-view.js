@@ -358,14 +358,14 @@
     const c=make('section','tvCard tvJob');
     c.innerHTML='<header><button type="button" class="tvOpen" aria-expanded="false"><b></b></button><span class="tvRole" hidden></span><time></time></header><div class="tvWho"><span class="tvIco"></span><span></span></div><div class="tvNow"><i class="tvMark"></i><span></span></div><div class="tvSay" hidden></div><p class="tvAbout" hidden></p><div class="cxWork" hidden></div><div class="tvActs"><span class="tvDelta"></span><span class="sp"></span></div>';
     const acts=$('.tvActs',c);c._btn={};
-    for(const [k,l] of [['diff','Changes'],['retry','Try again'],['give','Give to…'],['skip','Leave out'],['drop','Remove'],['stop','Stop']]){const b=make('button','',l);b.type='button';b.dataset.act=k;c._btn[k]=b;acts.append(b)}
-    c.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)return c._act?.(b.dataset.act,c._m,c._i,b);if(e.target.closest('.tvOpen')){c._open=!c._open;c._paint()}});
+    for(const [k,l] of [['diff','Changes'],['part','Change this'],['retry','Try again'],['give','Give to…'],['skip','Leave out'],['drop','Remove'],['stop','Stop']]){const b=make('button','',l);b.type='button';b.dataset.act=k;c._btn[k]=b;acts.append(b)}
+    c.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)return c._act?.(b.dataset.act,c._m,c._i,b,c._x);if(e.target.closest('.tvOpen')){c._open=!c._open;c._paint()}});
     return c;
   }
   function paintJob(c,x,i,t,ctx,past){
-    const p=t.pipe,tasks=p.tasks,m=(t.msgs||[]).findLast(m=>m.role==='builder'&&!m.step&&m.time>=(p.at||0)&&m.task?.n===x.n&&(m.task.round||0)===(x.round||0));
+    const p=t.pipe,tasks=p.tasks,m=(t.msgs||[]).findLast(m=>m.role==='builder'&&!m.step&&m.time>=((x.kept?x.at:p.at)||0)&&!(x.kept&&m.time>=x.till)&&m.task?.n===x.n&&(m.task.round||0)===(x.round||0));
     const col=past?'done':column(x,p),live=col==='now'&&!!m?.streaming,steps=m?.steps||[],last=steps.at(-1),running=!!ctx.busy&&!past;
-    c._m=m;c._i=i;c._act=ctx.act;c._paint=()=>paintJob(c,x,i,t,ctx,past);
+    c._x=x;c._m=m;c._i=i;c._act=ctx.act;c._paint=()=>paintJob(c,x,i,t,ctx,past);
     flag(c,'s',live?'now':x.state==='held'||x.state==='failed'?'failed':col==='done'&&x.state!=='skip'?'ok':'todo');flag(c,'col',col);
     put($('.tvOpen b',c),one(x.title));$('.tvOpen',c).setAttribute('aria-expanded',String(!!c._open));$('.tvOpen',c).title=c._open?'Show less':'Show the details';
     const tag=$('.tvRole',c);tag.hidden=!x.round;put(tag,x.round?'Fix '+x.round:'');
@@ -375,7 +375,7 @@
     put($('time',c),live?mins(Date.now()-m.time):m&&x.state!=='todo'?m.stats||'':'');
     const checker=people(t).find(y=>y.id===t.team?.auditor)?.label||'The auditor';
     put($('.tvNow span',c),live?last&&last.ok===undefined?cap((window.tandemAI?.tool(m,kind(last)[0],true)||phrase(last,true))+' '+short(last),110):m.note||(m.text?'Writing the report':window.tandemAI?.verb(m)||'Thinking')
-      :x.state==='now'?'Starting':x.state==='held'?'Stopped. What should happen to it?':x.state==='failed'?cap(m&&wrong(m)||'Failed',140):x.state==='skip'?'Left out':x.state==='fix'?p.stage==='done'?'Passed after fixes':'Checked. '+checker+' asked for fixes'
+      :x.state==='now'?'Starting':x.state==='held'?'Stopped. What should happen to it?':x.state==='failed'?cap(m&&wrong(m)||'Failed',140):x.state==='skip'?'Left out':x.kept?'Made before this change':x.state==='fix'?p.stage==='done'?'Passed after fixes':'Checked. '+checker+' asked for fixes'
       :col==='done'?p.skip?.audit?'Done':'Passed the check':col==='check'?p.stage==='audit'?checker+' is checking it':['stopped','failed'].includes(p.stage)?'Built, not passed':p.skip?.audit?'Built':'Built. Waiting for the check':why(x,p,tasks,i));
     flag($('.tvNow',c),'s',live||x.state==='now'||col==='check'&&p.stage==='audit'?'now':x.state==='failed'||x.state==='held'?'failed':col==='done'&&x.state!=='skip'?'ok':'todo');
     const say=$('.tvSay',c),text=live&&!(last&&last.ok===undefined)?one(String(m.text||'').slice(-200)):'';say.hidden=!text||!!c._open;put(say,text);
@@ -383,8 +383,8 @@
     const wk=$('.cxWork',c);if(m&&c._open)work(wk,m,true);else wk.hidden=true;
     const files=!live&&Array.isArray(m?.files)?m.files:[],d=$('.tvActs .tvDelta',c);delta(d,sum(files,'add'),sum(files,'del'));
     const early=running&&x.state==='todo'&&['wait','build'].includes(p.stage),held=running&&x.state==='held',after=!ctx.busy&&!past&&!!ctx.act&&['failed','stopped'].includes(p.stage)&&['failed','held','todo','now'].includes(x.state),on=running&&live&&p.stage==='build',B=c._btn;
-    B.diff.hidden=!files.length||!!c._open;put(B.diff,files.length===1?'1 file':files.length+' files');B.diff.title='View changes';B.retry.hidden=!held&&!after;B.drop.hidden=!after;B.give.hidden=!after&&(!(early||held||on)||!ctx.others?.(m&&!early?m.who:x.by).length);B.skip.hidden=!(early||held);B.stop.hidden=!on;
-    for(const k of ['give','drop','skip','stop','retry','diff'])B[k].setAttribute('aria-label',B[k].textContent.replace('…',' another AI')+': '+one(x.title));
+    B.diff.hidden=!files.length||!!c._open;put(B.diff,files.length===1?'1 file':files.length+' files');B.diff.title='View changes';B.part.hidden=!!ctx.busy||!ctx.act||p.stage!=='done'||!['ok','fix'].includes(x.state);B.part.title='Say what should be different here. The rest stays as it is.';B.retry.hidden=!held&&!after;B.drop.hidden=!after;B.give.hidden=!after&&(!(early||held||on)||!ctx.others?.(m&&!early?m.who:x.by).length);B.skip.hidden=!(early||held);B.stop.hidden=!on;
+    for(const k of ['give','drop','skip','stop','retry','diff','part'])B[k].setAttribute('aria-label',B[k].textContent.replace('…',' another AI')+': '+one(x.title));
     $('.tvActs',c).hidden=Object.values(B).every(b=>b.hidden);
     return col;
   }
@@ -395,7 +395,7 @@
     }
     const p=t.pipe,rows=[...(p.past||[]).map((x,i)=>({x,i,past:true})),...p.tasks.map((x,i)=>({x,i,past:false}))],lists=new Map(COLS.map(([k])=>[k,[]])),keep=new Set();
     for(const {x,i,past} of rows){
-      const key=(p.at||0)+':'+(x.round||0)+':'+x.n;keep.add(key);let c=b.jobs.get(key);if(!c){c=jobCard(ctx);b.jobs.set(key,c)}
+      const key=((x.kept?x.at:p.at)||0)+':'+(x.round||0)+':'+x.n;keep.add(key);let c=b.jobs.get(key);if(!c){c=jobCard(ctx);b.jobs.set(key,c)}
       lists.get(paintJob(c,x,i,t,ctx,past)).push(c);
     }
     for(const k of b.jobs.keys())if(!keep.has(k))b.jobs.delete(k);

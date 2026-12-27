@@ -52,7 +52,7 @@ function teamRun(v) {
   });
   const card = (x, i) => ({
     ...task(x), n: count(x.n) || i + 1, round: count(x.round),
-    state: states.includes(x.state) ? x.state : 'todo', ...(x.by ? { by: str(x.by, 260) } : {})
+    state: states.includes(x.state) ? x.state : 'todo', ...(x.by ? { by: str(x.by, 260) } : {}), ...(x.kept === true ? { kept: true, at: count(x.at), till: count(x.till) } : {})
   });
   return {
     goal: str(v.goal, 16000), at: count(v.at), stage: stages.includes(v.stage) ? v.stage : 'stopped',
