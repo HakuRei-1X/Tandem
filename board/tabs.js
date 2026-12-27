@@ -1655,7 +1655,7 @@
       why=m.error?m.error:help?help[1].slice(0,200)||'It asked for help.':t.cwd&&toolMode(t,a)==='edit'&&CHANGES.test(text)&&/\b(file|page|code|app|button|bug|function|script|style|css|html|test)/i.test(text)&&!wrote?'It changed nothing.':'';
       if(!why){m.saved=true;persist(t);return}
     }
-    note(t,b.label+' takes over. '+why);await turn(t,b,text+(m?'\n\n['+a.label+' tried this first and could not finish it: '+why+']'+(m.text?'\n'+m.text.slice(0,3000):'')+(m.files?.length?'\nIt changed: '+m.files.map(f=>f.path).join(', ')+'. Check that first.':''):''),r,null,add);
+    note(t,b.label+' takes over. '+why);await turn(t,b,text+(m?'\n\n['+a.label+' tried this first and could not finish it: '+why+']'+(m.text?'\n'+m.text.slice(0,3000):'')+(m.files?.length?'\nIt changed: '+few(m.files.map(f=>f.path))+'. Check that first.':''):''),r,null,add);
   }
   // ---------- team: plan, build, audit ----------
   const teamApi=b=>post('/team',b).then(r=>r.json());
@@ -1714,6 +1714,8 @@
   setInterval(()=>{const q=window.tandemQuiet||0;for(const [id,r] of runs){const t=tab(id);if(!t||!r.live||!(t.pipe||t.flow))continue;for(const m of t.msgs){if(!m.streaming||!(m.role||m.step)||m.asks?.length)continue;
     const ctl=r.by.get(m.id),s=m.steps?.at(-1),works=s&&s.ok===undefined||m.subs?.some(h=>h.state==='run'||!h.end)||m.note,min=works?45:m.provider==='local'?10:5;
     if(ctl&&!ctl.signal.aborted&&Date.now()-(m.heard||m.time)>(q||min*60000)){ctl.one=true;ctl.sick='No sign of life for '+min+' minutes, so it was stopped.';ctl.abort()}}}},window.tandemQuiet?300:15000);
+  // The files nearest to the top first: those are the ones somebody wrote by hand.
+  const few=(list,most=15)=>{const l=(Array.isArray(list)?list:String(list||'').split(', ')).filter(Boolean);if(l.length<=most)return l.join(', ');const deep=p=>p.split('/').length;return [...l].sort((a,b)=>deep(a)-deep(b)).slice(0,most).join(', ')+' and '+(l.length-most)+' more files'};
   async function teamRun(t,goal,r,pics,own){
     const L=r.live,V=window.teamView,crowd=L.members,by=id=>crowd.find(m=>m.id===id),team=structuredClone(L.setup),lead=by(team.planner),audit=by(team.auditor),crew=team.builders.map(by);
     if(!teamOk(team,crowd))throw Error('Choose a model for every role in the Work tab first.');
@@ -1771,7 +1773,7 @@
       for(let n=0;n<2&&!m.error&&!r.stopped;n++){
         const q=m.text,ask=(mentioned(t,q,true)||[]).filter(x=>x.id!==b.id&&(q.includes('?')||extra.role!=='builder'||x.id!==team.auditor)).slice(0,3);if(!ask.length||(r.autos||0)>=MAX_AUTO)return m;let got='';
         for(const x of ask){r.autos=(r.autos||0)+1;const a=await turn(t,x,m.label+' is working in the team and asks you something. Answer only that, and do not edit files:\n'+q.slice(0,6000),r,null,{ask:m.id,look:true});if(r.stopped)return m;got+='\n\n'+x.label+': '+(a.error?'(no answer: '+a.error+')':a.text.slice(0,4000))}
-        m=await turn(t,b,m.prompt.split('\n\n[You asked]\n')[0]+'\n\n[You asked]\n'+q.slice(0,3000)+'\n\n[Their answers]'+got+'\n\nCarry on where you stopped and finish your part.',r,null,extra);
+        m=await turn(t,b,m.prompt.split('\n\n[You asked]\n')[0]+'\n\n[You asked]\n'+q.slice(0,3000)+'\n\n[Their answers]'+got+'\n\n[What to do now]\nThis is not the same task again: you have your answer. Where it differs from your task, the answer counts. If it tells you to do something, do it now, then finish your part and report.',r,null,extra);
       }
       return m;
     };
@@ -1832,7 +1834,7 @@
           const mine={role:'builder',dir:checker,task:{n:i+1,of:tasks.length,title:x.title,details:x.details,from,round},...(snap.hash?{before:snap.hash}:{}),cwd:t.cwd};
           m=await turn(t,b,skill('builder')+await useSkills('w:'+b.id,x.title+'\n'+x.details)+'\n\n[Goal]\n'+goal.slice(0,3000)+notes()+'\n\n[Your task, '+(i+1)+' of '+tasks.length+', from '+from+']\n'+x.title+'\n'+x.details+(x.files.length?'\nFiles: '+x.files.join(', '):'')+(x.again?'\n\n[Someone started this task before you and was stopped]\nIts files may be half done, or already finished. Read them first, then do only what is still missing. If nothing is missing, change nothing and say so in your report.':'')
             +(near.length?'\n\n[Being built by others right now. Do not touch these files]\n'+near.map(y=>y.title+': '+y.files.join(', ')).join('\n'):'')
-            +(reports.length?'\n\n[Already done]\n'+reports.map(y=>y.title+': '+(y.files||'no file changes')).join('\n'):'')+where()+SPOTS+HELP(b),r,null,mine);m=await consult(b,m,mine);
+            +(reports.length?'\n\n[Already done]\n'+reports.map(y=>y.title+': '+(few(y.files)||'no file changes')).join('\n'):'')+where()+SPOTS+HELP(b),r,null,mine);m=await consult(b,m,mine);
           // Small models sometimes report work they did not do. Send them back once.
           const wrote=()=>[...m.steps,...(m.subs||[]).flatMap(h=>h.log||[])].some(q=>q.ok&&/^(edit|multiedit|write|notebookedit)$/i.test(q.tool||''));
           if(!m.error&&!r.stopped&&['local','cloud'].includes(b.provider)&&x.files.length&&!looksOnly(b)&&!wrote()){await turn(t,b,m.prompt+'\n\n[Your last try changed no files]\nUse the Write or Edit tool now to make '+x.files.join(', ')+'. Then report.',r,m,{role:'builder'});if(!m.error&&!r.stopped&&!wrote())note(t,b.label+' changed no files after a retry. It may not be able to use tools.')}
@@ -1860,13 +1862,13 @@
         persist(t);stage('build');if(r.stopped)return;
       }
       if(!changed&&reports.every(x=>/^(FAILED|LEFT OUT)/.test(x.text))){note(t,reports.some(x=>x.text.startsWith('FAILED'))?'No task finished and no files changed, so there is nothing to audit.':'Every task was left out, so there is nothing to audit.');return stage('failed')}
-      const done=reports.map((x,i)=>(i+1)+'. '+x.title+' ('+x.who+')\nFiles changed: '+(x.files||'none')+'\n'+x.text).join('\n\n');edits={patch:'',n:0};
+      const done=reports.map((x,i)=>(i+1)+'. '+x.title+' ('+x.who+')\nFiles changed: '+(few(x.files)||'none')+'\n'+x.text).join('\n\n');edits={patch:'',n:0};
       if(!await extras('audit',done))return;patch+=edits.patch;
       const again=(list,first=[])=>{bonus++;tasks=[...first,...later(list,first.length)];from='the user'};
       if(!audit){await finish(done);const x=await sync(true);if(r.stopped||t.pipe.stage==='failed'||!x.list.length)return;again(x.list);continue}
       stage('audit');
       const ei=r.apis++,saw=ei in L.api?L.api[ei]:await eyes(t,reports.flatMap(x=>x.files?x.files.split(', '):[]));if(leaving)return new Promise(()=>{});L.api[ei]=saw;saveLive();if(r.stopped)return;
-      let m=await relay(t,r,crowd,audit,skill('auditor')+await useSkills('auditor',goal)+'\n\n[Team audit. Do not edit files.]\nGoal from the user:\n'+goal.slice(0,4000)+'\n\n[Builder reports]\n'+reports.map((x,i)=>(i+1)+'. '+x.title+' ('+x.who+')\nFiles changed: '+(x.files||'none')+'\n'+x.text).join('\n\n').slice(0,9000)+notes()+'\n\n[Changes]\n'+(patch?patch.slice(0,10000)+(patch.length>10000?'\n[trimmed: read the files for the rest]':''):blind?'not recorded this time: read the files themselves':'none')+saw+where()+'\n\nReview the work. Go by what you can check, not by what the reports say: a task counts as done only when its result is really there and works. Start from the changes above and read only what you need around them, not the whole project. Then write a line with VERDICT: PASS or VERDICT: FIX. For FIX, also list the fixes. '+(AUTO?'Ask for a fix only when something is broken or the goal is not met. Mention small things without asking for a fix. ':'')+'Reply in under 15 lines, not counting the tasks block. '+TASKS,{role:'auditor',dir:'You'},{last:team.builders});
+      let m=await relay(t,r,crowd,audit,skill('auditor')+await useSkills('auditor',goal)+'\n\n[Team audit. Do not edit files.]\nGoal from the user:\n'+goal.slice(0,4000)+'\n\n[Builder reports]\n'+reports.map((x,i)=>(i+1)+'. '+x.title+' ('+x.who+')\nFiles changed: '+(few(x.files)||'none')+'\n'+x.text).join('\n\n').slice(0,9000)+notes()+'\n\n[Changes]\n'+(patch?patch.slice(0,10000)+(patch.length>10000?'\n[trimmed: read the files for the rest]':''):blind?'not recorded this time: read the files themselves':'none')+saw+where()+'\n\nReview the work. Go by what you can check, not by what the reports say: a task counts as done only when its result is really there and works. Start from the changes above and read only what you need around them, not the whole project. Then write a line with VERDICT: PASS or VERDICT: FIX. For FIX, also list the fixes. '+(AUTO?'Ask for a fix only when something is broken or the goal is not met. Mention small things without asking for a fix. ':'')+'Reply in under 15 lines, not counting the tasks block. '+TASKS,{role:'auditor',dir:'You'},{last:team.builders});
       if(r.stopped)return;if(m.error)return stage('failed');
       let v=V.verdict(m.text);tasks=deal(V.parseTasks(m.text));found(m.text,tasks);remembers(t,'auditor',m.text);
       // Small models forget the verdict line. A list of fixes says it as well; without one the auditor is asked once more.
@@ -1874,6 +1876,12 @@
       if(!v){
         m=await turn(t,by(m.who)||audit,m.prompt+'\n\n[Your review]\n'+m.text.slice(0,6000)+'\n\n[It has no verdict]\nWrite the line VERDICT: PASS or VERDICT: FIX now. For FIX, add the tasks block.',r,null,{role:'auditor',dir:'You'});
         if(r.stopped)return;if(m.error)return stage('failed');v=V.verdict(m.text);tasks=deal(V.parseTasks(m.text));if(!v&&tasks.length)v='fix';
+      }
+      // It wants fixes but gave no list the team can work from: asked once more, and else its review is the task.
+      if(v==='fix'&&!tasks.length){
+        const said=m.text;m=await turn(t,by(m.who)||audit,'[Team audit. Do not edit files.]\nGoal from the user:\n'+goal.slice(0,3000)+'\n\n[Your review]\n'+said.slice(-8000)+'\n\n[Your review asks for fixes, but has no tasks block, so nobody can make them]\nDo not check anything again. Write only the line VERDICT: FIX and the fixes from your review. '+TASKS,r,null,{role:'auditor',dir:'You'});
+        if(r.stopped)return;tasks=m.error?[]:deal(V.parseTasks(m.text));if(!m.error&&V.verdict(m.text)==='pass')v='pass';
+        if(v==='fix'&&!tasks.length)tasks=deal([{title:'Fix what the audit found',details:said.slice(-6000),files:[]}]);
       }
       const more=await sync(true);if(r.stopped)return;if(more.list.length){again(more.list,v==='pass'?[]:tasks);m.dir=names;continue}
       t.pipe.next=v==='pass'?[]:tasks.map(({title,details,files,after,give})=>({title,details,files,...(after?.length?{after}:{}),...(give?{who:give.id}:{})}));

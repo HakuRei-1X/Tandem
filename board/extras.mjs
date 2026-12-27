@@ -84,6 +84,7 @@ export function extraEvent(provider,o){
 }
 // ---------- what an edit changed, line by line, so a chat can show it next to the old code ----------
 const MOSTDIFF=20000;
+export const fits=(s,max=20000)=>{s=String(s);if(s.length<=max)return s;const head=Math.floor(max*.55),tail=max-head-60;return s.slice(0,head)+'\n[… a part in the middle was left out here …]\n'+s.slice(-tail)};
 // Changes between two lists of lines as [' '|'-'|'+', line].
 function compare(a,b){
   let s=0;while(s<a.length&&s<b.length&&a[s]===b[s])s++;
@@ -164,7 +165,7 @@ export function extraPrompt(b,local='',again=false){
     context?(again?'[New in the conversation since your last reply]\n':'[Conversation so far]\n')+context+'\n[End of conversation]':'',
     again?'[You still have everything you read earlier in this session. Answer from it. Open a file again only when it changed or you need a part you have not seen yet.]':'',
     again&&Array.isArray(b.moved)&&b.moved.length?'[Files changed since your last reply. Read them again before you rely on them]\n'+b.moved.filter(x=>typeof x==='string').slice(0,40).map(x=>x.slice(0,200)).join('\n'):'',
-    (group?'[Your turn]\n':'[Latest message from the user]\n')+String(b.text).slice(0,20000)+(b.older||'')].filter(Boolean).join('\n\n');
+    (group?'[Your turn]\n':'[Latest message from the user]\n')+fits(b.text)+(b.older||'')].filter(Boolean).join('\n\n');
 }
 
 // A place of its own for each chat's temporary files, which its models may open again. Unused ones go after three days.

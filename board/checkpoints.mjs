@@ -19,7 +19,7 @@ const idOf = cwd => path.basename(dirFor(cwd), '.git');
 const skip = new Map(); // cwd -> reason (too broad, no git, too slow)
 const queues = new Map(); // shadow dir -> promise chain
 const EXCLUDE = ['.git/', 'node_modules/', '.venv/', 'venv/', '__pycache__/', '.next/', 'dist/', 'build/', 'out/', 'target/', 'bin/Debug/', 'obj/',
-  '*-profile/', 'webview-data/', 'attachment-cache/', 'wall-cache/', 'checkpoints/', '*.gguf', '*.safetensors', '*.ckpt', '*.pt', '*.onnx', '*.bin',
+  '*-profile/', 'webview-data/', '**/Default/Extensions/', '**/Default/Cache/', '**/Default/Code Cache/', '**/Default/Service Worker/', '**/Default/GPUCache/', 'ShaderCache/', 'GrShaderCache/', 'GraphiteDawnCache/', 'component_crx_cache/', 'BrowserMetrics/', 'attachment-cache/', 'wall-cache/', 'checkpoints/', '*.gguf', '*.safetensors', '*.ckpt', '*.pt', '*.onnx', '*.bin',
   '*.exe', '*.dll', '*.msi', '*.zip', '*.7z', '*.rar', '*.tar', '*.gz', '*.iso', '*.mp4', '*.mkv', '*.mov', '*.avi', '*.wav', '*.mp3', '*.psd', '*.blend',
   '*.blend1', '*.blend2', '*.psb', '*.webm', '*.m4v', '*.mxf', '*.flac', '*.aif', '*.aiff', '*.m4a', '*.ogg', '*.kra', '*.clip', '*.aep', '*.prproj', '*.drp', '*.c4d', '*.max', '*.ma', '*.mb', '*.ztl', '*.zpr', '*.spp', '*.mogrt', '*.veg', '*.fcpxml', '.tandem/', '*.tandem-back',
   '*.log', '*.tmp', 'Thumbs.db', 'desktop.ini'];

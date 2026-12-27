@@ -1,0 +1,15 @@
+// A team whose work made hundreds of files: a worker still hears the answer to its question, and "VERDICT: FAIL" leads to a fix round. node longteam.mjs <port>
+import {start} from './launch.mjs';import {open} from './page.mjs';import fs from 'node:fs';import path from 'node:path';import {pathToFileURL} from 'node:url';const {fits}=await import(pathToFileURL(path.resolve(process.env.TFROM||'..','board/extras.mjs')));
+let n=0,bad=0;const ok=(v,l,x='')=>{v?n++:bad++;console.log((v?'PASS ':'FAIL ')+l+(v?'':' '+(JSON.stringify(x)||'').slice(0,1200)))},sl=ms=>new Promise(r=>setTimeout(r,ms));
+if(fits){const l='A'.repeat(30000)+'THE END',c=fits(l);ok(fits('short')==='short'&&c.length<=20000&&c.startsWith('AAA')&&c.endsWith('THE END')&&/left out here/.test(c),'too long: the middle goes, the end stays',c.length)}else ok(false,'too long: the middle goes, the end stays');
+const t=await start({port:+process.argv[2]}),p=await open(t,{width:1500,height:900}),cur='tandemTabs.find(tandemTabs.active)',M=(m,l)=>({id:'claude|'+m,kind:'model',provider:'claude',model:m,label:l});
+try{await p.waitFor('window.tandemTabs&&tandemTabs.active&&TOKEN');await sl(800);
+  await p.eval(`(()=>{tandemTabs.newChat();const t=${cur};tandemTabs.setMembers(t,${JSON.stringify([M('claude-opus-5-6','Opus 5.6'),M('claude-sonnet-5-6','Sonnet 5.6'),M('claude-haiku-5-5','Haiku 5.5')])});t.cwd=${JSON.stringify(t.project)};t.tools='edit';t.mode='team';t.team={planner:'claude|claude-opus-5-6',builders:['claude|claude-sonnet-5-6'],auditor:'claude|claude-haiku-5-5',approve:false,fixes:'auto'};tandemTabs.persist(t);tandemTabs.paint()})()`);await sl(300);
+  await p.click('.cxComposer textarea');await p.type('','MANYJOB make it');await p.key('Enter');await sl(800);await p.waitFor('!tandemTabs.kit.runs.has(tandemTabs.active)',70000);
+  const msgs=await p.eval(cur+'.msgs.map(m=>[m.label,m.role||"",m.text.slice(0,160),m.files?.length||0,m.error||""])'),calls=t.calls().filter(c=>c.prompt),heard=calls.filter(c=>c.prompt.includes('[You asked]')||c.prompt.includes('GOLDENANSWER'));
+  ok(msgs.some(m=>m[3]>=150),'the first task made very many files',msgs);ok(heard.some(c=>c.prompt.includes('GOLDENANSWER')&&/the answer counts/.test(c.prompt)),'the worker gets the answer, and is told it counts',msgs);ok(msgs.filter(m=>/should I make it/.test(m[2])).length===1,'so it asks only once',msgs);
+  ok(calls.every(c=>c.prompt.length<26000)&&calls.some(c=>/and \d+ more files/.test(c.prompt)),'long file lists are shortened',calls.map(c=>c.prompt.length));
+  ok(['task1.txt','task2.txt','task3.txt'].every(f=>fs.existsSync(path.join(t.project,f))),'FAIL without a list still leads to the fix',msgs);ok(await p.eval(cur+'.pipe?.stage')==='done','and the team finishes by itself',[await p.eval(cur+'.pipe?.stage'),msgs.slice(-4)]);
+  await p.screenshot('shots/longteam.png');ok(!p.errors.length,'no errors on the page',p.errors);
+}catch(e){ok(false,'stopped',e.message);await p.screenshot('shots/fail-longteam.png').catch(()=>{})}
+await p.close();await t.stop();console.log(n+' passed, '+bad+' failed');process.exit(bad?1:0);

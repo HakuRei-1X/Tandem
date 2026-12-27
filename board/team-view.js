@@ -75,9 +75,9 @@
     }
     return pick;
   }
-  const VERDICT=/^[\s>*_#-]*VERDICT[\s*_]*:[\s*_]*(PASS|FIX)(?:ED|ES)?\b[*_]*/i;
+  const VERDICT=/^[\s>*_#-]*VERDICT[\s*_]*:[\s*_]*(PASS|FIX|FAIL|REJECT|NEEDS?[ _-]FIX)(?:ED|ES|S|URE)?\b[*_]*/i;
   function verdict(text){
-    let v='';for(const line of String(text??'').split('\n')){const m=line.match(VERDICT);if(m)v=m[1].toLowerCase()}
+    let v='';for(const line of String(text??'').split('\n')){const m=line.match(VERDICT);if(m)v=/^pass$/i.test(m[1])?'pass':'fix'}
     return v;
   }
   // done: the reply has ended, so a cut-off list is shown as far as it goes.

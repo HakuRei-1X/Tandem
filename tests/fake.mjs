@@ -23,7 +23,7 @@ async function turn(prompt,{canEdit,model,t,tool,askPermission}){
   if(flag('SLOW'))await sleep(5000);
   let ill='';try{ill=JSON.parse(fs.readFileSync(path.join(STATE,'sick.json'),'utf8'))[model]||''}catch{}
   if(ill==='limit')throw Error('You have hit your weekly limit, usage limit reached');if(ill==='loop')for(let i=0;i<9;i++)await tool('Read',{file_path:path.join(cwd,'readme.txt')},true);if(ill==='mute')await sleep(60000);if(ill==='fail')for(let i=0;i<14;i++)await tool('Glob',{pattern:'x'+i},false);
-  if(flag('FAIL'))throw Error('Scripted error');
+  if(flag('FAIL')&&!/MANYJOB/.test(prompt))throw Error('Scripted error');
   let text;
   if(/You keep a small memory/.test(prompt)){const talk=prompt.split('[Conversation]')[1],f=[...talk.matchAll(/USER: .*?KEEP (\w+) ([^\n]+)/g)].map(m=>({text:m[2],about:m[1]})),rm=[...talk.matchAll(/USER: .*?DROP (\w+)/g)].map(m=>(prompt.match(new RegExp('^(\\w{4,6}) \\(\\w+\\) .*'+m[1],'m'))||[])[1]).filter(Boolean);text='Sure!\n'+JSON.stringify({add:f,remove:rm})}
   else if(/SHOWIT (\S+)/.test(s))text='Here it is.\n\nSHOW: '+s.match(/SHOWIT (\S+)/).pop();
@@ -34,9 +34,16 @@ async function turn(prompt,{canEdit,model,t,tool,askPermission}){
   else if(/MAKEPAGE/.test(s)&&role==='builder'){const f=path.join(cwd,'index.html');fs.writeFileSync(f,'<meta name=viewport content="width=device-width"><h1>Team '+Date.now()+'</h1><button onclick="nope.go()">Press</button>');await tool('Write',{file_path:f,content:'x'},true);text='I built it.'}
   else if(s.includes('[This is a question, not a job]'))text='You press the button.\n\n'+fence(PLAN); // A model that plans anyway.
   else if(s.includes('[The user sends this while the team is working')){const w=s.split('\n\n[')[0].split('\n').at(-1);text=/^(why|what is|how long|is it)/i.test(w)?'It is still being made.':/JUSTKNOW/.test(w)?'Noted.\n\n'+fence([]):/PLAINWISH/.test(w)?'I will do that.':'I will add it.\n\n'+fence([{title:'Extra '+w.slice(0,30),details:w,files:['extra.txt']}])}
+  // A job that makes very many files, a worker who asks, and an auditor who says FAIL without a list.
+  else if(/MANYJOB/.test(s)&&/asks you something\. Answer only that/.test(s))text='Yes. GOLDENANSWER: do it.';
+  else if(/MANYJOB/.test(s)&&role==='planner')text='Here is the plan.\n\n'+fence([PLAN[0],{...PLAN[1],after:[1]}]);
+  else if(/MANYJOB/.test(prompt)&&/has no tasks block, so nobody can make them/.test(prompt))text='VERDICT: FIX\n\n'+fence([{title:'Create task3.txt',details:'Create task3.txt in the project folder with one line of text.',files:['task3.txt']}]);
+  else if(/MANYJOB/.test(s)&&role==='auditor')text=fs.existsSync(path.join(cwd,'task3.txt'))?'All there.\nVERDICT: PASS':'Must fix: task3.txt is missing. MANYJOB\nVERDICT: FAIL';
+  else if(/MANYJOB/.test(s)&&role==='builder'&&/task2\.txt/.test(s.split('[Your task')[1]?.slice(0,200)||'')&&!s.includes('GOLDENANSWER')&&!fs.existsSync(path.join(cwd,'task2.txt'))&&(askedLong()<3))text='MANYJOB @Opus 5.6 should I make it?';
   else if(role==='planner'){await tool('Glob',{pattern:'**/*'},true);text=/\bFORGOTTASKS\b/.test(s)&&!s.includes('[It has no tasks block')?'My plan: make one file. Do you approve it?':/\bNOTASKS\b/.test(s)?'No code changes are needed.':'Here is the plan.\n\n'+fence(PLAN)}
   else if(role==='auditor'){await tool('Read',{file_path:path.join(cwd,'task1.txt')},fs.existsSync(path.join(cwd,'task1.txt')));text=audit(s)}
   else if(role==='builder'){
+    if(/MANYJOB/.test(s)&&/task1\.txt/.test(s.split('[Your task')[1]?.slice(0,200)||'')){const d=path.join(cwd,'many');fs.mkdirSync(d,{recursive:true});for(let i=0;i<200;i++)fs.writeFileSync(path.join(d,'a-long-name-that-fills-the-message-'+'x'.repeat(60)+'-'+i+'.txt'),'x')}
     if(/\bRISKYJOB\b/.test(s)&&askPermission)await askPermission('rm -r old');
     // The task names its file; prefer a "Task" section over the overall goal above it.
     const names=[...s.matchAll(/\b(task\d+\.txt)\b/g)].map(m=>m[1]),name=(s.match(/\btask\b[^\n]*?\b(task\d+\.txt)\b/i)||[])[1]||names[0]||'built.txt',file=path.join(cwd,name);
@@ -48,6 +55,7 @@ async function turn(prompt,{canEdit,model,t,tool,askPermission}){
   for(const w of text.match(/[\s\S]{1,24}/g)||[]){await t(w);await sleep(12)}
   return text;
 }
+function askedLong(){const f=path.join(STATE,'longasked');let n=0;try{n=+fs.readFileSync(f,'utf8')}catch{}fs.writeFileSync(f,String(n+1));return n}
 function toolsEnv(){try{return JSON.parse(val('--mcp-config')).mcpServers.tandem.env}catch{return codexTools}}
 let codexTools=null;
 function askTandem(){const e=toolsEnv(),data=JSON.stringify({agent:e.TANDEM_TOOLS_AGENT,tool:'ask_user',args:{questions:[{question:'Which color?',options:[{label:'Red'},{label:'Blue'}]}]}});
