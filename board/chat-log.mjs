@@ -28,7 +28,7 @@ function flow(v, ok) {
 function flowRun(v) {
   if (!v || typeof v.goal !== 'string') return undefined;
   const pick = (o, f) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k]) => FID.test(k)).slice(0, 12).map(([k, x]) => [k, f(x)]).filter(([, x]) => x));
-  return { goal: v.goal.slice(0, 12000), at: +v.at || 0, stage: ['run', 'done', 'failed', 'stopped'].includes(v.stage) ? v.stage : 'stopped', state: pick(v.state, x => ['todo', 'now', 'ok', 'failed', 'skip'].includes(x) && x), did: pick(v.did, x => x && typeof x.text === 'string' && { text: x.text.slice(0, 8000), ...(['pass', 'fix'].includes(x.verdict) ? { verdict: x.verdict } : {}) }) };
+  return { ...(v.base && typeof v.base.goal === 'string' ? { base: { goal: v.base.goal.slice(0, 3000), asked: (Array.isArray(v.base.asked) ? v.base.asked : []).filter(x => typeof x === 'string').slice(-6).map(x => x.slice(0, 800)), tasks: [] } } : {}), goal: v.goal.slice(0, 12000), at: +v.at || 0, stage: ['run', 'done', 'failed', 'stopped'].includes(v.stage) ? v.stage : 'stopped', state: pick(v.state, x => ['todo', 'now', 'ok', 'failed', 'skip'].includes(x) && x), did: pick(v.did, x => x && typeof x.text === 'string' && { text: x.text.slice(0, 8000), ...(['pass', 'fix'].includes(x.verdict) ? { verdict: x.verdict } : {}) }) };
 }
 // Skills and memory of one agent in the team. Key: planner, auditor, w:<worker> or s:<your own role>.
 function kits(v) {

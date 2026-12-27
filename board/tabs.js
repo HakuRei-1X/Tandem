@@ -1343,7 +1343,7 @@
     const hello=/^(?:hi+|hello|hey+|yo|sup|thanks?|thank you|thx|ty|good (?:morning|afternoon|evening|night|job|work)|nice|great|cool|ok(?:ay)?)\b/i.test(text.replace(/^\s*(?:@\S+\s+)+/,''))&&text.trim().split(/\s+/).length<=6;
     const lead=t.mode==='team'&&!targets&&!hello&&!asks(text)&&mentioned(t,text),named=lead&&lead.length===1&&lead[0].id===t.team?.planner&&t.team.builders?.length?null:mentioned(t,text);
     if(t.mode==='team'&&!t.cwd&&!targets&&!named){box.value=text;box.dispatchEvent(new Event('input'));askFolder($('.cxFolder',page)).then(ok=>{if(ok&&T.active===t.id&&box.value===text){box.value='';box.dispatchEvent(new Event('input'));send(t,text,force,targets,pics,job)}});return}
-    const team=t.mode==='team'&&!targets&&!named;if(team&&!job)job=goOn(t,text);const all=!targets&&!named;
+    const team=t.mode==='team'&&!targets&&!named;if(team&&!job){job=goOn(t,text);if(!job&&!t.newGoal){const base=madeBy(t);if(base)job={base}}}delete t.newGoal;const all=!targets&&!named;
     const picked=team||targets||mentioned(t,text)?[]:window.tandemPlugs?.named(text)||[],has=picked.length?targetsOf(t).filter(m=>picked.some(i=>window.tandemPlugs.can(m,i))):[];
     targets=team?[members(t).find(m=>m.id===(t.team.planner||t.team.builders[0]))]:targets||mentioned(t,text)||(has.length?has:targetsOf(t));
     if(t.name==='New chat'){t.name=window.tandemNames?.from(text)||strip(text).slice(0,48).trim()||'Chat';if(window.tandemNames)setTimeout(()=>window.tandemNames.better(t),4000)}
@@ -1351,12 +1351,25 @@
     t.msgs.push({id:uid('m'),time:Date.now(),who:'you',label:'You',text,to,...(pics?.length?{pics,shots:pics.map(p=>({thumb:p.thumb,...(p.still?{still:true}:{})}))}:{})});persist(t);
     start(t,{text,targets,rounds:all&&!team&&t.talk&&t.type==='group'?t.rounds||2:0,team,pics,...job});
   }
+  // What the team made, for a message that comes after it: that message changes this work, it does not start over.
+  const MADE='\n\n[Finished work]\n';
+  function madeBy(t){
+    if(t.mode!=='team')return;
+    if(t.team?.flow?.on){const f=t.flow,b=f?.base;return f?.goal&&f.stage==='done'?{goal:(b?.goal||f.goal).slice(0,3000),asked:[...(b?.asked||[]),...(b?[f.goal.slice(0,800)]:[])].slice(-6),tasks:[]}:undefined}
+    const p=t.pipe,b=p?.base;if(!p?.goal||!p.tasks?.length||!['done','stopped','failed'].includes(p.stage))return;
+    const line=x=>({title:x.title,who:x.who||'',files:few(x.files||[],8),...(undone(x)?{open:true}:{})}),seen=t.msgs.findLast(m=>m.role==='auditor'&&m.text&&!m.error&&m.time>=(p.at||0));
+    return {goal:(b?.goal||p.goal).slice(0,3000),asked:[...(b?.asked||[]),...(b?[p.goal.slice(0,800)]:[])].slice(-6),tasks:[...(b?.tasks||[]),...(p.past||[]).filter(x=>x.state!=='skip').map(x=>line({...x,state:'ok'})),...p.tasks.filter(x=>x.state!=='skip').map(line)].slice(-24),
+      ...(p.stage==='done'?{}:{open:true}),...(seen?{check:noTasks(seen.text).slice(0,1500)}:{})};
+  }
+  const madeText=b=>MADE+(b.open?'The team worked on this before. Not everything is finished.':'The team already finished this.')+' What it was about:\n'+b.goal+(b.asked.length?'\n\nChanged after that:\n'+b.asked.map(x=>'- '+x.replace(/\s+/g,' ')).join('\n'):'')
+    +(b.tasks.length?'\n\nWho made what:\n'+b.tasks.map(x=>'- '+x.title+(x.who?' ('+x.who+')':'')+(x.files?': '+x.files:'')+(x.open?' [not finished]':'')).join('\n'):'')+(b.check?'\n\nThe last check said:\n'+b.check:'')
+    +'\n\n[Change it, do not start over]\nThe user\'s message is about this work. Start from the files as they are now and change only what the message names. Everything else stays exactly as it is, also its style and how it works. Only when the message is clearly about something else is it new work.';
   // "Continue" after a team stopped: the same goal, and only what is left of it.
   function goOn(t,text){
-    if(t.team?.flow?.on){const f=t.flow;return f?.goal&&['failed','stopped'].includes(f.stage)&&/^(?:please\s+|ok(?:ay)?[\s,]+)?(?:(?:continue|carry on|go on|keep going|resume)\b[^\n]{0,50}|fix(?: it| them)?[.!]*)$/i.test(text.trim())?{goal:f.goal,again:f.did}:undefined}
+    if(t.team?.flow?.on){const f=t.flow;return f?.goal&&['failed','stopped'].includes(f.stage)&&/^(?:please\s+|ok(?:ay)?[\s,]+)?(?:(?:continue|carry on|go on|keep going|resume)\b[^\n]{0,50}|fix(?: it| them)?[.!]*)$/i.test(text.trim())?{goal:f.goal,again:f.did,...(f.base?{base:f.base}:{})}:undefined}
     const p=t.pipe;if(!p?.goal||!['failed','stopped'].includes(p.stage)||!/^(?:please\s+|ok(?:ay)?[\s,]+)?(?:(?:continue|carry on|go on|keep going|resume)\b[^\n]{0,50}|fix(?: it| them)?[.!]*)$/i.test(text.trim()))return;
     const list=p.next?.length?p.next:remaining(p.tasks);
-    return {goal:p.goal,...(list.length?{tasks:list}:{})};
+    return {goal:p.goal,...(list.length?{tasks:list}:{}),...(p.base?{base:p.base}:{})};
   }
   // Stop one reply. When it is the only one running, the whole turn ends.
   function stopOne(t,m){
@@ -1478,10 +1491,15 @@
     if(t.mode!=='team'&&cutOff(end.error)){const cut=t.msgs.filter(m=>cutOff(m.error)&&m.time>(t.msgs.findLast(x=>x.who==='you')?.time||0)),to=members(t).filter(m=>cut.some(x=>x.who===m.id));if(to.length)return {end,text:'Tandem closed before '+names(to.map(m=>m.label))+' finished.',go:'Tandem was closed while you were working on this. Look at what is already done, then finish the rest.',to}}
     return null;
   }
+  // The team is done: your next message changes its work, unless you say it is something new.
+  function afterDone(t){
+    if(!t||runs.has(t.id)||(t.team?.flow?.on?t.flow:t.pipe)?.stage!=='done'||!madeBy(t))return null;const end=t.msgs.findLast(m=>!m.event);if(!end||t.dropped===end.id)return null;
+    return t.newGoal?{end,text:'Your next message is a new goal.',turn:'Change the finished work',tip:'Go back to changing what the team made'}:{end,text:'Your next message changes the finished work.',turn:'New goal',tip:'Start something new instead. What was made stays.'};
+  }
   function paintResume(){
-    const t=cur(),x=leftOver(t);resumeBox.hidden=!x;if(!x)return resumeBox.replaceChildren();if(resumeBox.dataset.k===x.end.id+x.text&&resumeBox.firstChild)return;resumeBox.dataset.k=x.end.id+x.text;
+    const t=cur(),x=leftOver(t)||afterDone(t);resumeBox.hidden=!x;if(!x)return resumeBox.replaceChildren();if(resumeBox.dataset.k===x.end.id+x.text&&resumeBox.firstChild)return;resumeBox.dataset.k=x.end.id+x.text;
     resumeBox.innerHTML='<span></span><button type="button" class="go">Carry on</button><button type="button" title="Hide this" aria-label="Hide this">×</button>';resumeBox.firstChild.textContent=x.text;
-    const [go,no]=$$('button',resumeBox);go.onclick=()=>{const y=leftOver(cur());if(y)send(cur(),y.go,false,y.to)};no.onclick=()=>{const y=leftOver(cur());if(y){cur().dropped=y.end.id;persist(cur());paintResume()}};
+    const [go,no]=$$('button',resumeBox);if(x.turn){go.textContent=x.turn;go.title=x.tip;go.onclick=()=>{const c=cur();if(c.newGoal)delete c.newGoal;else c.newGoal=true;persist(c);paintPage();box.focus()}}else go.onclick=()=>{const y=leftOver(cur());if(y)send(cur(),y.go,false,y.to)};no.onclick=()=>{const y=leftOver(cur());if(y){cur().dropped=y.end.id;persist(cur());paintResume()}};
   }
   function paintQueue(){
     paintResume();
@@ -1610,15 +1628,15 @@
     runs.get(t.id)?.stop();
     const r=newRun(t),at=live?t.msgs.findIndex(m=>m.id===live.last):-1,old=(live&&at>=0?t.msgs.slice(0,at+1):live?[]:t.msgs).map(m=>m.id),add=job.pics||job.go||job.win||job.pc?{pics:job.pics,go:job.go,win:job.win,pc:job.pc}:undefined;
     // Pictures go along when they are small enough to keep.
-    r.live=live||(job.win?null:{job:{text:job.text,targets:job.targets.map(m=>m.id),rounds:job.rounds,team:job.team,tasks:job.tasks,goal:job.goal,again:job.again,pc:job.pc,...(job.pics&&JSON.stringify(job.pics).length<1.5e6?{pics:job.pics}:{})},members:members(t).map(plain),setup:job.team?structuredClone(t.team):undefined,last:t.msgs.at(-1)?.id,at:Date.now(),turns:[],api:[],gates:[],give:{},skip:{}});
+    r.live=live||(job.win?null:{job:{text:job.text,targets:job.targets.map(m=>m.id),rounds:job.rounds,team:job.team,tasks:job.tasks,goal:job.goal,again:job.again,base:job.base,pc:job.pc,...(job.pics&&JSON.stringify(job.pics).length<1.5e6?{pics:job.pics}:{})},members:members(t).map(plain),setup:job.team?structuredClone(t.team):undefined,last:t.msgs.at(-1)?.id,at:Date.now(),turns:[],api:[],gates:[],give:{},skip:{}});
     r.count={};r.apis=r.gates=0;saveLive();paintSide();paintPage();
     for(const q of live?.side||[])if(!q.done)sideGo(t,r,q); // Questions that were being answered when the page reloaded.
     if(!live&&!job.goal)keepFree(t,false); // New work starts with your usual rules. Only the same work going on keeps its yes.
     (async()=>{
       try{
         if(isFree(t))await freeJob(t,true);
-        if(job.team&&r.live.setup?.flow?.on)await flowRun(t,job.goal||job.text,r,job.pics,job.again);
-        else if(job.team){await teamRun(t,job.goal||job.text,r,job.pics,job.tasks);if((!t.pipe||r.told)&&!r.stopped&&t.type==='group')await answerMentions(t,r,old)}
+        if(job.team&&r.live.setup?.flow?.on)await flowRun(t,job.goal||job.text,r,job.pics,job.again,job.base);
+        else if(job.team){await teamRun(t,job.goal||job.text,r,job.pics,job.tasks,job.base);if((!t.pipe||r.told)&&!r.stopped&&t.type==='group')await answerMentions(t,r,old)}
         else if(job.text&&!job.pc&&saving(t,job.targets)){await saverRun(t,job.text,r,add)}
         else if(job.text){
           if(t.mode==='turns'||job.targets.length<2){for(const m of job.targets){if(r.stopped)return;await turn(t,m,job.text,r,null,add)}}
@@ -1626,7 +1644,7 @@
           if(t.type==='group'&&!r.stopped)await answerMentions(t,r,old);
         }
         for(let i=0;i<job.rounds;i++)for(const m of r.live?.members||members(t)){if(r.stopped)return;await turn(t,m,CONT,r)}
-        if(t.type==='group'&&!r.stopped&&(!job.team||(r.live?.setup?.flow?.on?t.flow:t.pipe)?.stage==='done'))await recap(t,r,old);
+        if(t.type==='group'&&!r.stopped&&(!job.team||(r.live?.setup?.flow?.on?t.flow:t.pipe)?.stage==='done'&&!r.told))await recap(t,r,old);
       }catch(e){t.msgs.push({id:uid('m'),time:Date.now(),who:'tandem',label:'Team',provider:'local',model:'',text:'',error:e.message});if(t.pipe)t.pipe.stage='failed'}
       finally{
         while(r.asking&&!r.stopped){const a=r.asking;await a;if(a===r.asking)break}
@@ -1716,7 +1734,7 @@
     if(ctl&&!ctl.signal.aborted&&Date.now()-(m.heard||m.time)>(q||min*60000)){ctl.one=true;ctl.sick='No sign of life for '+min+' minutes, so it was stopped.';ctl.abort()}}}},window.tandemQuiet?300:15000);
   // The files nearest to the top first: those are the ones somebody wrote by hand.
   const few=(list,most=15)=>{const l=(Array.isArray(list)?list:String(list||'').split(', ')).filter(Boolean);if(l.length<=most)return l.join(', ');const deep=p=>p.split('/').length;return [...l].sort((a,b)=>deep(a)-deep(b)).slice(0,most).join(', ')+' and '+(l.length-most)+' more files'};
-  async function teamRun(t,goal,r,pics,own){
+  async function teamRun(t,goal,r,pics,own,base){
     const L=r.live,V=window.teamView,crowd=L.members,by=id=>crowd.find(m=>m.id===id),team=structuredClone(L.setup),lead=by(team.planner),audit=by(team.auditor),crew=team.builders.map(by);
     if(!teamOk(team,crowd))throw Error('Choose a model for every role in the Work tab first.');
     const checker=audit?.label||'The user',boss=lead&&!own;
@@ -1738,8 +1756,9 @@
     // Checkpoints, changes and your answers are remembered, so after a reload nothing is done or asked twice.
     const api=async b=>{const i=r.apis++;if(i in L.api)return L.api[i];const d=await teamApi(b);if(leaving)return new Promise(()=>{});L.api[i]={...d,...(d.patch?{patch:d.patch.slice(0,20000)}:{})};saveLive();return d};
     // Unfinished work stays: when the planner only answers you, its board and Continue come back.
-    const was=t.pipe?.goal&&t.pipe.at!==L.at&&t.pipe.stage!=='done'?{...t.pipe,hold:false,stage:t.pipe.stage==='failed'?'failed':'stopped',tasks:(t.pipe.tasks||[]).map(x=>x.state==='now'?{...x,state:'todo'}:x)}:null;
-    t.pipe=null;stage(boss?'plan':'build',{at:L.at,goal:goal.slice(0,12000),skip:{plan:!boss,audit:!audit}});
+    if(t.pipe?.stage==='done'&&t.pipe.at!==L.at)L.made=structuredClone(t.pipe);
+    const was=L.made?L.made:t.pipe?.goal&&t.pipe.at!==L.at&&t.pipe.stage!=='done'?{...t.pipe,hold:false,stage:t.pipe.stage==='failed'?'failed':'stopped',tasks:(t.pipe.tasks||[]).map(x=>x.state==='now'?{...x,state:'todo'}:x)}:null;
+    t.pipe=null;stage(boss?'plan':'build',{at:L.at,goal:goal.slice(0,12000),...(base?{base}:{}),skip:{plan:!boss,audit:!audit}});
     const res=await teamApi({action:'roles'});if(!res.roles)throw Error(res.error||'Could not load the team roles.');
     // Skills for one role: the ones you ticked in the Work tab, then the ones that fit the work.
     const useSkills=async(k,text,most=16000)=>{
@@ -1777,7 +1796,7 @@
       }
       return m;
     };
-    const words=r.words=[],finish=async done=>{if(await extras('end',done))stage('done')},notes=()=>(said?'\n\n[From the other roles]\n'+said.slice(-8000):'')+(words.length?'\n\n[The user also said this while the team was working. It counts over the goal and the plan]\n'+words.map(x=>'- '+x).join('\n').slice(-6000):'');
+    const words=r.words=[],finish=async done=>{if(await extras('end',done))stage('done')},notes=()=>(base?madeText(base):'')+(said?'\n\n[From the other roles]\n'+said.slice(-8000):'')+(words.length?'\n\n[The user also said this while the team was working. It counts over the goal and the plan]\n'+words.map(x=>'- '+x).join('\n').slice(-6000):'');
     let syncs=0,bonus=0;
     const sync=async wait=>{
       const k=syncs++,kept=L.sync||=[];let got=kept[k];
@@ -1793,7 +1812,7 @@
     // A question only gets its answer: no plan, no tasks, nothing to approve.
     let query=boss&&asks(goal);
     for(;boss;){
-      let m=await relay(t,r,crowd,lead,skill('planner')+await useSkills('planner',goal)+'\n\n[Team planning. Builders: '+able+'. Auditor: '+checker+'. Do not edit files.]'+kit+'\n'+(feedback?'The user wants the plan changed: '+feedback+'\n\nCurrent plan:\n'+plan+'\n\n':'')+'Goal from the user:\n'+goal+notes()+where()+(query?'\n\n[This is a question, not a job]\nAnswer it, short and in plain words. Look things up in the files if you need to. Do not plan, do not write a tasks block, and do not announce new work or files: the team does nothing after this. Say what the user can do with what exists now. If something should be changed first, say so in one sentence, and the user decides.':'\n\nAnswer questions and simple actions (such as opening an app) yourself, with no tasks. Look up only what the plan needs, with few and exact searches. If nothing needs to be built, just answer the user. Otherwise write a short plan. '+(team.approve?'The user approves it with a button that Tandem shows once your reply ends with the tasks block, and nothing is built before that. So always end with that block, also when the user wants to see or approve the plan first, and do not ask for it yourself. ':'')+'Put the path:line of every place you found into the details of the task that needs it. '+TASKS),{role:'planner',dir:query?'You':names,pics});
+      let m=await relay(t,r,crowd,lead,skill('planner')+await useSkills('planner',goal)+'\n\n[Team planning. Builders: '+able+'. Auditor: '+checker+'. Do not edit files.]'+kit+'\n'+(feedback?'The user wants the plan changed: '+feedback+'\n\nCurrent plan:\n'+plan+'\n\n':'')+(base?'What the user wants now:\n':'Goal from the user:\n')+goal+notes()+where()+(query?'\n\n[This is a question, not a job]\nAnswer it, short and in plain words. Look things up in the files if you need to. Do not plan, do not write a tasks block, and do not announce new work or files: the team does nothing after this. Say what the user can do with what exists now. If something should be changed first, say so in one sentence, and the user decides.':'\n\nAnswer questions and simple actions (such as opening an app) yourself, with no tasks. Look up only what the plan needs, with few and exact searches. If nothing needs to be built, just answer the user. Otherwise write a short plan. '+(team.approve?'The user approves it with a button that Tandem shows once your reply ends with the tasks block, and nothing is built before that. So always end with that block, also when the user wants to see or approve the plan first, and do not ask for it yourself. ':'')+(base?'This changes finished work: make as few tasks as you can, give each to the worker who made that part, and write into its details what has to stay the same. ':'')+'Put the path:line of every place you found into the details of the task that needs it. '+TASKS),{role:'planner',dir:query?'You':names,pics});
       if(r.stopped)return;if(m.error)return stage('failed');
       if(query)m.text=noTasks(m.text);
       tasks=deal(V.parseTasks(m.text));
@@ -1898,12 +1917,12 @@
   }
   // ---------- flow: roles as boxes, run in the order of their lines (flow.js draws them) ----------
   // Every role starts as soon as everything before it is ready, so branches work at the same time. A check can send work back.
-  async function flowRun(t,goal,r,pics,again){
+  async function flowRun(t,goal,r,pics,again,base){
     const L=r.live,V=window.teamView,F=window.tandemFlow,team=L.setup,f=team.flow,G=F.graph(f),crowd=L.members,by=id=>crowd.find(m=>m.id===id),bad=F.wrong(f,crowd);if(bad)throw Error(bad);
     // Done once, also after a reload: checkpoints, what changed and your answers.
     const kept=L.flow||={},once=async(k,fn)=>{if(k in kept)return kept[k];const d=await fn();if(leaving)return new Promise(()=>{});kept[k]=d?.patch?{...d,patch:d.patch.slice(0,12000)}:d;saveLive();return kept[k]};
     const st={},said={},verdict={},open=new Map(),live=new Map(),count={},fix={},sent=[];let rounds=0,dead='',gate=Promise.resolve(),patches=[];
-    const box=t.flow={goal:goal.slice(0,12000),at:L.at,stage:'run',state:st,did:{...again}},show=()=>{if(T.active===t.id)paintPage()};
+    const box=t.flow={...(base?{base}:{}),goal:goal.slice(0,12000),at:L.at,stage:'run',state:st,did:{...again}},show=()=>{if(T.active===t.id)paintPage()};
     const settle=id=>{for(const l of G.next(id))open.set(l.a+l.b,st[id]==='ok'&&(l.when==='ok'||l.when===verdict[id]))};
     for(const n of f.nodes){const d=again?.[n.id];st[n.id]=d?'ok':'todo';if(d){said[n.id]=d.text;verdict[n.id]=d.verdict}}for(const n of f.nodes)if(st[n.id]==='ok')settle(n.id);
     const beside=n=>f.nodes.filter(x=>x.id!==n.id&&!G.after(n.id).has(x.id)&&!G.after(x.id).has(n.id));
@@ -1912,7 +1931,7 @@
       const c=count[n.id]=(count[n.id]||0)+1,k=n.id+'.'+c,b=by(n.who),near=beside(n),before=G.ins(n.id).filter(l=>open.get(l.a+l.b)).map(l=>f.nodes.find(x=>x.id===l.a));let extra='',m;warm(b);
       for(let tries=0;;tries++){
         let snap;if(n.edit){snap=await safeFirst(t,r,()=>once(k+'b'+tries,()=>teamApi({action:'snapshot',cwd:t.cwd})))}if(r.stopped)return;
-        const from=before.map(x=>x.name+':\n'+String(said[x.id]||'').slice(0,Math.max(2500,Math.floor(14000/before.length)))).join('\n\n'),text='[Your role in this team: '+n.name+']\n'+(n.text||'Do what your role says.')+await skillText(team.skills?.['s:'+n.id])+memoryText(team,'s:'+n.id)+'\n\n[Goal from the user]\n'+goal.slice(0,6000)+(from?'\n\n[What the roles before you said]\n'+from:'')
+        const from=before.map(x=>x.name+':\n'+String(said[x.id]||'').slice(0,Math.max(2500,Math.floor(14000/before.length)))).join('\n\n'),text='[Your role in this team: '+n.name+']\n'+(n.text||'Do what your role says.')+await skillText(team.skills?.['s:'+n.id])+memoryText(team,'s:'+n.id)+(base?'\n\n[What the user wants now]\n':'\n\n[Goal from the user]\n')+goal.slice(0,6000)+(base?madeText(base):'')+(from?'\n\n[What the roles before you said]\n'+from:'')
           +(near.length?'\n\n[Working at the same time as you: '+near.map(x=>x.name).join(', ')+'. '+(n.edit?'Do only your own part, and do not touch files that belong to theirs.':'')+']':'')
           +(fix[n.id]?'\n\n[Your earlier work came back with this. Fix it, and keep what was good]\n'+fix[n.id].slice(0,6000):'')+(n.check&&patches.length?'\n\n[Changes so far]\n'+patches.join('\n').slice(-10000)+(await once(k+'p'+tries,async()=>({say:await eyes(t,t.msgs.filter(x=>x.time>=L.at).flatMap(x=>(x.files||[]).map(f=>f.path)))}))).say:'')+extra
           +(n.edit||n.check?'':kit??=await gear(t,f.nodes.filter(x=>x.edit).map(x=>by(x.who)).filter(Boolean)))+(n.edit?'':'\n\nDo not edit files.')+(n.check?'\n\nWrite a line with VERDICT: PASS or VERDICT: FIX. For FIX, say exactly what must change. Ask for a fix only when something is broken or the goal is not met.':'')+'\nName places that matter as path:line. Reply in under 20 lines.';
@@ -3225,7 +3244,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
       ((selected?isGroup&&list.some(m=>!lit(m)):team?one:isGroup&&off.size)?'<button type="button" class="cxToAll" data-id="*">'+'All'+'</button>':'')+
       (isGroup?'<button type="button" class="cxPill cxNames" aria-pressed="'+bare+'" aria-label="'+(bare?'Show model names':'Hide model names')+'" title="'+(bare?'Show names':'Hide names')+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>'+(bare?'<path d="M4 20 20 4"/>':'')+'</svg></button>':'');$('.cxTo',page).classList.toggle('bare',bare);
     const tg=isGroup?targetsOf(t):list;
-    box.placeholder=selected?(selected.some(m=>!m)?'Choose a recipient':'Message '+names(selected.map(m=>m.label))):one&&!(runs.get(t.id)?.gate&&one.id===t.team.planner)?'Message '+one.label:team?(runs.get(t.id)?.gate?'What should change in the plan?':'Give the team a goal'):!list.length?'Choose a model, then type your message':!isGroup?'Message '+list[0].label:'Message '+(tg.length===list.length?'everyone'+(t.mode==='turns'?' in turn':' together'):tg.map(m=>m.label).join(' and '))+' · @Name asks one';
+    box.placeholder=selected?(selected.some(m=>!m)?'Choose a recipient':'Message '+names(selected.map(m=>m.label))):one&&!(runs.get(t.id)?.gate&&one.id===t.team.planner)?'Message '+one.label:team?(runs.get(t.id)?.gate?'What should change in the plan?':!t.newGoal&&madeBy(t)?'What should change?':'Give the team a goal'):!list.length?'Choose a model, then type your message':!isGroup?'Message '+list[0].label:'Message '+(tg.length===list.length?'everyone'+(t.mode==='turns'?' in turn':' together'):tg.map(m=>m.label).join(' and '))+' · @Name asks one';
     const panes=$('.cxPanes',page),tabs=$('.cxTabs',page);tabs.hidden=!split||list.length<2;
     if(split){
       syncKids(panes,list.map(m=>paintPane(t,m)));panes.style.setProperty('--n',list.length);
