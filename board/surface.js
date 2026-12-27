@@ -7,7 +7,7 @@
   let native=false;
   // Home shows its own background unless Appearance says to keep the wallpaper there.
   const homeWall=()=>localStorage.homeWall==='on';root.classList.toggle('homeWall',homeWall());
-  const quiet=()=>(root.classList.contains('moving')&&!native) || (root.classList.contains('atHome')&&!homeWall()) || noLayer.matches || document.hidden || hostVisible===false || boardMotion.matches || root.classList.contains('still');
+  const quiet=()=>(root.classList.contains('moving')&&!native) || (root.classList.contains('atHome')&&!homeWall()) || noLayer.matches || document.hidden || hostVisible===false || boardMotion.matches || root.classList.contains('still') || (root.classList.contains('covered')&&localStorage.wallMuted!=='false'); // Covered: only without sound, so music plays on.
   const layer=document.createElement('div'), picker=document.createElement('dialog');
   layer.id='wall';layer.setAttribute('aria-hidden','true');
   layer.innerHTML='<img alt="" hidden><video muted playsinline loop disablepictureinpicture hidden></video>';

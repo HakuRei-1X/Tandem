@@ -1,0 +1,20 @@
+// Moving parts: same look, few redraws, and rest while another window hides Tandem.
+import {start} from './launch.mjs';import {open} from './page.mjs';let n=0,bad=0;const ok=(v,l,x='')=>{v?n++:bad++;console.log((v?'PASS ':'FAIL ')+l+(v?'':' '+(JSON.stringify(x)||'').slice(0,500)))};
+const t=await start({port:+process.argv[2]}),p=await open(t,{}),sl=ms=>new Promise(r=>setTimeout(r,ms)),E=x=>p.eval(x);
+try{await p.waitFor("window.tandemTabs?.active&&TOKEN&&window.TandemSurface");await sl(600);
+ const off=await E(`(()=>{const s=document.head.appendChild(document.createElement('style'));s.textContent='@keyframes oldPulse{50%{opacity:.4}}@keyframes oldCell{0%,16%{opacity:1}50%,100%{opacity:.16}}@keyframes oldGlow{0%,100%{opacity:.6}50%{opacity:1}}';
+  const far=(a,b,ease,ms)=>{const [x,y]=[a+' '+ms+'ms '+ease,b+' '+ms+'ms '+ease].map(v=>{const e=document.body.appendChild(document.createElement('i'));e.style.animation=v+' infinite paused';return e});let d=0;for(let i=0;i<200;i++){for(const e of [x,y])e.getAnimations()[0].currentTime=i/200*ms;d=Math.max(d,Math.abs(getComputedStyle(x).opacity-getComputedStyle(y).opacity))}x.remove();y.remove();return +d.toFixed(3)};
+  const r=[far('oldPulse','softPulse','ease-in-out',2000),far('oldCell','aiCell','ease',1200),far('oldGlow','tnGlow','ease-in-out',2400)];s.remove();return r})()`);
+ ok(off[0]<.04&&off[1]<.2&&off[2]<.04,'the fades follow the curve they had',off);console.log('largest difference in opacity',off.join(', '));
+ const M="{id:'claude|claude-opus-5-6',kind:'model',provider:'claude',model:'claude-opus-5-6',label:'Opus 5.6'}";
+ await E("(()=>{const t=tandemTabs.find(tandemTabs.active);tandemTabs.setMembers(t,["+M+"]);tandemTabs.persist(t);tandemTabs.paint();tandemTabs.showPanel()})()");
+ await p.click('.cxComposer textarea');await p.type('','SLOW hello');await p.key('Enter');await p.waitFor("document.querySelector('.cxMsg.live .aiVerb')");await sl(700);
+ await p.send('Performance.enable');const c=async()=>(await p.send('Performance.getMetrics')).metrics.find(m=>m.name==='RecalcStyleCount').value;const a=await c();await sl(1500);const per=(await c()-a)/1.5;
+ ok(per<90,'few style checks while an AI works',per);console.log('style checks a second',per.toFixed(0));
+ const shine=()=>E("document.querySelector('.cxMsg.live .aiVerb')?.style.getPropertyValue('--shine')");const s1=await shine();await sl(250);ok(/%$/.test(s1)&&s1!==await shine(),'the shine moves',s1);
+ const run=()=>E("document.getAnimations().filter(a=>a.playState==='running'&&a.effect.getTiming().iterations===Infinity).length");
+ const before=await run();await E('__hostCovered(true)');await sl(100);const s2=await shine();await sl(250);ok(before>0&&await run()===0&&s2===await shine(),'covered: nothing moves',[before,await run()]);
+ await E('__hostCovered(false)');await sl(500);ok(await run()>0&&s2!==await shine(),'and it moves again after');
+ await p.waitFor("!document.querySelector('.cxMsg.live')",15000);await E('__hostCovered(true)');await sl(150);await E("document.querySelector('.cxComposer textarea').value='x'");ok(await E("hostVisible!==false&&!document.hidden"),'covered is not the same as minimized');await E('__hostCovered(false)');
+ const clock=await E("(async()=>{const s=document.querySelector('#clock small'),f=s.firstChild,v=s.textContent;await new Promise(r=>setTimeout(r,1700));return [s.firstChild===f,v,s.textContent]})()");ok(clock[0]&&clock[1]!==clock[2]&&/^\d\d$/.test(clock[2]),'the clock ticks without a new element',clock);
+}catch(e){ok(false,'stopped',e.stack)}ok(!p.errors.length,'no errors',p.errors);await p.close();await t.stop();console.log(n+' passed, '+bad+' failed');process.exit();

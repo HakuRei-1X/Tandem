@@ -112,6 +112,13 @@ class Host : Form {
   [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
   [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out RECT r, int size);
+  [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")] static extern int DwmGetWindowAttributeInt(IntPtr h, int attr, out int v, int size);
   [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint what);
   [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attr,ref int value,int size);
   protected override void OnHandleCreated(EventArgs e){
@@ -145,6 +152,7 @@ class Host : Form {
     wv.CreationProperties = new Microsoft.Web.WebView2.WinForms.CoreWebView2CreationProperties { UserDataFolder = dataDir, AdditionalBrowserArguments = "--disable-features=msEdgeComposeInlineStartWriting,msEdgeComposeInlineNewUX,msEdgeComposeInlineMiniMenu,msInlineComposeWebUI,msEdgeComposeNext,msUndersideButton,Translate" };
     Controls.Add(wv);
     saveT.Tick += (s, e) => { saveT.Stop(); SavePlace(); };
+    coverT.Tick += (s, e) => { bool now = Covered(); if (now != covered) { covered = now; TellCovered(); } }; coverT.Start();
     Resize += (s, e) => { Visible2(WindowState != FormWindowState.Minimized); saveT.Stop(); saveT.Start(); };
     Move += (s, e) => { saveT.Stop(); saveT.Start(); };
     // Every way of closing the window stops the server too, which then answers with "quit". Windows calls a close that
@@ -216,7 +224,7 @@ class Host : Form {
         };
         wv.CoreWebView2.DocumentTitleChanged += (o, m) => { Text = wv.CoreWebView2.DocumentTitle; };
         wv.CoreWebView2.NavigationCompleted += (o,m)=>{
-          Visible2(WindowState!=FormWindowState.Minimized);
+          Visible2(WindowState!=FormWindowState.Minimized); if (covered) TellCovered();
           if(m.IsSuccess||m.WebErrorStatus==Microsoft.Web.WebView2.Core.CoreWebView2WebErrorStatus.OperationCanceled)return;
           var again=new System.Windows.Forms.Timer{Interval=1000};again.Tick+=(t1,t2)=>{again.Dispose();try{core.Navigate(Api.Base+"/");}catch{}};again.Start();
         };
@@ -242,6 +250,23 @@ class Host : Form {
     if (x != b.X || y != b.Y || h != b.Height) Bounds = new Rectangle(x, y, b.Width, h);
   }
   void Visible2(bool v) { try { if (wv.CoreWebView2 != null) wv.CoreWebView2.ExecuteScriptAsync("window.__hostVisible && __hostVisible(" + (v ? "true" : "false") + ","+((WindowState==FormWindowState.Normal&&!full)?"true":"false")+")"); } catch { } }
+  // True when one other window hides all of this one. Windows that can be see-through do not count.
+  bool Covered() {
+    RECT me; if (WindowState == FormWindowState.Minimized || DwmGetWindowAttribute(Handle, 9, out me, 16) != 0) return false;
+    bool hidden = false;
+    // Windows lists them from front to back, so the search ends at this window.
+    EnumWindows((h, l) => {
+      RECT r; int cloaked;
+      if (h == Handle) return false;
+      if (!IsWindowVisible(h) || IsIconic(h) || (GetWindowLong(h, -20) & (0x20 | 0x80000 | 0x200000)) != 0) return true;
+      if (DwmGetWindowAttribute(h, 9, out r, 16) != 0 || r.L > me.L || r.T > me.T || r.R < me.R || r.B < me.B) return true;
+      if (DwmGetWindowAttributeInt(h, 14, out cloaked, 4) == 0 && cloaked != 0) return true; // On another desktop.
+      hidden = true; return false;
+    }, IntPtr.Zero);
+    return hidden;
+  }
+  bool covered; readonly System.Windows.Forms.Timer coverT = new System.Windows.Forms.Timer { Interval = 300 };
+  void TellCovered() { try { if (wv.CoreWebView2 != null) wv.CoreWebView2.ExecuteScriptAsync("window.__hostCovered && __hostCovered(" + (covered ? "true" : "false") + ")"); } catch { } }
   void SavePlace() { if (WindowState == FormWindowState.Minimized || full) return; var r = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds; try { File.WriteAllText(placeFile, r.X + "," + r.Y + "," + r.Width + "," + r.Height + (WindowState == FormWindowState.Maximized ? ",max" : "")); } catch { } }
   // Windows moves or resizes the window itself, so Snap works. It runs after the page's message is finished, and only while the button is still down.
   void Grab(int part) {

@@ -168,7 +168,7 @@ void main(){
       box=[m.left,m.top-top,m.right,m.bottom-top];footY=foot.getBoundingClientRect().top-top;
       cv.style.top=top+'px';cv.style.height=H+'px';const k=Math.min(devicePixelRatio||1,2);cv.width=Math.round(W*k);cv.height=Math.round(H*k);draw();
     }
-    const quiet=()=>!ready||!W||home.hidden||document.hidden||hostVisible===false||boardMotion.matches||blocked()||['still','tandemIdle','paused'].some(x=>root.classList.contains(x));
+    const quiet=()=>!ready||!W||home.hidden||document.hidden||hostVisible===false||boardMotion.matches||blocked()||['still','tandemIdle','paused','covered'].some(x=>root.classList.contains(x));
     function tick(now){
       if(quiet()){raf=0;return}
       // The middle of the first 60 gaps tells how fast the screen is. Above 200 Hz the page then sleeps through an even share of its frames.

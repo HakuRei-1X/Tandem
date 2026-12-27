@@ -62,3 +62,14 @@
     tool(m,kind,live){const w=of(m)?.tools?.[kind];return w?w[live?0:1]:''}
   };
 })();
+// The shine over "Thinking…" and the dashes into a working step. As CSS animations they made the page work out its styles again on every frame of the screen. They move 14 and 10 times a second, so that is how often they are set.
+(()=>{
+  const verbs=document.getElementsByClassName('aiVerb'),live=document.getElementsByClassName('tnNode live'),calm=matchMedia('(prefers-reduced-motion: reduce)');
+  const rest=()=>document.hidden||calm.matches||['still','paused','covered'].some(x=>document.documentElement.classList.contains(x));
+  const move=(list,name,seconds,steps,to=e=>e)=>{(function next(){
+    if(!list.length||rest())return setTimeout(next,300);
+    const at=100-Math.floor(performance.now()/1000/seconds*steps)%steps/steps*100+'%';for(const e of list)to(e)?.style.setProperty(name,at);
+    setTimeout(next,seconds*1000/steps);
+  })()};
+  move(verbs,'--shine',2.2,30);move(live,'--run',2.4,24,e=>e.previousElementSibling);
+})();

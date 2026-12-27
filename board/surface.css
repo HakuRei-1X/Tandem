@@ -202,10 +202,10 @@ html.nativeWall.liquid #app :is(.top){backdrop-filter:none!important}
 
 #wallLoad{position:fixed;inset:0;z-index:70;display:grid;place-content:center;justify-items:center;gap:10px;background:radial-gradient(ellipse at center,rgba(12,12,16,.55),rgba(12,12,16,.25) 60%,transparent);pointer-events:none;opacity:0;transition:opacity .35s}
 #wallLoad.on{opacity:1}
-#wallLoad.on svg{animation:wlspin 2s ease-in-out infinite}
+#wallLoad.on svg{animation:softPulse 2s ease-in-out infinite}
 #wallLoad b{font:600 14px var(--sans);color:#eef0f6;letter-spacing:.2px}
 #wallLoad small{font:12px var(--sans);color:rgba(238,240,246,.6)}
-@keyframes wlspin{50%{opacity:.4}}
+
 @media(prefers-reduced-motion:reduce){#wallLoad *{animation:none!important}}
 
 
@@ -307,8 +307,8 @@ html.nativeWall.liquid #app :is(.top){backdrop-filter:none!important}
 #localChat [data-family] b{color:var(--modelColor,rgb(var(--acc)))}
 #localChat article b span{display:inline-block;margin-right:7px;font:18px/1 system-ui;vertical-align:middle}
 @media(prefers-reduced-motion:no-preference){
-html:not(.still) #localChat .working b span{animation:twinkle 2s ease-in-out infinite}
-html:not(.still) #localChat .working[data-family=deepseek] b span{animation:breathe 1.2s ease-in-out infinite}
+html:not(.still) #localChat .working b span{animation:softPulse 2s ease-in-out infinite}
+html:not(.still) #localChat .working[data-family=deepseek] b span{animation:softPulse 1.2s ease-in-out infinite}
 
 }
 .still #localChat article{animation:none}
