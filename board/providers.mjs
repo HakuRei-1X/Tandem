@@ -73,6 +73,7 @@ export function claudeTurn(p, prompt, ask, event, images=[], trimmed=null) {
       return ask(m.request_id, r.tool_name, [r.decision_reason,r.description,JSON.stringify(r.input,null,2)].filter(Boolean).join('\n'),answer,typeof r.input?.command==='string'?r.input.command:'');
     }
     if (m.type==='control_cancel_request') return ask(m.request_id,null);
+    if(hold.stale(m))return;
     event(m);
     hold.line(m); // Subagents and long commands go on after the first answer.
   };

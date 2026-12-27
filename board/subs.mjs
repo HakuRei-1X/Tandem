@@ -71,10 +71,12 @@ export const SHELL_MS=120000; // The longest a command may hold up the answer. A
 export const shellEnv={BASH_DEFAULT_TIMEOUT_MS:String(SHELL_MS),BASH_MAX_TIMEOUT_MS:String(SHELL_MS)};
 export const SLEEPS='Do not wait with sleep: your command is still running and you are told when it finishes. Do other work now, or end your turn.';
 export function holdOpen(close,{most=30*60000,wake=15000}={}){
-  let over=false,closed=false,list=[],timer=null;const said=new Map(),runs=new Map();
+  let over=false,closed=false,list=[],timer=null,begun=false;const said=new Map(),runs=new Map();
   const end=()=>{clearTimeout(timer);timer=null;if(!closed){closed=true;close()}},after=ms=>{clearTimeout(timer);timer=setTimeout(end,ms);timer.unref?.()};
   const shells=()=>list.filter(t=>t.task_type==='local_bash'&&!SERVES.test(runs.get(t.task_id)||'')),agents=()=>list.filter(t=>t.task_type==='local_agent');
-  return {end,shells:()=>shells().length,get waiting(){return over&&!closed},
+  // A chat stopped during a background command first reports that old command, with an empty result of its own. It is not the answer.
+  const stale=o=>{if(o.type==='stream_event'||o.type==='assistant'&&o.message?.model!=='<synthetic>')begun=true;return !begun&&o.type==='result'&&o.origin?.kind==='task-notification'&&!o.is_error&&!o.num_turns};
+  return {end,stale,shells:()=>shells().length,get waiting(){return over&&!closed},
     line(o){
       const main=!o.parent_tool_use_id;
       if(o.type==='assistant')for(const c of Array.isArray(o.message?.content)?o.message.content:[])if(c.type==='tool_use'&&c.input?.command)said.set(c.id,String(c.input.command));

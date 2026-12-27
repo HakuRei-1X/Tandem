@@ -513,7 +513,7 @@ html:not(.still) .cxGate .go{animation:fbCall .5s ease-out .2s 2}
 .cxHead .cxUseMore{flex:none;height:30px;padding:0 10px;border:1px solid transparent;border-radius:var(--r,4px);color:var(--cx-dim);font:600 12px var(--sans);cursor:pointer}
 .cxHead .cxUseMore:hover{background:var(--cx-soft);color:var(--cx-text)}.cxHead .cxUseMore[aria-expanded=true]{color:var(--cx-text);border-color:var(--cx-line)}
 #tabPage:is(.split,.noChat) .cxUseMore{display:none}
-#tabPage .cxMain>.cxUseBar{grid-template-columns:minmax(0,1fr);container-type:inline-size;max-height:172px;overflow-y:auto;scrollbar-width:thin}
+#tabPage .cxMain>.cxUseBar{grid-template-columns:minmax(0,1fr);container-type:inline-size;grid-auto-rows:max-content;max-height:172px;overflow-y:auto;scrollbar-width:thin}
 #tabPage .cxMain>.cxUseBar>.cxUse{display:flex;align-items:center;gap:6px;min-height:36px;padding:3px 16px;box-shadow:none}
 #tabPage .cxMain>.cxUseBar>.cxUse[hidden]{display:none}
 #tabPage .cxMain>.cxUseBar>.cxUse+.cxUse{border-top:1px solid color-mix(in srgb,var(--cx-line) 55%,transparent)}
@@ -807,5 +807,6 @@ html:not(.still) .cxGate .go{animation:fbCall .5s ease-out .2s 2}
 }
 /* A full row of models: Stop and Send sit beside the text, in one place, instead of dropping onto a row of their own. */
 #tabPage .cxComposer.actsUp .cxActs{position:absolute;right:8px;bottom:calc(var(--barh,46px) + 4px);z-index:2}
-#tabPage .cxComposer.actsUp :is(textarea,.cxHi>div){padding-right:176px}
+#tabPage .cxComposer.actsUp :is(textarea,.cxHi>div){padding-right:176px}#tabPage .cxComposer.actsUp .tabHint{right:124px}
+#tabPage:has(.cxExpand:not([hidden])) .cxComposer .garnish button{right:92px}
 @container (max-width:600px){#tabPage .cxComposer.actsUp :is(textarea,.cxHi>div){padding-right:130px}}

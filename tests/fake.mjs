@@ -103,7 +103,7 @@ if(who==='claude'){
       if(m.type==='control_request'&&m.request?.subtype==='initialize'){cuts=!!m.request.hooks?.PostToolUse;return}
       if(m.type==='control_response'){const r=m.response;if(hooks.has(r.request_id)){hooks.get(r.request_id)(r.response);hooks.delete(r.request_id);return}waits.get(r.request_id)?.(r.response?.behavior==='allow');waits.delete(r.request_id);return}
       if(m.type==='user'&&busy){const c=m.message.content;added.push(typeof c==='string'?c:c.filter(x=>x.type==='text').map(x=>x.text).join('\n'));return}
-      if(m.type!=='user'||busy)return;busy=true;const c=m.message.content;pics=typeof c==='string'?0:c.filter(x=>x.type==='image').length;await run(typeof c==='string'?c:c.filter(x=>x.type==='text').map(x=>x.text).join('\n'));});
+      if(m.type!=='user'||busy)return;busy=true;const c=m.message.content;if(/STALE ASK_PERMISSION/.test(JSON.stringify(c))){out({type:'system',subtype:'init',session_id:id,model});out({type:'result',subtype:'success',is_error:false,num_turns:0,duration_api_ms:0,result:'',session_id:id,origin:{kind:'task-notification'},usage:{input_tokens:0,output_tokens:0}});await sleep(400)}pics=typeof c==='string'?0:c.filter(x=>x.type==='image').length;await run(typeof c==='string'?c:c.filter(x=>x.type==='text').map(x=>x.text).join('\n'));});
     rl.on('close',()=>setTimeout(()=>process.exit(),20));
   }else{let s='';for await(const d of process.stdin)s+=d;
     if(val('--output-format')==='text'){log({prompt:s});process.stdout.write('Helper answer.')}else await run(s);process.exit()}

@@ -238,7 +238,7 @@
       keep.add(s.id);want.push(r);
       const live=!!m.streaming&&s.ok===undefined;
       flag(r,'s',live?'now':failed(s)?'failed':s.ok?'ok':'off');
-      const own=!failed(s)&&window.tandemAI?.tool(m,kind(s)[0],live||!s.ok);put($('.tvVerb',r),own||phrase(s,live));const what=$('.tvWhat',r);put(what,short(s));if(what.title!==one(s.text))what.title=one(s.text);
+      const cut=!m.streaming&&s.ok===undefined&&m.error==='Stopped',own=!failed(s)&&!cut&&window.tandemAI?.tool(m,kind(s)[0],live||!s.ok);put($('.tvVerb',r),cut?'Stopped':own||phrase(s,live));const what=$('.tvWhat',r);put(what,short(s));if(what.title!==one(s.text))what.title=one(s.text);
       delta($('.tvDelta',r),+s.add||0,+s.del||0);
       const key='code|'+m.id+'|'+s.id,open=!!s.diff&&opened.has(key);let see=$('.tvSee',r);
       if(s.diff&&!see){see=make('button','tvSee');see.type='button';$('.tvDelta',r).after(see);see.onclick=e=>{e.stopPropagation();const k='code|'+w.m.id+'|'+s.id;remember(k,!opened.has(k));work(el,w.m,brief)}}

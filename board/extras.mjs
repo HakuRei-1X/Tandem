@@ -252,6 +252,7 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   readline.createInterface({input:p.stdout}).on('line',l=>{
     let o;try{o=JSON.parse(l)}catch{return}
     if(live&&o.type==='control_request')return void (o.request?.subtype==='hook_callback'?step(o):permit(o)).catch(()=>stop());
+    if(hold.stale(o))return;
     // Subagents and long commands in the background go on after the first answer.
     if(live){if(capped===1&&o.type==='result')hold.end();else hold.line(o);if(o.type==='result'&&hold.waiting&&hold.shells())send({note:'A command is still running. It goes on when that is done…'})}
     if(subs)claudeSubs(subs,tasks,o);
