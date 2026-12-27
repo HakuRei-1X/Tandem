@@ -193,6 +193,8 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
     for(const r of runs.values())if(r.limit){const spent=r.use.in+r.use.out-(r.skip||0);r.limit=n;r.next=n;if(!n||spent<n)for(const [id,g] of r.gates)if(!g.value&&g.ask.kind==='tokens'){g.done('once');r.send({asked:{id,say:'once'}})}}
     return {ok:true};
   }
+  // "Allow all in this chat": until Tandem restarts, and never for a risky command.
+  const chatAll=(run,text)=>!!((run.every||sessionEvery.has(run.chat))&&allow.offer(run.cwd,text));
   async function gate(run,b){
     const r=await mayI(run,b);if(r.allow&&run.links?.some(t=>t.id===b.tool))run.linked.add(String(b.id)+b.tool);return r;
   }
@@ -208,10 +210,10 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
       if(j.no)return {allow:false,reason:j.no};
       if(j.ok)return {allow:true};
       if(j.ask.kind==='command'&&allow.covers(run.cwd,j.ask.where,j.ask.text)){if(!run.yes.has(id))await guardRisky(run.cwd,j.ask.text,run.name);run.yes.add(id);return {allow:true}}
-      if(j.ask.kind==='command'&&(run.every||sessionEvery.has(run.chat))&&allow.offer(run.cwd,j.ask.text)){run.yes.add(id);return {allow:true}} // Allowed for this chat until Tandem restarts; risky commands still ask.
+      if(j.ask.kind==='command'&&chatAll(run,j.ask.text)){run.yes.add(id);return {allow:true}} // Allowed for this chat until Tandem restarts; risky commands still ask.
       if(j.ask.kind==='web'&&allow.every()==='all'){run.yes.add(id);return {allow:true}}
       let done;const said=new Promise(r=>done=r);g={ask:j.ask,said,done,value:null};run.gates.set(id,g);said.then(v=>g.value=v);
-      run.send({ask:{id,...j.ask,...(j.ask.kind==='command'?{always:allow.offer(run.cwd,j.ask.text)}:{})}});
+      run.send({ask:{id,...j.ask,...(j.ask.kind==='command'?{always:allow.offer(run.cwd,j.ask.text,j.ask.where)}:{})}});
     }
     let t;const v=g.value||await Promise.race([g.said,new Promise(r=>{t=setTimeout(()=>r(null),20000)})]);clearTimeout(t);
     if(!v)return {wait:true};
@@ -301,7 +303,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
       end({done:true});
     }catch(e){end({error:run.problem||e.message})}
   }
-  return {turn,answer,limit,share:{runs,allow,inside,hidden:HIDDEN,gate,meter,bridge,bridgeNow,up},allowed:(cwd,remove)=>allow.list(cwd,remove),
+  return {turn,answer,limit,share:{runs,allow,chatAll,inside,hidden:HIDDEN,gate,meter,bridge,bridgeNow,up},allowed:(cwd,remove)=>allow.list(cwd,remove),
     // true: every command that is not risky runs without a question. 'all': every command does. What is asked at this moment is answered with it.
     session(off){if(off){sessionEvery.clear();for(const r of runs.values())r.every=false}return sessionEvery.size>0||[...runs.values()].some(r=>r.every)},
     every(on){const now=allow.every(on);if(on)for(const r of runs.values())for(const [id,g] of r.gates)if(!g.value&&(g.ask.kind==='command'&&allow.covers(r.cwd,g.ask.where,g.ask.text)||g.ask.kind==='web'&&now==='all')){g.done('once');r.send({asked:{id,say:'once'}})}return now},busy:()=>runs.size>0,ready:()=>!!exe(),stop(){for(const r of runs.values())r.over=true;server?.close()}};

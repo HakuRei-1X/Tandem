@@ -7,7 +7,12 @@ import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {ABOUT} from './team.mjs';
 
+// verify: the model list is public there, so the key is tried too. {path} asks who the key belongs to; {empty} sends a chat without
+// messages, which is refused before any model runs. skip: listed models that cannot chat.
 export const PROVIDERS=[
+  {id:'openai',name:'OpenAI',maker:'GPT models, billed to an API account',base:'https://api.openai.com/v1',keys:'https://platform.openai.com/api-keys',responses:true,skip:/^(dall-e|sora|babbage|davinci|computer-use|chatgpt-image|gpt-3\.5-turbo-instruct)|search-(preview|api)/i},
+  // https://platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk. The model list takes the key in its own header.
+  {id:'anthropic',name:'Claude API',maker:'Anthropic, billed to an API account',base:'https://api.anthropic.com/v1',keys:'https://platform.claude.com/settings/keys',list:'/models?limit=1000',usage:true,listHeaders:key=>({'x-api-key':key,'anthropic-version':'2023-06-01'})},
   {id:'gemini',name:'Gemini',maker:'Google',base:'https://generativelanguage.googleapis.com/v1beta/openai',keys:'https://aistudio.google.com/apikey'},
   {id:'grok',name:'Grok',maker:'xAI',base:'https://api.grok.com/v1',keys:'https://console.x.ai/team/default/api-keys',responses:true},
   {id:'sonar',name:'Sonar',maker:'Perplexity',base:'https://api.perplexity.ai',keys:'https://www.perplexity.ai/account/api/keys',fixed:['sonar','sonar-pro','sonar-reasoning-pro','sonar-deep-research']},
@@ -18,6 +23,16 @@ export const PROVIDERS=[
   {id:'kimi',name:'Kimi',credit:'/users/me/balance',maker:'Moonshot AI',keys:'https://platform.moonshot.ai/console/api-keys',regions:[['intl','International','https://api.moonshot.ai/v1'],['cn','China','https://api.moonshot.cn/v1']]},
   {id:'glm',name:'GLM',maker:'Z.ai',keys:'https://z.ai/manage-apikey/apikey-list',regions:[['api','Pay as you go','https://api.z.ai/api/paas/v4'],['plan','Coding Plan','https://api.z.ai/api/coding/paas/v4']]},
   {id:'mistral',name:'Mistral',maker:'Mistral AI',base:'https://api.mistral.ai/v1',keys:'https://console.mistral.ai/api-keys'},
+  {id:'minimax',name:'MiniMax',maker:'MiniMax',keys:'https://platform.minimax.io/user-center/basic-information/interface-key',regions:[['intl','International','https://api.minimax.io/v1'],['cn','China','https://api.minimaxi.com/v1']]},
+  {id:'cohere',name:'Cohere',maker:'Command models',base:'https://api.cohere.ai/compatibility/v1',keys:'https://dashboard.cohere.com/api-keys'},
+  {id:'groq',name:'Groq',maker:'Open models, answered fast',base:'https://api.groq.com/openai/v1',keys:'https://console.groq.com/keys',skip:/guard|orpheus/i},
+  {id:'cerebras',name:'Cerebras',maker:'Open models, answered fast',base:'https://api.cerebras.ai/v1',keys:'https://cloud.cerebras.ai/'},
+  {id:'sambanova',name:'SambaNova',maker:'Open models, answered fast',base:'https://api.sambanova.ai/v1',keys:'https://cloud.sambanova.ai/apis',verify:{empty:true}},
+  {id:'nvidia',name:'NVIDIA',maker:'Nemotron and other open models',base:'https://integrate.api.nvidia.com/v1',keys:'https://build.nvidia.com/settings/api-keys',verify:{empty:true},skip:/guard|safety|topic-control|gliner|retriever|detector|translate|nvclip|starcoder/i},
+  {id:'together',name:'Together AI',maker:'Many open models with one key',base:'https://api.together.ai/v1',keys:'https://api.together.ai/settings/api-keys',skip:/guard/i},
+  {id:'fireworks',name:'Fireworks',maker:'Many open models with one key',base:'https://api.fireworks.ai/inference/v1',keys:'https://app.fireworks.ai/settings/users/api-keys'},
+  {id:'deepinfra',name:'DeepInfra',maker:'Many open models with one key',base:'https://api.deepinfra.com/v1/openai',keys:'https://deepinfra.com/dash/api_keys',skip:/guard/i},
+  {id:'huggingface',name:'Hugging Face',maker:'Many open models with one key',base:'https://router.huggingface.co/v1',keys:'https://huggingface.co/settings/tokens',verify:{path:'https://huggingface.co/api/whoami-v2'}},
   {id:'openrouter',name:'OpenRouter',credit:'/key',maker:'Llama, Gemma and hundreds more with one key',base:'https://openrouter.ai/api/v1',keys:'https://openrouter.ai/settings/keys',list:'/models/user'}
 ];
 const NOT_CHAT=/embed|rerank|tts|whisper|speech|audio|transcri|image|imagen|veo|video|moderation|ocr|realtime|native-audio|-live\b|\baqa\b/i;
@@ -27,7 +42,7 @@ const AS={deepseek:{minimal:'low',low:'low',medium:'high',high:'high',xhigh:'hig
 const thinkBody=(p,effort)=>!effort?{}:!AS[p.id]?{reasoning_effort:effort}:effort==='none'?{thinking:{type:'disabled'}}:{thinking:{type:'enabled'},reasoning_effort:AS[p.id][effort]||'high'};
 // What a server says about one model. Servers name the context size differently; thinking levels are rarer.
 function describe(m){
-  const ctx=[m.loaded_context_length,m.context_length,m.max_model_len,m.meta?.n_ctx,m.max_context_length].map(Number).find(n=>Number.isInteger(n)&&n>=512&&n<=MAX_CTX)||0;
+  const ctx=[m.loaded_context_length,m.context_length,m.max_model_len,m.meta?.n_ctx,m.max_context_length,m.max_input_tokens,m.context_window,m.metadata?.context_length,...(Array.isArray(m.providers)?m.providers.map(x=>x?.context_length):[])].map(Number).find(n=>Number.isInteger(n)&&n>=512&&n<=MAX_CTX)||0;
   const said=m.reasoning?.supported_efforts,efforts=Array.isArray(said)?LEVELS.filter(x=>said.includes(x)):[];
   return {ctx,efforts,effort:efforts.includes(m.reasoning?.default_effort)?m.reasoning.default_effort:''};
 }
@@ -35,7 +50,7 @@ const isCustom=id=>/^custom\d+$/.test(String(id||''));
 const base=(p,region)=>p.custom?p.base:(p.base||(p.regions.find(r=>r[0]===region)||p.regions[0])[2]);
 
 export function createConnect(file,dpapi){
-  let saved={};try{const v=JSON.parse(fs.readFileSync(file,'utf8'));if(v&&typeof v==='object')saved=v}catch{}
+  let saved={};try{const v=JSON.parse(fs.readFileSync(file,'utf8'));if(v&&typeof v==='object')saved=Object.fromEntries(Object.entries(v).filter(([id,x])=>x&&typeof x==='object'&&(!isCustom(id)||typeof x.base==='string')).map(([id,x])=>[id,{...x,models:(Array.isArray(x.models)?x.models:[]).filter(m=>typeof m==='string')}]))}catch{} // One damaged connection does not hide the others.
   const cache=new Map();
   // Fixed providers, plus the custom OpenAI-compatible endpoints the user added (stored under custom<N>).
   const find=id=>PROVIDERS.find(p=>p.id===id)||(isCustom(id)&&saved[id]?.custom?{id,name:saved[id].name||'Custom endpoint',base:saved[id].base,custom:true}:null);
@@ -57,11 +72,21 @@ export function createConnect(file,dpapi){
     if(r.status>=500)return p.name+' has a problem right now ('+r.status+'). Try again later.';
     return p.name+' refused the request ('+r.status+').'+(said?' '+safe(said,key):'');
   }
-  const call=(p,region,key,path,opt={})=>fetch(base(p,region)+path,{redirect:'error',...opt,headers:{...(key?{authorization:'Bearer '+key}:{}),...(opt.body?{'content-type':'application/json'}:{})}});
+  const call=(p,region,key,path,opt={})=>fetch(base(p,region)+path,{redirect:'error',...opt,headers:{...(opt.headers||(key?{authorization:'Bearer '+key}:{})),...(opt.body?{'content-type':'application/json'}:{})}});
   const offline=(p,e)=>e.name==='TimeoutError'?p.name+' did not answer in time.':'Could not reach '+p.name+'. Check your internet connection.';
 
   // The first contact with a service can fail on a slow address lookup that is quick a moment later, so it is tried twice.
   const twice=async f=>{try{return await f()}catch(e){if(e.name==='TimeoutError'||e.name==='AbortError')throw e;await new Promise(ok=>setTimeout(ok,400));return f()}};
+  // For services that list their models to anyone: does this key work? Null when it does.
+  async function refused(p,region,key,model){
+    const r=await twice(()=>p.verify.path?fetch(p.verify.path,{redirect:'error',headers:{authorization:'Bearer '+key},signal:AbortSignal.timeout(20000)})
+      :call(p,region,key,'/chat/completions',{method:'POST',body:JSON.stringify({model,messages:[]}),signal:AbortSignal.timeout(20000)}));
+    if(r.ok||p.verify.empty&&[400,404,422].includes(r.status)&&!/api.?key|unauthori[sz]ed/i.test(await r.clone().text().catch(()=>''))){await r.body?.cancel();return null}
+    return {error:await problem(p,r,key,true),code:r.status};
+  }
+  // Some services say what kind of model each one is.
+  const chats=m=>(m.supports_chat!==false)&&(typeof m.type!=='string'||!OTHER.has(m.type))&&(!Array.isArray(m.endpoints)||!m.endpoints.every(e=>typeof e==='string')||!m.endpoints.length||m.endpoints.includes('chat'));
+  const OTHER=new Set(['image','video','audio','embedding','rerank','moderation','transcribe']);
   // Checks the key and returns the chat models it can use.
   async function models(p,region,key){
     let r;
@@ -71,12 +96,13 @@ export function createConnect(file,dpapi){
         if(!r.ok)return {error:await problem(p,r,key,true)};
         await r.body?.cancel();return {models:p.fixed};
       }
-      r=await twice(()=>call(p,region,key,p.list||'/models',{signal:AbortSignal.timeout(20000)}));
+      r=await twice(()=>call(p,region,key,p.list||'/models',{headers:p.listHeaders?.(key),signal:AbortSignal.timeout(20000)}));
       if(!r.ok)return {error:await problem(p,r,key,true),code:r.status};
-      const d=await r.json(),rows=Array.isArray(d?.data)?d.data:Array.isArray(d)?d:[];
-      const list=rows.filter(m=>typeof m?.id==='string'&&m.id.length<=200).map((m,i)=>({id:m.id.replace(/^models\//,''),at:+m.created||0,i})).filter(m=>!NOT_CHAT.test(m.id))
+      const d=await r.json(),rows=(Array.isArray(d?.data)?d.data:Array.isArray(d)?d:Array.isArray(d?.models)?d.models.map(m=>({...m,id:m?.id||m?.name})):[]).filter(m=>p.custom||m&&chats(m)&&!p.skip?.test(m.id));
+      const list=rows.filter(m=>typeof m?.id==='string'&&m.id.length<=200).map((m,i)=>({id:m.id.replace(/^models\//,''),at:+m.created||Date.parse(m.created_at)/1000||0,i})).filter(m=>!NOT_CHAT.test(m.id))
         .sort((a,b)=>b.at-a.at||(p.id==='gemini'?b.i-a.i:a.i-b.i)).map(m=>m.id);
       const ids=[...new Set(list)].slice(0,500);
+      if(p.verify&&ids.length){const no=await refused(p,region,key,ids[0]);if(no)return no}
       const info={};
       for(const m of p.custom?[]:rows){const id=String(m?.id||'').replace(/^models\//,''),x=describe(m||{});if((x.ctx||x.efforts.length)&&ids.includes(id))info[id]=x}
       if(p.custom){
@@ -213,7 +239,7 @@ export function createConnect(file,dpapi){
     if(pics.length){const last=messages.at(-1);last.content=p.responses?[{type:'input_text',text:last.content},...pics.map(x=>({type:'input_image',image_url:x}))]:[{type:'text',text:last.content},...pics.map(url=>({type:'image_url',image_url:{url}}))]}
     try{
       const once=(messages,quiet)=>call(p,saved[p.id].region,key,p.responses?'/responses':'/chat/completions',{method:'POST',signal:AbortSignal.any([stop.signal,AbortSignal.timeout(600000)]),
-        body:JSON.stringify(p.responses?{model:b.model,stream:true,store:false,input:messages}:{model:b.model,stream:true,messages,...(AS[p.id]?{stream_options:{include_usage:true}}:{}),...thinkBody(p,least(p,effort,quiet))})});
+        body:JSON.stringify(p.responses?{model:b.model,stream:true,store:false,input:messages}:{model:b.model,stream:true,messages,...(AS[p.id]||p.usage?{stream_options:{include_usage:true}}:{}),...thinkBody(p,least(p,effort,quiet))})});
       let r=await once(messages,false);if(!p.responses&&r.ok)r=capThinking(r,muse,text=>once([...messages,{role:'user',content:text}],true));
       if(!r.ok)return json({error:await problem(p,r,key)+(pics.length&&[400,404,415,422].includes(r.status)?' This model may not be able to see pictures.':'')},502);
       res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});

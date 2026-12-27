@@ -2,6 +2,8 @@
 import {start} from './launch.mjs';
 import {open} from './page.mjs';
 import {PROVIDERS} from '../board/connect.mjs';
+// The wall has 14 faces. OpenAI and Claude API share the Codex and Claude ones; the others have no drawn mark yet.
+const LATER=['openai','anthropic','minimax','cohere','groq','cerebras','sambanova','nvidia','together','fireworks','deepinfra','huggingface'];
 // Stands in for the desktop app: one scene, shown underneath the page.
 const fake="(()=>{const on=[],say=d=>setTimeout(()=>on.forEach(f=>f({data:d})),20);window.wallSent=[];window.chrome=window.chrome||{};chrome.webview={addEventListener:(t,f)=>{if(t==='message')on.push(f)},removeEventListener(){},postMessage(m){if(typeof m!=='string'||!m.startsWith('wall:'))return;const d=JSON.parse(m.slice(5));wallSent.push(d.op);if(d.op==='list')say({type:'wallLibrary',running:true,items:[{id:'1',kind:'scene',title:'Test scene',preview:'',video:''}]});if(d.op==='open')say({type:'wallNative',id:d.id,on:true})}}})()";
 const t=await start({port:+process.argv[2]||48821}),p=await open(t,{width:1080,height:1880,init:fake}),wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -9,7 +11,7 @@ let n=0,bad=0;const ok=(v,name)=>{v?n++:bad++;console.log((v?'PASS ':'FAIL ')+na
 try{
   await p.waitFor('window.homeHexes?.ready');if(await p.eval("document.querySelector('#tHome').hidden"))await p.click('#goHome');
   await wait(300);ok(await p.eval('homeHexes.running&&homeHexes.shown'),'the hexagons move while Home is open');
-  const names=await p.eval('homeHexes.names');ok(names.length===14&&['Claude','Codex',...PROVIDERS.map(x=>x.name)].every(x=>names.includes(x)),'every AI Tandem connects to is there');
+  const names=await p.eval('homeHexes.names');ok(names.length===14&&['Claude','Codex',...PROVIDERS.filter(x=>!LATER.includes(x.id)).map(x=>x.name)].every(x=>names.includes(x)),'the 14 AIs with a drawn mark are there');
   for(const [w,h] of [[1080,1880],[1920,1040],[1280,720],[700,800]]){
     await p.resize(w,h);await wait(200);
     const see=await p.eval("(()=>{const s=new Set(),t=homeHexes.canvas.getBoundingClientRect().top;for(let x=20;x<innerWidth;x+=24)for(let y=t+10;y<innerHeight-80;y+=24)s.add(homeHexes.hit(x,y).name);const c=homeHexes.canvas,y=innerHeight*.7,x=innerWidth*.45;homeHexes.at(20);const p=homeHexes.hit(x,y),edge=()=>{for(let k=innerWidth;k>-600;k--){const q=homeHexes.hit(k,y);if(q.col===p.col&&q.row===p.row)return k}},from=edge();homeHexes.at(22);const k=edge();return {all:s.size,left:from-k,wide:c.width>=innerWidth-20}})()");

@@ -75,6 +75,8 @@ export function makes(cmd,cwd){
     return w.slice(4).every(x=>{if(/^--[a-z]+$/.test(x))return true;if(/^[\\/]{2}/.test(x)||x.startsWith('-'))return false;const p=real(path.resolve(cwd,abs(x)));return ok.some(d=>p===d||p.startsWith(d.endsWith(path.sep)?d:d+path.sep))});
   })&&some;
 }
+// A folder outside the project: rules for a program do not reach it, only the exact words said yes to there.
+const away=where=>where.startsWith('..')||path.isAbsolute(where);
 export function createAllow(file){
   let all={};try{const v=JSON.parse(fs.readFileSync(file,'utf8'));if(v&&typeof v==='object')all=v}catch{}
   const key=cwd=>path.resolve(cwd).toLowerCase(),word=(where,text)=>where+'\n'+text;
@@ -84,9 +86,9 @@ export function createAllow(file){
     // false: ask. true: only risky ones ask. 'all': nothing asks.
     every(on){if(typeof on==='boolean'||on==='all'){if(on)all['*']={every:on};else delete all['*'];save()}const v=all['*']?.every;return v==='all'?v:v===true},
     // What the "Always" button would remember: programs, the exact words, or nothing for a risky command.
-    offer(cwd,text){if(RISKY.test(text))return null;const p=programs(text,cwd);return p?{programs:p}:{exact:true}},
-    covers(cwd,where,text){if(this.every()==='all')return true;if(RISKY.test(text))return false;if(!where&&(looks(text,cwd)||makes(text,cwd)))return true;if(this.every())return true;const r=of(cwd);if(r.exact.includes(word(where,text)))return true;const p=!where.startsWith('..')&&programs(text,cwd);return !!p&&p.every(x=>r.programs.includes(x))},
-    add(cwd,where,text){const o=this.offer(cwd,text);if(!o)return false;const r=structuredClone(of(cwd));if(o.programs)r.programs=[...new Set([...r.programs,...o.programs])].slice(-60);else r.exact=[...new Set([...r.exact,word(where,text)])].slice(-60);all[key(cwd)]=r;save();return true},
+    offer(cwd,text,where=''){if(RISKY.test(text))return null;const p=!away(where)&&programs(text,cwd);return p?{programs:p}:{exact:true}},
+    covers(cwd,where,text){if(this.every()==='all')return true;if(RISKY.test(text))return false;if(!where&&(looks(text,cwd)||makes(text,cwd)))return true;if(this.every())return true;const r=of(cwd);if(r.exact.includes(word(where,text)))return true;const p=!away(where)&&programs(text,cwd);return !!p&&p.every(x=>r.programs.includes(x))},
+    add(cwd,where,text){const o=this.offer(cwd,text,where);if(!o)return false;const r=structuredClone(of(cwd));if(o.programs)r.programs=[...new Set([...r.programs,...o.programs])].slice(-60);else r.exact=[...new Set([...r.exact,word(where,text)])].slice(-60);all[key(cwd)]=r;save();return true},
     list(cwd,remove){
       if(!cwd)return [];const r=of(cwd);
       if(typeof remove==='string'&&Object.hasOwn(all,key(cwd))){r.programs=r.programs.filter(p=>'p:'+p!==remove);r.exact=r.exact.filter(e=>'e:'+e!==remove);if(!r.programs.length&&!r.exact.length)delete all[key(cwd)];save()}

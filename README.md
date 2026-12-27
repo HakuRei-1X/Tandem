@@ -20,6 +20,7 @@ The first time you open Tandem, a welcome screen finds what you already have and
 - Codex and Claude: use your own ChatGPT and Claude accounts. Tandem can open their official installers and sign-in for you.
 - Other AIs: open **Connect an AI** and use your own API key. Keys are encrypted for your Windows account and stay on your PC.
 - Local models: run them in Tandem, or connect an OpenAI-compatible server.
+- Antigravity: uses your Google account through Google's own program (`agy`), also on the free plan. Set it up in **Connect an AI**.
 - OpenCode: if it is installed, its models show up in the model list. Its free ones need no key.
 - GitHub (optional): install the [GitHub CLI](https://cli.github.com) to push from Tandem and use your GitHub picture.
 
@@ -75,6 +76,7 @@ Tandem runs these tools and does not include them. They belong to their authors.
 
 - [Oh My Pi (omp)](https://github.com/can1357/oh-my-pi) by Can Bölük, Mario Zechner and Stencil Labs (MIT): gives local and connected models their tools for files and commands.
 - [OpenCode](https://github.com/anomalyco/opencode) (MIT): runs the OpenCode models.
+- Antigravity by Google (`agy`): runs the Antigravity chats, unchanged and with your own sign-in.
 - Codex by OpenAI and Claude Code by Anthropic: run the Codex and Claude chats.
 - [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT): the AI logos, included in Tandem.
 

@@ -17,7 +17,7 @@ import {startCore, core} from './core.mjs';
 import {parallelPlan} from './parallel.mjs';
 import {extraTurn,extraPrompt,extrasBusy,editDiff,freshEnv,freshOf,FRESH_LEAST} from './extras.mjs';
 import {createJobs} from './jobs.mjs';
-import {createOpencode} from './opencode.mjs';
+import {createOpencode} from './opencode.mjs';import {createAntigravity} from './antigravity.mjs';
 const jobs=createJobs();
 import {createTeam,createSkills,createProfiles,ABOUT,chatFolder,validHash} from './team.mjs';
 import {askAgent} from './crossagent.mjs';
@@ -99,7 +99,7 @@ function readCfg() {
   } catch {}
   // A saved place that is gone, for example after the tool was updated or installed anew, must not hide the one that works.
   for (const n of ['codex', 'claude']) if (path.isAbsolute(cfg[n + '_exe'] || '') && !fs.existsSync(cfg[n + '_exe'])) { const f = findTool(n); if (path.isAbsolute(f)) cfg[n + '_exe'] = f; }
-  const own = picked(); for (const n of ['codex', 'claude', 'opencode', 'omp']) { const f = toolChoice.get(n, own); if (f) cfg[n + '_exe'] = f; }
+  const own = picked(); for (const n of ['codex', 'claude', 'opencode', 'omp', 'agy']) { const f = toolChoice.get(n, own); if (f) cfg[n + '_exe'] = f; }
   return cfg;
 }
 // A chat without a project folder works in an empty folder of its own, never in whichever project was used last.
@@ -155,9 +155,12 @@ const work=createWork({run:(...x)=>run(...x),gh:(args,cwd)=>run('gh',args,cwd),f
 // More folders for one message: {path,edit}. A folder under NDA only joins a chat whose project is under NDA too.
 function moreFolders(list,cwd){const out=[];for(const f of (Array.isArray(list)?list:[]).slice(0,5)){if(typeof f?.path!=='string')continue;let p;try{p=project.folder(f.path)}catch{continue}if(!nda.find(cwd)&&nda.find(p)||closed(p,{search:true,strict:true}))continue;out.push({path:p,edit:f.edit===true})}return out}
 const plus=createPlus({spawn,env:cliEnv,icon:path.join(HERE,'icon','tandem.ico')});
-const openExe=()=>{const c=readCfg().opencode_exe,there=f=>f&&path.isAbsolute(f)&&fs.existsSync(f)?f:'';return there(c)||(c&&process.env.TANDEM_STORE_CODEX!==undefined?'':there(findTool('opencode')))};
+const toolExe=name=>{const c=readCfg()[name+'_exe'],there=f=>f&&path.isAbsolute(f)&&fs.existsSync(f)?f:'';return there(c)||(c&&process.env.TANDEM_STORE_CODEX!==undefined?'':there(findTool(name)))},openExe=()=>toolExe('opencode');
 const opencode=createOpencode({guardRisky:(...x)=>care.guard(...x),trim:()=>trimOn,exe:openExe,env:cliEnv,spawn,about:ABOUT,home:path.join(HERE,'harness','opencode'),file:path.join(HERE,'opencode-keys.json'),dpapi,share:harness.share,
   kill:p=>{try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}}});
+const antigravity=createAntigravity({guardRisky:(...x)=>care.guard(...x),exe:()=>toolExe('agy'),env:cliEnv,spawn,about:ABOUT,home:path.join(HERE,'harness','antigravity'),share:harness.share,
+  kill:p=>{try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}}});
+const ownRows=()=>[opencode.row(),antigravity.row()];
 const localModelList = () => installedModels().filter(m => m.agent).map(m => ({ id: LOCAL_PREFIX + m.id, label: m.id + ' (local)', efforts: ['low', 'medium', 'high'] }));
 // Claude Code saves the models it knows in ~/.claude.json, so new ones appear here by themselves. These are only the ones to start from.
 const CLAUDE_KNOWN = ['claude-opus-5-6', 'claude-opus-5-5', 'claude-sonnet-5-6', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'];
@@ -191,7 +194,11 @@ const modelLists = () => ({ codex: [...codexModels().list, ...localModelList()],
 // ---------- state ----------
 const STATE_FILE = path.join(HERE, 'state.json');
 const HIST_FILE = path.join(HERE, 'history.json');
-let saved = {}; try { saved = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch {}
+// Saved files can come back damaged. What does not have the right form counts as not saved, so Tandem still opens.
+const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+const readObj = f => { try { const v = JSON.parse(fs.readFileSync(f, 'utf8')); return isObj(v) ? v : {}; } catch { return {}; } };
+const readInto = (base, f) => { const v = readObj(f); for (const k of Object.keys(base)) if (Array.isArray(base[k]) ? !Array.isArray(v[k]) : !isObj(v[k])) delete v[k]; return Object.assign(base, v); };
+let saved = readObj(STATE_FILE); for (const k of ['codex', 'claude']) { if (!isObj(saved[k])) delete saved[k]; else if (!Array.isArray(saved[k].queue)) delete saved[k].queue; }
 // One-time move from Opus 5.5 to 5.6; choosing 5.5 again afterwards sticks.
 if (!saved.opus56 && saved.claude?.model === 'claude-opus-5-5') saved.claude.model = 'claude-opus-5-6';
 let trimOn = saved.trim !== false; // Long tool results are shortened (trim.mjs).
@@ -201,7 +208,7 @@ ckpt.setOn(ckptOn);
 if (!saved.fresh100) for (const k of ['codex', 'claude']) if (saved[k] && [150000, 200000].includes(saved[k].autoCompact)) saved[k].autoCompact = 100000;
 // Older builds saved the whole message object as msgId; keep only its id.
 for (const k of ['codex', 'claude']) for (const j of saved[k]?.queue || []) if (j?.msgId && typeof j.msgId === 'object') j.msgId = j.msgId.id;
-let hist = { codex: [], claude: [], commands: [] }; try { hist = Object.assign(hist, JSON.parse(fs.readFileSync(HIST_FILE, 'utf8'))); } catch {}
+const hist = readInto({ codex: [], claude: [], commands: [] }, HIST_FILE); for (const k of ['codex', 'claude', 'commands']) hist[k] = hist[k].filter(isObj);
 // Rolling profile. Keep counts and chat identifiers, never a second copy of prompt text.
 const statsPath=path.join(HERE,'activity.json');
 const cutoff=()=>Date.now()-94*86400000;
@@ -240,7 +247,7 @@ function usageEntry(agent,model,chat,project,time,prompt,answer,tokens){
 }
 try{
   const rows=JSON.parse(fs.readFileSync(statsPath,'utf8'));
-  if(Array.isArray(rows))activity=rows;
+  if(Array.isArray(rows))activity=rows.filter(r=>isObj(r)&&r.time>0);
 }catch(e){
   if(e.code==='ENOENT'){
     for(const k of ['codex','claude']){
@@ -831,7 +838,7 @@ function start(a, job, kind = 'chat', pcOnce = false) {
 // A rule allows one program (npm, git, python...) or one tool (Edit, Write...) in one project folder.
 // Risky programs are only ever remembered as the exact command.
 const RULES_FILE=path.join(HERE,'allow-rules.json');
-let allowRules={}; try{allowRules=JSON.parse(fs.readFileSync(RULES_FILE,'utf8'))||{};}catch{}
+let allowRules=readObj(RULES_FILE);for(const k of Object.keys(allowRules))if(!Array.isArray(allowRules[k]))delete allowRules[k];
 // Always allow covers every command of that agent in that project, except risky ones,
 // which keep asking: deleting files, git push/reset/clean, disk, registry, permissions and shutdown.
 // Also: git push/reset/clean/checkout -- / rebase (even with -C dir), publishing, encoded or downloaded-and-run scripts,
@@ -1368,7 +1375,7 @@ const SKIP_DIR = /\\Temp\\claude\\s\\/i;
 function codexNames() { const m = new Map(); try { for (const l of fs.readFileSync(path.join(CODEX_DIR, 'session_index.jsonl'), 'utf8').split('\n')) { try { const o = JSON.parse(l); if (o.thread_name) m.set(o.id, o.thread_name); } catch {} } } catch {} return m; }
 // names, pins and hidden chats you set in the history list (Tandem only; the chats themselves are untouched)
 const HMETA = path.join(HERE, 'history-meta.json');
-let hmeta = { parents:{}, drafts:{}, names: {}, pinned: {}, hidden: {} }; try { hmeta = Object.assign(hmeta, JSON.parse(fs.readFileSync(HMETA, 'utf8'))); } catch {}
+const hmeta = readInto({ parents:{}, drafts:{}, names: {}, pinned: {}, hidden: {} }, HMETA);
 function saveNames() {
   writeAtomic(HMETA,JSON.stringify(hmeta,null,1));
 }
@@ -1604,7 +1611,8 @@ const askVersion = () => { try { cp.execFile(readCfg().claude_exe, ['--version']
 setTimeout(askVersion, 300);
 const LOCAL_APPS = process.env.TANDEM_LOCAL_APPS ? JSON.parse(process.env.TANDEM_LOCAL_APPS) : [['Ollama', '11434'], ['LM Studio', '1234']];
 const setup = createSetup({ choice: toolChoice, cleanEnv: cliEnv,
-  tools: () => { const c = readCfg(); return { codex: c.codex_exe, claude: c.claude_exe, omp: findOmp(process.env, c.omp_exe), opencode: openExe() || 'opencode' }; },
+  tools: () => { const c = readCfg(); return { codex: c.codex_exe, claude: c.claude_exe, omp: findOmp(process.env, c.omp_exe), opencode: openExe() || 'opencode', agy: toolExe('agy') }; },
+  agy: () => antigravity.status(),
   cloud: async () => (await connect.manage({ action: 'list' })).providers.filter(p => p.connected).map(p => p.name),
   local: async () => {
     const g = await import('./gpu.mjs'), { localModels } = await import('./local-chat.mjs'), all = localModels({ action: 'list' }).models, engine = !g.managed() || g.installedEngines().length > 0;
@@ -1639,7 +1647,7 @@ async function publish(o) {
 // pairs a phone only after you approve it on the PC, keeps only a hash of the phone's key, and rate-limits failures.
 const PHONE_PORT = 47823, DEV_FILE = path.join(HERE, 'devices.json');
 const sha = x => crypto.createHash('sha256').update(String(x)).digest('hex');
-let devices = []; try { devices = JSON.parse(fs.readFileSync(DEV_FILE, 'utf8')); } catch {}
+let devices = []; try { const v = JSON.parse(fs.readFileSync(DEV_FILE, 'utf8')); if (Array.isArray(v)) devices = v.filter(isObj); } catch {}
 const saveDevices = () => { try { fs.writeFileSync(DEV_FILE, JSON.stringify(devices, null, 1)); } catch {} };
 // mode 'wifi': listen on the home-network address, accept home-network clients only.
 // mode 'anywhere': listen on this PC's Tailscale address only, accept Tailscale clients only (100.64.0.0/10),
@@ -1715,7 +1723,7 @@ setInterval(() => { if (pairing && pairing.expires < Date.now() && pairing.state
 // Outbound-only connection to Discord. Answers one paired Discord account in one channel and ignores everyone else.
 // The bot token is encrypted with Windows DPAPI (only this Windows account can read it) and is never sent to the board page.
 const DC_FILE = path.join(HERE, 'discord.json');
-let dc = {}; try { dc = JSON.parse(fs.readFileSync(DC_FILE, 'utf8')); } catch {}
+let dc = readObj(DC_FILE);
 let dcWs = null, dcHb = null, dcSeq = null, dcState = 'off', dcErr = '', dcBot = null, dcPair = null, dcTimer = null, dcAck = true, tokCache = null;
 const saveDc = () => { try { fs.writeFileSync(DC_FILE, JSON.stringify({...dc,enabled:false}, null, 1)); } catch {} };
 const dcPub = () => ({ models:{...DISCORD_MODELS,...dc.models}, configured: !!dc.tokenEnc, enabled: !!dc.enabled, state: dcState, error: dcErr, bot: dcBot ? { name: dcBot.name } : null, owner: dc.ownerId ? { name: dc.ownerName, channel: dc.channelName, guild: dc.guildName } : null, pairCode: dcPair && dcPair.expires > Date.now() ? dcPair.code : null, invite: dcBot ? `https://discord.com/oauth2/authorize?client_id=${dcBot.appId}&scope=bot&permissions=68608` : null });
@@ -1966,8 +1974,16 @@ async function scanLocal(){
 }
 
 // ---------- http ----------
-const body = req => new Promise(res => { let s = ''; req.setEncoding('utf8'); req.on('data', d => { if(s.length+d.length>18000000)req.destroy();else s+=d; }); req.on('end', () => { try { res(JSON.parse(s || '{}')); } catch { res({}); } }); });
-const server = http.createServer(async (req, res) => {
+const body = req => new Promise(res => { let s = ''; req.setEncoding('utf8'); req.on('data', d => { if(s.length+d.length>18000000)req.destroy();else s+=d; }); req.on('end', () => { let v; try { v = JSON.parse(s || '{}'); } catch {} res(isObj(v) ? v : {}); }); });
+// Sends a file. When the reader leaves halfway, such as a video that is skipped, the file is closed too.
+const pour = (from, res) => { res.once('close', () => from.destroy()); return from.on('error', () => res.destroy()).pipe(res); };
+// One request that goes wrong must not stop Tandem and every AI that is working in it. It is written down and answered.
+const noteError = e => { try { fs.appendFileSync(path.join(HERE, 'server-error.txt'), new Date().toISOString() + ' ' + (e?.stack || e) + '\n\n'); } catch {} };
+const server = http.createServer((req, res) => answerTo(req, res).catch(e => {
+  noteError(e); if (res.headersSent) return res.destroy();
+  res.writeHead(500, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: 'Tandem could not do that. Something went wrong inside: ' + String(e?.message || e).slice(0, 200) }));
+}));
+const answerTo = async (req, res) => {
   let url;try{url=new URL(req.url,'http://x')}catch{res.writeHead(400);return res.end()}
   if(req.url==='/ping' && req.method==='GET'){res.writeHead(200,{'content-type':'application/json'});return res.end(JSON.stringify({ok:true,busy:!!working()}))} // Setup waits while busy.
   // The local MCP process has only the tools key. All desktop routes still require the session.
@@ -1986,7 +2002,7 @@ const server = http.createServer(async (req, res) => {
     const file=path.join(HERE,url.pathname.slice(1));
     if(!fs.statSync(file,{throwIfNoEntry:false})?.isFile())return json({},404);
     res.setHeader('Content-Type',({'.js':'text/javascript','.css':'text/css','.ttf':'font/ttf'})[path.extname(file)]);
-    return fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res);
+    return pour(fs.createReadStream(file),res);
   }
   if(req.method==='GET'&&url.pathname.startsWith('/kept-picture/')){
     const p=kept.picture(url.pathname.slice(14));if(!p)return json({},404);res.writeHead(200,{'content-type':'application/json','x-content-type-options':'nosniff'});return res.end(p);
@@ -1997,7 +2013,7 @@ const server = http.createServer(async (req, res) => {
   }
   if(req.method==='GET'&&/^\/fonts\/[a-z0-9-]+\.woff2$/.test(url.pathname)){
     const file=path.join(HERE,url.pathname.slice(1));if(!fs.statSync(file,{throwIfNoEntry:false})?.isFile())return json({},404);
-    res.writeHead(200,{'content-type':'font/woff2','cache-control':'private, max-age=604800','x-content-type-options':'nosniff'});return fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res);
+    res.writeHead(200,{'content-type':'font/woff2','cache-control':'private, max-age=604800','x-content-type-options':'nosniff'});return pour(fs.createReadStream(file),res);
   }
   if (req.method==='GET' && ['/display.js','/display.css','/archive.js','/surface.js','/surface.css','/library.js','/library.css','/fun.js','/fun.css','/browse.js','/browse.css','/profile.css','/fonts.css','/guide.js','/guide.css','/picker.js','/picker.css','/spelling.js','/asks.js','/asks.css','/helpers.js','/helpers.css','/tabs.js','/tabs.css','/usage.js','/home-hexes.js','/usage.css','/menus.js','/menus.css','/plus.js','/draw.js','/daily.js','/go.js','/daily.css','/work.js','/work.css','/media.js','/plus.css','/care.js','/project.js','/pages.js','/flow.js','/lab.js','/lab.css','/studio.js','/studio.css','/versions.js','/versions.css','/welcome.js','/welcome.css','/profiles.js','/ai.js','/ai.css','/connect.js','/team-view.js','/team-view.css','/carousel.js','/team-dialog.js','/team-dialog.css'].includes(url.pathname)) {
     const mime=url.pathname.endsWith('.css')?'text/css':'text/javascript';
@@ -2308,7 +2324,7 @@ const server = http.createServer(async (req, res) => {
       if(spec)localTrack(spec.origin,spec.upstream||spec.id,res);
       // A checkpoint first, so Versions can bring the folder back.
       b.before=b.mode!=='read'?await ckpt.before(cwd,'before '+String(b.name||'a model').slice(0,40)):null;
-      const go=(b,res,json,p)=>b.provider==='cloud'&&String(b.model).startsWith('opencode:')?opencode.turn(b,res,json,{cwd,...p,mode:['read','check','edit','ask'].includes(b.mode)?b.mode:'read'}):harness.turn(b,res,json,{cwd,...p,localSpec:spec});
+      const go=(b,res,json,p)=>b.provider==='cloud'&&String(b.model).startsWith('opencode:')?opencode.turn(b,res,json,{cwd,...p,mode:['read','check','edit','ask'].includes(b.mode)?b.mode:'read'}):b.provider==='cloud'&&String(b.model).startsWith('antigravity:')?antigravity.turn(b,res,json,{cwd,...p,mode:['read','check','edit','ask'].includes(b.mode)?b.mode:'read'}):harness.turn(b,res,json,{cwd,...p,localSpec:spec});
       b.kid=undefined;b.kids=b.subs===true&&b.cwd?createKids({name:String(b.name||b.model).slice(0,40),show:showSub,most:onPc?1:3,start:(k,res,json)=>{const c={provider:b.provider,model:b.model,mode:b.mode,effort:b.effort,chat:b.chat,max:b.max,fresh:b.fresh,think:b.think,limit:b.limit,more:b.more,notes:b.notes,can:b.can,kid:true,...k},prompt=extraPrompt(c,b.model);return go(c,res,json,{prompt,again:prompt})}}):null;
       return go(b,res,json,{prompt,again});
     }
@@ -2318,11 +2334,12 @@ const server = http.createServer(async (req, res) => {
     }
     case '/connect': {
       if(!local)return json({error:'Desktop only'},403);
-      if(b.action==='chat'&&b.id==='opencode')return json({error:'OpenCode models cannot do this job: they only answer in a chat or a team. Choose another model here.'},409);
+      if(b.action==='chat'&&['opencode','antigravity'].includes(b.id))return json({error:(b.id==='opencode'?'OpenCode':'Antigravity')+' models cannot do this job: they only answer in a chat or a team. Choose another model here.'},409);
       if(b.action==='chat'){const r=await remember(b,b.cwd,String(b.id)),last=Array.isArray(b.messages)&&b.messages.at(-1);if(r.older&&typeof last?.content==='string')last.content+=r.older;return connect.chat(b,res,json,nameHint()+r.notes)}
-      if(b.id==='opencode'){const r=await opencode.manage(b);if(r.error)return json(r,400);const v=await connect.manage({action:'list'});v.providers.push(opencode.row());return json({...v,...r})}
-      if(b.wait===true)await opencode.look();else opencode.look();
-      const r=await connect.manage(b);if(r.providers)r.providers.push(opencode.row());return json(r,r.error?400:200);
+      if(b.id==='opencode'){const r=await opencode.manage(b);if(r.error)return json(r,400);const v=await connect.manage({action:'list'});v.providers.push(...ownRows());return json({...v,...r})}
+      if(b.id==='antigravity'){const r=await antigravity.manage(b);if(r.error)return json(r,400);if(r.lines)return json(r);const v=await connect.manage({action:'list'});v.providers.push(...ownRows());return json({...v,...r})}
+      if(b.wait===true)await Promise.all([opencode.look(),antigravity.look()]);else{opencode.look();antigravity.look()}
+      const r=await connect.manage(b);if(r.providers)r.providers.push(...ownRows());return json(r,r.error?400:200);
     }
     case '/local-warm': {
       if(!local)return json({error:'Desktop only'},403);
@@ -2865,7 +2882,7 @@ case '/turn-changes': {
     case '/quit': json({ ok: true }); return quit();
   }
   res.writeHead(404); res.end();
-});
+};
 
 server.on('error', async e => {
   if (e.code === 'EADDRINUSE') { // already running: just open another window
@@ -2898,11 +2915,11 @@ const fileServer = http.createServer((req, res) => {
     const start = range[1] ? +range[1] : Math.max(0, st.size - (+range[2] || 0)), end = range[1] && range[2] ? Math.min(+range[2], st.size - 1) : st.size - 1;
     if (!(range[1] || range[2]) || start > end || start >= st.size) { res.writeHead(416, Object.assign({ 'content-range': `bytes */${st.size}` }, cors)); return res.end(); }
     res.writeHead(206, Object.assign({ 'content-type': type, 'content-range': `bytes ${start}-${end}/${st.size}`, 'accept-ranges': 'bytes', 'content-length': end - start + 1 }, cors));
-    return fs.createReadStream(p, { start, end }).on('error',()=>res.destroy()).pipe(res);
+    return pour(fs.createReadStream(p, { start, end }),res);
   }
   res.writeHead(200, Object.assign({ 'content-type': type, 'content-length': st.size, 'accept-ranges': 'bytes', 'x-board-mtime': String(Math.round(st.mtimeMs)) }, cors));
   if (req.method === 'HEAD') return res.end();
-  fs.createReadStream(p).on('error',()=>res.destroy()).pipe(res);
+  pour(fs.createReadStream(p),res);
 });
 fileServer.on('error', () => {});
 fileServer.listen(FILE_PORT, '127.0.0.1');
@@ -2914,7 +2931,7 @@ server.listen(PORT, '127.0.0.1', () => { if (!argv.includes('--no-window')) open
 // index.html changes: tell open pages to reload. server.mjs changes: restart once no agent is working.
 const mtime = f => { try { return fs.statSync(path.join(HERE, f)).mtimeMs; } catch { return 0; } };
 const uiVersion=()=>['index.html','usage.js','home-hexes.js','usage.css','draw.js','daily.js','go.js','daily.css','work.js','work.css','browse.js','browse.css','guide.js','guide.css','display.js','display.css','surface.js','archive.js','fun.js','fun.css','picker.js','picker.css','spelling.js','asks.js','asks.css','tabs.js','tabs.css','menus.js','menus.css','plus.js','media.js','plus.css','care.js','project.js','pages.js','flow.js','lab.js','lab.css','studio.js','studio.css','versions.js','versions.css','welcome.js','welcome.css','profiles.js','ai.js','ai.css','connect.js','team-view.js','team-view.css','carousel.js','team-dialog.js','team-dialog.css'].map(mtime).join('/');
-const serverVersion=()=>['server.mjs','connect.mjs','setup.mjs','jobs.mjs','opencode.mjs','learn.mjs','recall.mjs','harness.mjs','harness-guard.mjs','allow.mjs','providers.mjs','shellwords.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs','lab.mjs','studio.mjs','studio-desk.mjs','bigsafe.mjs','site.mjs','hunt.mjs','project.mjs','pc.mjs','kids.mjs','mcp.mjs','trim.mjs','subs.mjs'].map(mtime).join('/');
+const serverVersion=()=>['server.mjs','connect.mjs','setup.mjs','jobs.mjs','opencode.mjs','antigravity.mjs','learn.mjs','recall.mjs','harness.mjs','harness-guard.mjs','allow.mjs','providers.mjs','shellwords.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs','lab.mjs','studio.mjs','studio-desk.mjs','bigsafe.mjs','site.mjs','hunt.mjs','project.mjs','pc.mjs','kids.mjs','mcp.mjs','trim.mjs','subs.mjs'].map(mtime).join('/');
 // Esc pressed during full computer use: pc-mcp writes a stop file. Stop that turn and switch control off.
 function pcStopFile(a) { return path.join(HERE, 'pc-stop-' + a.key + '.flag'); }
 setInterval(() => { for (const a of Object.values(agents)) if (a.computerUse && fs.existsSync(pcStopFile(a))) {
@@ -2971,4 +2988,6 @@ function selfRestart() {
 }
 process.on('SIGINT', quit);
 // A crash is written down with its cause. The app then starts the server again (AgentBoard.cs).
-process.on('uncaughtException', e => { try { fs.appendFileSync(path.join(HERE, 'server-error.txt'), new Date().toISOString() + ' ' + (e?.stack || e) + '\n\n'); flushState(); flushHist(); } catch {} process.exit(1); });
+process.on('uncaughtException', e => { noteError(e); try { flushState(); flushHist(); } catch {} process.exit(1); });
+// Work in the background that failed: the rest goes on.
+process.on('unhandledRejection', noteError);

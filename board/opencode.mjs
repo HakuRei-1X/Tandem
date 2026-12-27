@@ -3,11 +3,11 @@
 import {PC,isPc,pcStep} from './pc.mjs';import {isSub,subStep} from './kids.mjs';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import readline from 'node:readline';import {nda,SENDS} from './nda.mjs';import {randomBytes} from 'node:crypto';
 import {closedCall,closed} from './private.mjs';
 export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,spawn,kill,about,home,share,file='',dpapi=()=>'',tmp=path.join(os.tmpdir(),'tandem-opencode')}){
-  const {runs,allow,inside,hidden}=share;let known={at:0,models:[]},asking=null;
+  const {runs,allow,inside,hidden,chatAll}=share;let known={at:0,models:[]},asking=null;
   // ---------- the user's own keys for services OpenCode can use ----------
   // Encrypted with Windows here. OpenCode gets them in a file that is gone again once it has started, never in its
   // environment, which every command a model runs could read.
-  let saved={};try{const v=JSON.parse(fs.readFileSync(file,'utf8'));if(v&&typeof v==='object')saved=v}catch{}
+  let saved={};try{const v=JSON.parse(fs.readFileSync(file,'utf8'));if(v&&typeof v==='object')saved=Object.fromEntries(Object.entries(v).filter(([,x])=>x&&typeof x==='object'))}catch{}
   try{for(const f of fs.readdirSync(tmp))fs.rmSync(path.join(tmp,f),{force:true})}catch{}
   const write=()=>{fs.writeFileSync(file+'.tmp',JSON.stringify(saved,null,1));fs.renameSync(file+'.tmp',file)},opened=new Map();
   const secret=enc=>{if(!opened.has(enc))opened.set(enc,dpapi('unprotect',enc)||'');return opened.get(enc)};
@@ -95,7 +95,7 @@ export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,sp
     c.on.end=m=>end({error:m});
     c.on.ask=async({toolCall:t={}})=>{
       const i=t.rawInput||{};let ask;if(run.over||closedCall(String(t.kind||''),{...i,path:i.filePath??i.path},{cwd:run.cwd||''}))return false;
-      if(t.kind==='execute'&&['check','edit','ask'].includes(mode)){if(typeof i.command!=='string'||!i.command)return false;ask={kind:'command',text:i.command,where:''}}
+      if(t.kind==='execute'&&['check','edit','ask'].includes(mode)){if(typeof i.command!=='string'||!i.command)return false;const dir=[i.workdir,i.cwd].find(x=>typeof x==='string'&&x);ask={kind:'command',text:i.command,where:dir?path.relative(cwd,path.resolve(cwd,dir)):''}}
       else if(t.kind==='edit'&&['edit','ask'].includes(mode)){
         const files=[...new Set([...(t.locations||[]).map(x=>x.path),...(t.content||[]).map(x=>x.path),i.filepath].filter(x=>typeof x==='string'&&x))].map(x=>path.resolve(cwd,x));
         if(!files.length||files.some(f=>{const root=inside(cwd,f)?cwd:(b.more||[]).find(x=>x.edit&&inside(x.path,f))?.path;return !root||hidden.test(f.slice(root.length))}))return false;
@@ -105,9 +105,9 @@ export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,sp
       else return false;
       if(nda.find(cwd)&&(ask.kind==='web'||ask.kind==='command'&&SENDS.test(ask.text)))return false;
       if(ask.kind==='web'&&allow.every()==='all')return true;
-      if(ask.kind==='command'){if(allow.covers(cwd,'',ask.text)){await guardRisky(cwd,ask.text,b.name);return true}ask.always=allow.offer(cwd,ask.text)}
+      if(ask.kind==='command'){if(allow.covers(cwd,ask.where,ask.text)||chatAll(run,ask.text)){await guardRisky(cwd,ask.text,b.name);return true}ask.always=allow.offer(cwd,ask.text,ask.where)}
       const id=String(t.toolCallId||randomBytes(6).toString('hex'));let done;const said=new Promise(r=>done=r),g={ask,said,done,value:null};run.gates.set(id,g);said.then(v=>g.value=v);
-      send({ask:{id,...ask}});const v=await said;if(v==='always'&&ask.kind==='command')allow.add(cwd,'',ask.text);
+      send({ask:{id,...ask}});const v=await said;if(v==='always'&&ask.kind==='command')allow.add(cwd,ask.where,ask.text);
       return v!=='no';
     };
     const one=s=>String(s??'').replace(/\s+/g,' ').slice(0,160),lines=s=>s?String(s).split('\n').length:0,NAME={bash:'Bash',read:'Read',edit:'Edit',write:'Write',grep:'Grep',glob:'Glob',webfetch:'WebFetch'},names=new Map();

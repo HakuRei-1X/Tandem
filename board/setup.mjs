@@ -27,6 +27,7 @@ function storeCodex(env){
 const newest=(at,rx=/./)=>{try{return fs.readdirSync(at).filter(n=>rx.test(n)).sort((a,b)=>b.localeCompare(a,undefined,{numeric:true})).map(n=>path.join(at,n))}catch{return []}};
 function carried(name,env,home,local,roaming){
   if(name==='opencode')return [path.join(home,'.opencode','bin','opencode.exe'),path.join(local,'Programs','ai.opencode.desktop','resources','opencode-cli.exe'),path.join(local,'OpenCode','opencode-cli.exe')].find(isFile)||'';
+  if(name==='agy')return [path.join(local,'agy','bin','agy.exe')].find(isFile)||'';
   if(!['codex','claude'].includes(name))return '';
   const app=name==='codex'?storeCodex(env):[...newest(path.join(local,'Claude-Data'),/^claude_/i).map(d=>path.join(d,'claude-code')),path.join(roaming,'Claude','claude-code'),...newest(path.join(local,'Packages'),/^Claude_/i).map(d=>path.join(d,'LocalCache','Roaming','Claude','claude-code'))].flatMap(d=>newest(d,/^\d/)).map(d=>insidePackage(d,'claude.exe',2)).find(Boolean);
   if(app)return app;
@@ -67,7 +68,9 @@ const INSTALL={
 INSTALL.ffmpeg={line:'winget install --id Gyan.FFmpeg -e --source winget',title:'Install FFmpeg',winget:true,page:'https://ffmpeg.org/download.html'};
 INSTALL.blender={line:'winget install --id BlenderFoundation.Blender -e --source winget',title:'Install Blender',winget:true,page:'https://www.blender.org/download/'};
 INSTALL.opencode={line:'npm install -g opencode-ai',title:'Install OpenCode',npm:true,page:'https://opencode.ai/download'};
-const LOGIN={opencode:['auth','login'],codex:['login'],claude:['auth','login'],gh:['auth','login','--web','-h','github.com','-p','https']};
+// Google's own installer for Antigravity's command line program: https://antigravity.google/docs/getting-started
+INSTALL.agy={line:'irm https://antigravity.google/cli/install.ps1 | iex',title:'Install Antigravity'};
+const LOGIN={agy:['acp','--login'],opencode:['auth','login'],codex:['login'],claude:['auth','login'],gh:['auth','login','--web','-h','github.com','-p','https']};
 // ---------- Tandem's own folder window: which folders are there, and making a new one ----------
 const within=(p,ms)=>Promise.race([p.catch(()=>null),new Promise(ok=>setTimeout(()=>ok(null),ms))]); // A lost network drive must not hold up the rest.
 const isDir=f=>fs.promises.stat(f).then(s=>s.isDirectory(),()=>false);
@@ -141,7 +144,7 @@ const visible=env=>(title,line)=>new Promise((ok,no)=>{
   const p=spawn('cmd.exe',['/d','/s','/c','"start "'+title+'" powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -Command "'+line+'""'],{env,detached:true,stdio:'ignore',windowsVerbatimArguments:true,windowsHide:true});
   p.once('error',no);p.once('spawn',()=>{p.unref();ok()});
 });
-export function createSetup({choice={get:()=>'',set(){}},tools,cloud,local,env=process.env,cleanEnv=x=>x,exec=execute(env),open}){
+export function createSetup({agy=async()=>({installed:false}),choice={get:()=>'',set(){}},tools,cloud,local,env=process.env,cleanEnv=x=>x,exec=execute(env),open}){
   const outside=()=>Object.fromEntries(Object.entries(cleanEnv(env)).filter(([k])=>!/^TANDEM_/i.test(k)));
   const show=(...a)=>(open||visible(outside()))(...a),jobs=createJobs();
   // A tool that is on disk counts as installed even when its first start is too slow to answer (virus scans can take 15 s or more).
@@ -151,6 +154,7 @@ export function createSetup({choice={get:()=>'',set(){}},tools,cloud,local,env=p
     async codex(){makeHome();const exe=tools().codex,from=where('codex',exe),[v,r]=await Promise.all([version(exe),exec(exe,['login','status'])]);if(!v.ok)return {installed:false};const t=r.out+r.err;return {installed:true,from,version:v.version,signedIn:/not logged in/i.test(t)?false:r.code===0?true:null}},
     async claude(){const exe=tools().claude,from=where('claude',exe),[v,r]=await Promise.all([version(exe),exec(exe,['auth','status'])]);if(!v.ok)return {installed:false};let j=null;try{j=JSON.parse(r.out)}catch{}return {installed:true,from,version:v.version,signedIn:typeof j?.loggedIn==='boolean'?j.loggedIn:null}},
     async omp(){const exe=tools().omp;if(!exe)return {installed:false};const v=await version(exe);return {installed:v.ok,from:where('omp',exe),version:v.version}},
+    async agy(){const exe=tools().agy;if(!exe)return {installed:false};const [v,s]=await Promise.all([version(exe),agy()]);return {installed:v.ok&&s.installed,from:where('agy',exe),version:v.version,signedIn:s.signedIn}},
     async git(){const v=await version(findTool('git',env));return {installed:v.ok,version:v.version}},
     async gh(){const exe=findTool('gh',env),[v,r]=await Promise.all([version(exe),exec(exe,['api','user','--jq','.login'])]);if(!v.ok)return {installed:false};return {installed:true,version:v.version,signedIn:r.code===0?true:/gh auth login|HTTP 401/i.test(r.err)||r.code===4?false:null,login:r.code===0?r.out.trim():''}},
     async local(){return local()},
@@ -160,7 +164,7 @@ export function createSetup({choice={get:()=>'',set(){}},tools,cloud,local,env=p
   const makeHome=()=>{if(env.CODEX_HOME?.trim())try{fs.mkdirSync(env.CODEX_HOME.trim(),{recursive:true})}catch{}};
   const where=(id,exe)=>choice.get(id)?'chosen':cameFrom(exe);
   // The file the user points at: the program itself, or the app that has it inside. An app is never started to ask its version.
-  const NAME={codex:'Codex',claude:'Claude Code',opencode:'OpenCode',omp:'omp'};
+  const NAME={codex:'Codex',claude:'Claude Code',opencode:'OpenCode',omp:'omp',agy:'Antigravity'};
   async function useTool(id,p){
     if(!p){choice.set(id,'');return {ok:true}}
     p=path.resolve(String(p));const res=path.join(path.dirname(p),'resources'),inside=path.join(res,id==='opencode'?'opencode-cli.exe':id+'.exe');
@@ -189,7 +193,7 @@ export function createSetup({choice={get:()=>'',set(){}},tools,cloud,local,env=p
       const codex=b.id==='codex'&&b.way;
       if(codex==='key'){const key=String(b.key||'').trim();if(!/^[\x21-\x7e]{20,400}$/.test(key))return {error:'Paste the whole API key.'};return {ok:true,title:'Connect Codex with an API key',job:jobs.start('login codex key',[[exe,['login','--with-api-key']]],outside(),key)}}
       const line=codex==='code'?['login','--device-auth']:LOGIN[b.id];
-      if(!b.window)return {ok:true,title:'Sign in to '+({opencode:'OpenCode',codex:'ChatGPT',claude:'Claude',gh:'GitHub'})[b.id],job:jobs.start('login '+b.id+(codex||''),[[exe,line],...(b.id==='gh'?[[exe,['auth','setup-git']]]:[])],outside())};
+      if(!b.window)return {ok:true,title:'Sign in to '+({agy:'Antigravity',opencode:'OpenCode',codex:'ChatGPT',claude:'Claude',gh:'GitHub'})[b.id],job:jobs.start('login '+b.id+(codex||''),[[exe,line],...(b.id==='gh'?[[exe,['auth','setup-git']]]:[])],outside())};
       await show('Sign in','& '+quote(exe)+' '+line.join(' ')+(b.id==='gh'?'; if($?){ & '+quote(exe)+' auth setup-git }':'')+stay);return {ok:true};
     }
     if(b.action==='job')return jobs.look(b.job);

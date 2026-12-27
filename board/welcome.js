@@ -29,13 +29,14 @@
   const ROWS=[
     {id:'claude',name:'Claude Code',about:'Uses your Claude account',from:'claude.ai',ai:1},
     {id:'codex',name:'Codex',about:'Uses your ChatGPT account',from:'chatgpt.com',ai:1},
+    {id:'agy',name:'Antigravity',about:'Uses your Google account, also on the free plan',from:'antigravity.google',ai:1},
     {id:'local',name:'Local models',about:'Run on this PC. No account needed',ai:1},
-    {id:'cloud',name:'API providers',about:'Gemini, Grok, DeepSeek and more, with your own API key',ai:1},
+    {id:'cloud',name:'API providers',about:'OpenAI, Gemini, Grok, DeepSeek and more, with your own API key',ai:1},
     {id:'omp',name:'Tools for every model',about:'Local and connected models can edit files and run commands, with your OK (omp, free)',from:'omp.sh',hands:1},
     {id:'git',name:'Git',about:'Saves versions of your projects, so you can go back',from:'winget'},
     {id:'gh',name:'GitHub',about:'Puts projects online and brings in your picture',from:'winget'},
   ];
-  const TOOL={codex:'codex.exe',claude:'claude.exe',omp:'omp.exe'},FROM={app:' from its desktop app',editor:' from your code editor',chosen:', the one you chose'};
+  const TOOL={codex:'codex.exe',claude:'claude.exe',omp:'omp.exe',agy:'agy.exe'},FROM={app:' from its desktop app',editor:' from your code editor',chosen:', the one you chose'};
   const dlg=document.createElement('dialog');dlg.id='welcomeDlg';dlg.setAttribute('aria-labelledby','wlTitle');document.body.append(dlg);
   let state={},first=false,folder='',timer=0,busy=false,waiting='';
   const call=async b=>{const r=await post('/setup',b),d=await r.json().catch(()=>({error:'Tandem did not answer.'}));if(d.error)throw Error(d.error);return d};
@@ -82,7 +83,7 @@
     const again=async()=>{delete state[id];paint();await check(id);const o=$('.wlOther',row);if(o){o.remove();$('.wlMore',row).setAttribute('aria-expanded','false')}};
     b('Choose '+TOOL[id],async x=>{const [f]=await window.tandemFiles.pick({anchor:x,title:'Choose '+TOOL[id],accept:'.exe'});if(!f)return;await call({action:'use',id,path:f.path});again().catch(fail)});
     if(s.from==='chosen')b('Find it automatically',async()=>{await call({action:'use',id});again().catch(fail)});
-    const steps=async(way,extra={})=>{const r=await call({action:'login',id,way,...extra});waiting=id;paint();const how=await window.tandemSteps({...r,kind:'login',id,way});if(how==='window')return watch(id);waiting='';again().catch(fail)};
+    const steps=async(way,extra={})=>{const r=await call({action:'login',id,way,window:id==='agy'||undefined,...extra});if(!r.job)return watch(id);waiting=id;paint();const how=await window.tandemSteps({...r,kind:'login',id,way});if(how==='window')return watch(id);waiting='';again().catch(fail)};
     if(id!=='omp'&&s.installed&&s.signedIn!==false)b('Use another account',()=>steps());
     if(id==='codex'&&s.installed){
       b('Sign in with a code',()=>steps('code'));
@@ -100,7 +101,7 @@
       return id==='cloud'?window.tandemConnect.show():window.openLocalLLM(true);
     }
     if(waiting===id){clearTimeout(timer);waiting='';return check(id)}
-    const s=state[id],r=await call({action:s.installed?'login':'install',id});
+    const s=state[id],r=await call({action:s.installed?'login':'install',id,window:id==='agy'&&s.installed||undefined});
     if(r.page){post('/openext',{target:r.page});return fail(Error('Windows Package Manager is not on this PC, so the download page is opening instead.'))}
     if(!r.job)return watch(id);
     waiting=id;paint();const how=await window.tandemSteps({...r,kind:s.installed?'login':'install',id});

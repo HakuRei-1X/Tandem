@@ -4,6 +4,8 @@ import http from 'node:http';import fs from 'node:fs';import path from 'node:pat
 export const LEAVE=/^(node_modules|\.git|\.venv|venv|__pycache__|\.next|target|\.tandem|\.orbitry|\.ssh|\.aws|\.idea|\.vs|bin|obj)$/i,SECRET=/^\.env(?!\.example$)|\.(pem|key|pfx|p12|ppk|kdbx)$|^(id_rsa|id_ed25519|credentials(\.json)?|secrets?\.(json|ya?ml|toml)|\.npmrc|\.netrc|\.pypirc|service-account.*\.json)$/i;
 const MIME={html:'text/html; charset=utf-8',htm:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',mjs:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',json:'application/json; charset=utf-8',svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',ico:'image/x-icon',woff2:'font/woff2',woff:'font/woff',ttf:'font/ttf',mp3:'audio/mpeg',ogg:'audio/ogg',wav:'audio/wav',mp4:'video/mp4',webm:'video/webm',wasm:'application/wasm',txt:'text/plain; charset=utf-8',glb:'model/gltf-binary'};
 const VOID=/^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/i;
+// The file is closed too when the reader leaves halfway.
+const pour=(from,s)=>{s.once('close',()=>from.destroy());from.on('error',()=>s.destroy()).pipe(s)};
 export const hash=s=>createHash('sha1').update(s).digest('hex');
 // The real file behind a path in the project, or '' for anything outside it, hidden or secret.
 export function inside(cwd,rel){
@@ -56,8 +58,8 @@ export function createSite(){
       let rel=decodeURIComponent(rest.join('/'));if(!rel||rel.endsWith('/'))rel+='index.html';const f=inside(x.cwd,rel),st=f&&fs.statSync(f,{throwIfNoEntry:false});if(!st||!st.isFile())return end(404,'Not found');x.used=Date.now();
       const ext=path.extname(f).slice(1).toLowerCase(),head={'content-type':MIME[ext]||'application/octet-stream','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'same-origin','access-control-allow-origin':'http://127.0.0.1:'+port};
       if(x.pick&&/^html?$/.test(ext)&&st.size<5e6){const html=fs.readFileSync(f,'utf8'),m=mark(html),tag='<script>'+PICK+'</script>',i=m.search(/<body[^>]*>/i),at=i<0?0:i+/<body[^>]*>/i.exec(m)[0].length;const out=m.slice(0,at)+tag+m.slice(at);s.writeHead(200,head);return s.end(out)}
-      const r=/^bytes=(\d*)-(\d*)$/.exec(q.headers.range||'');if(r&&(r[1]||r[2])){const a=r[1]?+r[1]:Math.max(0,st.size-+r[2]),z=Math.min(st.size-1,r[1]&&r[2]?+r[2]:st.size-1);if(a>z)return end(416);s.writeHead(206,{...head,'content-range':'bytes '+a+'-'+z+'/'+st.size,'content-length':z-a+1});return fs.createReadStream(f,{start:a,end:z}).on('error',()=>s.destroy()).pipe(s)}
-      s.writeHead(200,{...head,'content-length':st.size});if(q.method==='HEAD')return s.end();fs.createReadStream(f).on('error',()=>s.destroy()).pipe(s);
+      const r=/^bytes=(\d*)-(\d*)$/.exec(q.headers.range||'');if(r&&(r[1]||r[2])){const a=r[1]?+r[1]:Math.max(0,st.size-+r[2]),z=Math.min(st.size-1,r[1]&&r[2]?+r[2]:st.size-1);if(a>z)return end(416);s.writeHead(206,{...head,'content-range':'bytes '+a+'-'+z+'/'+st.size,'content-length':z-a+1});return pour(fs.createReadStream(f,{start:a,end:z}),s)}
+      s.writeHead(200,{...head,'content-length':st.size});if(q.method==='HEAD')return s.end();pour(fs.createReadStream(f),s);
     }catch{end(400)}
   });srv.on('error',e=>{starting=null;no(e)});srv.listen(0,'127.0.0.1',()=>{port=srv.address().port;srv.unref();ok()})});
   return {

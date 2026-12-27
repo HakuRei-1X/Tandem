@@ -72,11 +72,13 @@
   const badge=p=>window.tandemAI?.badge({provider:'cloud',model:p.id+':'})||'<i class="xDot"></i>';
   // OpenCode: its free models work right away. A key or an account adds more. OpenCode itself is a program on this PC.
   function opencode(p,error){
+    const agy=p.id==='antigravity';
     const f=document.createElement('form');f.autocomplete='off';
     const again=async(b,name,fn)=>{if(busy)return;const was=b.textContent;busy=true;b.disabled=true;b.textContent=name;try{await fn()}catch(x){busy=false;return paint(x.message)}finally{busy=false;b.disabled=false;b.textContent=was}};
     const button=(t,fn,c='')=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.className=c;b.onclick=()=>fn(b);return b},note=t=>{const n=document.createElement('p');n.className='cnNote';n.textContent=t;return n},acts=(...x)=>{const d=document.createElement('div');d.className='cnActs';d.append(...x);return d},sp=()=>{const s=document.createElement('span');s.className='sp';return s};
     const err=document.createElement('p');err.className='cnErr';err.setAttribute('role','alert');err.textContent=error;err.hidden=!error;
-    const look=b=>again(b,'Looking…',async()=>{await call({action:'refresh',id:'opencode'});paint();changed()});
+    const look=b=>again(b,'Looking…',async()=>{await call({action:'refresh',id:p.id});paint();changed()});
+    if(agy)return antigravity(p,f,{again,button,note,acts,sp,err,look});
     if(!p.installed){f.append(note('OpenCode is a free program that adds models to Tandem, some of them without a key. It opens a window that installs it with npm.'),err,acts(sp(),button('Look again',look),button('Choose opencode.exe',async b=>{const [x]=await window.tandemFiles.pick({anchor:b,title:'Choose opencode.exe',accept:'.exe'});if(x)again(b,'Checking…',async()=>{const r=await(await post('/setup',{action:'use',id:'opencode',path:x.path})).json();if(r.error)throw Error(r.error);await call({action:'refresh',id:'opencode'});paint();changed()})}),button('Install OpenCode',b=>again(b,'Opening…',async()=>{const r=await(await post('/setup',{action:'install',id:'opencode',window:true})).json();if(r.error)throw Error(r.error);if(r.page){dlg.close();post('/openext',{target:r.page,browser:true});return toast('Installing it needs Node.js. The OpenCode page shows other ways.')}toast('When that window is done, press Look again.')}),'primary')));f.onsubmit=e=>e.preventDefault();return f}
     const have=[...p.saved.map(x=>({...x,own:true})),...p.accounts.filter(a=>!p.saved.some(s=>s.id===a.id)).map(a=>({...a,name:p.services.find(s=>s.id===a.id)?.name||a.id}))];
     for(const x of have){const d=document.createElement('div'),n=p.models.filter(m=>m.startsWith(x.id+'/')).length;d.className='cnSaved';d.innerHTML='<span><b></b><small></small></span>';$('b',d).textContent=x.name;$('small',d).textContent=(x.own?'Your key':x.key?'Key saved in OpenCode':'Signed in')+' · '+n+(n===1?' model':' models');
@@ -90,12 +92,23 @@
       try{const r=await call({action:'save',id:'opencode',service:s.id,key:key.value});key.value='';paint();changed();toast(s.name+' is added'+(r.models?' with '+r.models+' models. Find them in the chat model picker.':', but OpenCode lists no models for it yet.')+(r.tested?'':' It only checks the key when you use it.'))}catch(x){err.textContent=x.message;err.hidden=false;go.disabled=false;go.textContent='Add key';key.focus()}finally{busy=false}};
     return f;
   }
+  // Antigravity: Google's own program with the user's own sign-in. Tandem only starts it.
+  function antigravity(p,f,{again,button,note,acts,sp,err,look}){
+    f.onsubmit=e=>e.preventDefault();
+    const setup=async b=>{const r=await(await post('/setup',{...b,id:'agy'})).json();if(r.error)throw Error(r.error)};
+    const pick=button('Choose agy.exe',async b=>{const [x]=await window.tandemFiles.pick({anchor:b,title:'Choose agy.exe',accept:'.exe'});if(x)again(b,'Checking…',async()=>{await setup({action:'use',path:x.path});await call({action:'refresh',id:p.id});paint();changed()})});
+    const sign=(t,c)=>button(t,b=>again(b,'Opening…',async()=>{await setup({action:'login',window:true});toast('Sign in with Google in the window that opened. Then press Look again.')}),c);
+    if(!p.installed)f.append(note('Antigravity is Google’s coding agent. Its free plan works here too. Tandem needs its command line program, agy, which comes apart from the desktop app. This opens a window that runs Google’s own installer.'),err,acts(sp(),button('Look again',look),pick,button('Install Antigravity',b=>again(b,'Opening…',async()=>{await setup({action:'install',window:true});toast('When that window is done, press Look again.')}),'primary')));
+    else if(!p.connected)f.append(note(p.signedIn===false?'Sign in with your Google account. That happens in Google’s own program, and Tandem never sees it.':'Tandem could not read your models from Antigravity yet. Look again, or sign in.'),err,acts(sp(),button('Look again',look,p.signedIn===false?'':'primary'),sign('Sign in',p.signedIn===false?'primary':'')));
+    else f.append(note(p.models.length+(p.models.length===1?' model':' models')+' from your plan. Find them in the chat model picker.'),note('Google may use what you send to improve its products. You can turn that off in Antigravity’s own settings. It can also read this project and search the web without asking.'),err,acts(sign('Use another account',''),sp(),button('Look again',look)));
+    return f;
+  }
   function paint(error=''){
-    box.replaceChildren(...[...list].sort((a,b)=>!!b.own-!!a.own).map(p=>{
+    box.replaceChildren(...[...list].sort((a,b)=>!!b.own-!!a.own||!!b.connected-!!a.connected).map(p=>{
       const row=document.createElement('section');row.dataset.id=p.id;const on=open===p.id;
       row.innerHTML='<button type="button" class="cnRow" aria-expanded="'+on+'">'+badge(p)+'<span><b></b><small></small></span><em></em></button>';
       $('b',row).textContent=p.name;$('small',row).textContent=p.maker;
-      const em=$('em',row);em.textContent=p.own&&!p.installed?'Install':p.connected?'Connected · '+p.models.length+(p.models.length===1?' model':' models'):'Connect';em.dataset.on=p.connected;
+      const em=$('em',row);em.textContent=p.own&&!p.installed?'Install':p.signedIn===false?'Sign in':p.connected?'Connected · '+p.models.length+(p.models.length===1?' model':' models'):'Connect';em.dataset.on=p.connected;
       $('.cnRow',row).onclick=()=>{if(busy)return;open=on?'':p.id;paint();$(p.custom?'select':'input',box)?.focus()};
       if(on&&p.own){row.append(opencode(p,error));return row}
       if(on&&p.custom){
@@ -171,14 +184,14 @@
   const credits={};
   window.tandemConnect={
     // Members for the picker: provider "cloud", model "<connection>:<model id>".
-    get models(){return list.filter(p=>p.connected).flatMap(p=>p.models.map(id=>({id:'cloud|'+p.id+':'+id,kind:'model',provider:'cloud',model:p.id+':'+id,label:id.split('/').pop(),hint:p.name})))},
+    get models(){return list.filter(p=>p.connected).flatMap(p=>p.models.map(id=>({id:'cloud|'+p.id+':'+id,kind:'model',provider:'cloud',model:p.id+':'+id,label:p.names?.[id]||id.split('/').pop(),hint:p.name})))},
     // How much chat to send a connected model, in tokens.
     context(model){const at=String(model).indexOf(':'),p=list.find(p=>p.id===String(model).slice(0,at)),m=String(model).slice(at+1);return !p||p.own?0:p.set?.[m]?.ctx||(p.custom?autoCtx(p.info?.[m]):fixedCtx(p.info?.[m]))},
     // How much a model can read at once, as far as its service says. 0 when unknown.
     size(model){const at=String(model).indexOf(':'),p=list.find(p=>p.id===String(model).slice(0,at)),m=String(model).slice(at+1);return p?.custom?this.context(model):p?.info?.[m]?.ctx||0},
     name:model=>list.find(p=>p.id===String(model).split(':')[0])?.name||'Cloud',
     set onchange(f){changed=f},
-    // The connection behind a member, for the bar above its chat. Null for OpenCode, which manages its own.
+    // The connection behind a member, for the bar above its chat. Null for OpenCode and Antigravity, which manage their own.
     endpoint(model){const at=String(model).indexOf(':'),p=list.find(p=>p.id===String(model).slice(0,at)),m=String(model).slice(at+1);return p&&!p.own?{id:p.id,as:p.as,custom:!!p.custom,name:p.name,model:m,auto:p.custom?0:fixedCtx(p.info?.[m]),models:p.models,info:p.info?.[m]||{},set:p.set?.[m]||{}}:null},
     options,
     // Money left on the account behind a model: undefined when its service does not tell, null while unknown. Asks again when older than 20 seconds.
@@ -194,6 +207,12 @@
           c.v=v;changed();
         });
       }
+      return c.v;
+    },
+    // What is left of the plan, in the program's own words. Asks again when older than a minute.
+    plan(model){
+      if(String(model).split(':')[0]!=='antigravity'||!list.some(p=>p.id==='antigravity'&&p.connected))return [];const c=credits.antigravity||={at:0,v:[]};
+      if(Date.now()-c.at>60000){c.at=Date.now();post('/connect',{action:'usage',id:'antigravity'}).then(r=>r.json()).then(d=>{if(Array.isArray(d.lines)&&JSON.stringify(d.lines)!==JSON.stringify(c.v)){c.v=d.lines;changed()}}).catch(()=>{})}
       return c.v;
     },
     async tune(model,ctx,effort){const e=this.endpoint(model);try{await call({action:'tune',id:e.id,model:e.model,ctx,effort})}catch(x){toast(x.message)}changed()},

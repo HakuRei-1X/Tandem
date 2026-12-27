@@ -22,5 +22,5 @@ try{await p.waitFor("window.tandemTabs&&tandemTabs.active&&TOKEN&&window.tandemW
  await p.eval("window.lastRun=document.querySelectorAll('.runShell')[1],0");const box=await p.eval("(()=>{lastRun.scrollIntoView({block:'center'});lastRun.classList.add('second');return 1})()");await sl(200);await p.click('.second');
  await p.waitFor("[...document.querySelectorAll('dialog[open]')].some(d=>d.innerText.includes('Run it in PowerShell?'))",5000);
  x=await p.eval("[...document.querySelectorAll('dialog[open]')].map(d=>d.innerText).join()");ok(/Run it in PowerShell\?/.test(x),'a command that deletes asks first',x);ok(await p.eval("!document.querySelector('.wkTerm pre').innerText.includes('Remove-Item')"),'the command stays out of the terminal until approved');await shot('pc-risky');
- ok(!p.errors.length,'no page errors',p.errors);}catch(e){ok(false,'stopped',e.stack)}
+ {/* The test deletes the folder of an open chat, so one look at its versions may be refused. */const e=p.errors.filter(x=>!/409 .*\/versions$/.test(x));ok(!e.length,'no page errors',e)};}catch(e){ok(false,'stopped',e.stack)}
 await p.close();await t.stop();console.log(n+' passed, '+bad+' failed');process.exit();

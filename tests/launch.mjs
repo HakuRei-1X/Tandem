@@ -1,8 +1,8 @@
 // Starts a throwaway Tandem copied from this project. Nothing here reads or writes the user's own profile, history or models.
-import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import crypto from 'node:crypto';import {spawn,spawnSync} from 'node:child_process';import {fileURLToPath} from 'node:url';
+import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import crypto from 'node:crypto';import {spawn,spawnSync} from 'node:child_process';import {fileURLToPath,pathToFileURL} from 'node:url';
 const HERE=path.dirname(fileURLToPath(import.meta.url)),PAD=path.dirname(HERE),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // port uses port..port+4. ui:'orig' swaps in the untouched tabs.js/tabs.css/index.html. files:{'tabs.js':'/other/path'} swaps single files.
-export async function start({port=48821,from=process.env.TFROM||PAD,ui='',files={},localAgent=true,fresh=false,tools={},real=false,more={}}={}){
+export async function start({port=48821,from=process.env.TFROM||PAD,ui='',files={},localAgent=true,fresh=false,tools={},real=false,more={},damage=null}={}){
   if(port<=47830&&port>=47815)throw Error('That is the live Tandem.');
   if(await fetch('http://127.0.0.1:'+port+'/ping').catch(()=>null))throw Error('Port '+port+' is in use.');
   const run=path.join(HERE,'runs',port+'-'+Date.now().toString(36)),root=path.join(run,'root'),home=path.join(run,'home'),state=path.join(run,'state'),models=path.join(run,'models');
@@ -14,7 +14,7 @@ export async function start({port=48821,from=process.env.TFROM||PAD,ui='',files=
   if(ui==='orig')for(const f of ['tabs.js','tabs.css','index.html'])fs.copyFileSync(path.join(PAD,'orig',f),path.join(root,'board',f));
   for(const [f,src] of Object.entries(files))fs.copyFileSync(src,path.join(root,'board',f));
   const bin=f=>path.join(HERE,'bin',f);
-  fs.writeFileSync(path.join(root,'board.cfg'),['opencode_exe='+(tools.opencode||'C:/nowhere/none.exe'),'omp_exe='+(tools.omp||'C:/nowhere/none.exe'),'claude_exe='+(tools.claude||bin('fake-claude.exe')),'codex_exe='+(tools.codex||bin('fake-codex.exe')),'claude_args=--permission-mode acceptEdits','codex_args=-c sandbox_mode=workspace-write','claude_cwd='+project,'codex_cwd='+project,'claude_usage_poll_min=0','ram_cap_mb=0'].join('\n')+'\n');
+  fs.writeFileSync(path.join(root,'board.cfg'),['opencode_exe='+(tools.opencode||'C:/nowhere/none.exe'),'agy_exe='+(tools.agy||'C:/nowhere/none.exe'),'omp_exe='+(tools.omp||'C:/nowhere/none.exe'),'claude_exe='+(tools.claude||bin('fake-claude.exe')),'codex_exe='+(tools.codex||bin('fake-codex.exe')),'claude_args=--permission-mode acceptEdits','codex_args=-c sandbox_mode=workspace-write','claude_cwd='+project,'codex_cwd='+project,'claude_usage_poll_min=0','ram_cap_mb=0'].join('\n')+'\n');
   fs.writeFileSync(path.join(root,'board','state.json'),JSON.stringify(fresh?{opus56:true}:{displayName:'Test',opus56:true}));
   fs.writeFileSync(path.join(home,'.codex','models_cache.json'),JSON.stringify({models:['gpt-test-a','gpt-test-b'].map(id=>({slug:id,display_name:id.toUpperCase(),supported_reasoning_levels:['low','medium','high']}))}));
   fs.writeFileSync(path.join(home,'.codex','config.toml'),'model = "gpt-test-a"\n');
@@ -23,13 +23,14 @@ export async function start({port=48821,from=process.env.TFROM||PAD,ui='',files=
   fs.writeFileSync(path.join(project,'TANDEM.md'),'# Tandem shared memory\n'); // Tandem creates this on first use, which would show up as a builder's change.
   // Real Python for the Run tests; programs run from the throwaway profile.
   {const py=path.join(process.env.LOCALAPPDATA||'','Python');if(fs.existsSync(py))fs.symlinkSync(py,path.join(home,'AppData','Local','Python'),'junction')}
+  for(const [n,text] of Object.entries(damage||{})){const p=path.join(root,'board',n);fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,text)} // Files as a power cut can leave them.
   const session=crypto.randomBytes(32).toString('hex'),log=fs.openSync(path.join(run,'server.log'),'a');
   const env={...process.env,HOME:home,USERPROFILE:home,LOCALAPPDATA:path.join(home,'AppData','Local'),APPDATA:path.join(home,'AppData','Roaming'),TANDEM_MODELS_DIR:models.replaceAll('\\','/'),TANDEM_PORT:String(port),TANDEM_SESSION:session,FAKE_STATE:state,FAKE_NODE:process.execPath};
   // The user's own Codex, Claude, OpenCode and local servers must never be found by a test.
-  if(!real){const P=Object.keys(env).find(k=>k.toUpperCase()==='PATH');env[P]=env[P].split(';').filter(d=>d&&!['codex','claude','opencode'].some(n=>['.exe','.cmd'].some(x=>fs.existsSync(path.join(d,n+x))))).join(';');env.TANDEM_STORE_CODEX='';env.TANDEM_LOCAL_APPS='[]';Object.assign(env,more)}
+  if(!real){const P=Object.keys(env).find(k=>k.toUpperCase()==='PATH');env[P]=env[P].split(';').filter(d=>d&&!['codex','claude','opencode','agy'].some(n=>['.exe','.cmd'].some(x=>fs.existsSync(path.join(d,n+x))))).join(';');env.TANDEM_STORE_CODEX='';env.TANDEM_LOCAL_APPS='[]';Object.assign(env,more)}
   if(real)for(const k of ['HOME','USERPROFILE','LOCALAPPDATA','APPDATA','TANDEM_MODELS_DIR'])process.env[k]===undefined?delete env[k]:env[k]=process.env[k];
   for(const k of Object.keys(env))if(/^(ANTHROPIC_|OPENAI_|CLAUDE)/.test(k)||k==='TANDEM_CORE_EXE')delete env[k];
-  const child=spawn(process.execPath,[path.join(root,'board','server.mjs'),'--no-window'],{cwd:root,env,stdio:['ignore',log,log],windowsHide:true});
+  const child=spawn(process.execPath,['--import',pathToFileURL(path.join(HERE,'quiet.mjs')).href,path.join(root,'board','server.mjs'),'--no-window'],{cwd:root,env,stdio:['ignore',log,log],windowsHide:true});
   const base='http://127.0.0.1:'+port,headers={'content-type':'application/json','x-board':'board','x-tandem-desktop':'desktop','x-tandem-session':session};
   const readLog=()=>fs.readFileSync(path.join(run,'server.log'),'utf8');
   const raw=(url,body,opt={})=>fetch(base+url,{method:'POST',headers,body:JSON.stringify(body||{}),...opt});

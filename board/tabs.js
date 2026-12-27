@@ -2106,7 +2106,7 @@
   const own=m=>m.kind!=='agent'&&(m.provider==='claude'||m.provider==='codex');
   const toolable=m=>m.kind!=='agent'&&(m.provider==='cloud'||m.provider==='local'||own(m));
   // Connected models and local agents work by default. A plain local chat stays quick until you turn it on.
-  const oc=m=>m.provider==='cloud'&&String(m.model).startsWith('opencode:'),kitFor=m=>kit.ready||oc(m)||own(m)||isLocalAgent(m)&&!window.tandemGuide?.missing('claude'); // OpenCode brings its own tools.
+  const oc=m=>m.provider==='cloud'&&/^(opencode|antigravity):/.test(m.model),kitFor=m=>kit.ready||oc(m)||own(m)||isLocalAgent(m)&&!window.tandemGuide?.missing('claude'); // OpenCode and Antigravity bring their own tools.
   const toolMode=(t,mem)=>{if(!kitFor(mem)||!toolable(mem))return 'off';const want=mem.tools||t.tools;if(own(mem))return mem.provider==='codex'&&want==='ask'?'read':want||'edit';if(oc(mem))return want==='off'?'read':want||'edit';return isLocalAgent(mem)?(want&&want!=='off'?want:want?'read':'edit'):want||(mem.provider==='cloud'||t.mode==='team'&&t.cwd?'edit':'off')};
   const looksOnly=mem=>['off','read'].includes(mem.tools); // In a team the role decides, unless you set this model to Look only.
   // PC control: every model has a way to it. Picked Claude and GPT models and local agents on their own program, the others through omp or OpenCode.

@@ -126,6 +126,8 @@
       pair(card,'Key allowance left',usd(credit.remaining),credit.remaining<=0?'ugAlert':'');have=true;
       if(credit.period)make(card,'small','','Allowance resets '+credit.period);
     }
+    // Antigravity reports its limits as text, one line each.
+    for(const l of u.plan_||[]){make(card,'small','',l);have=true}
     if(credit?.ok===false)make(card,'small','ugAlert','Insufficient balance');
     if(!have)make(card,'small','',u.seen?'No current limits reported.':'No limits or balance reported yet.');
     if(u.seen)make(card,'small','','Updated '+new Date(u.seen).toLocaleString());
@@ -189,6 +191,7 @@
       const filtered=match(name)?list:list.filter(find);
       if(q&&!match(name)&&!filtered.length)continue;
       const u=cloud?{}:S.agents?.[group]?.usage||{};
+      if(group==='cloud:antigravity')u.plan_=window.tandemConnect?.plan(model)||[];
       accounts.push([group,name,u,cloud?window.tandemConnect?.credit(model,true):undefined,filtered,q]);
     }
     const sig=JSON.stringify([scope,q,accounts,locals,failed,Math.floor(Date.now()/60000)]);
