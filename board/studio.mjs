@@ -209,7 +209,7 @@ const lasts=async(p,o)=>{const l=await p.long(),s=o.seconds!==undefined?seconds(
 export async function pageLook(f,o={}){
   f=here(f,PAGE,'a web page (.html)');const {openPage,deeds}=await import('./page-film.mjs'),todo=deeds(o.do),z=sizeOf(o,1280,o.width<600?844:720),p=await openPage(f,{root:o.root||process.cwd(),...z,phone:z.width<500&&z.height>z.width,signal:o.signal}),name=path.join(temp(),'page-'+Date.now()),made=[];
   // Keys and clicks up to this moment.
-  const live=async t=>{while(todo.length&&todo[0].at<=t){const d=todo.shift();await p.play(d.at);if(!await p.act(d))p.wrong.push('Nothing to click for '+d.said)}await p.play(t)};
+  const live=async t=>{while(todo.length&&todo[0].at<=t){const d=todo.shift();await p.play(d.at);if(!await p.act(d))p.wrong.push(d.type?'No box was chosen for '+d.said+'. Click the box first, for example click=its hint text':'Nothing to click for '+d.said)}await p.play(t)};
   try{
     if(o.full){await live(Math.max(1500,(todo.at(-1)?.at||0)+500));const h=Math.max(z.height,await p.tall()),out=name+'.jpg';await p.whole(out,h);return {sheets:[out],times:[],wrong:p.wrong,tall:h}}
     const last=(todo.at(-1)?.at||0)/1000,long=todo.length?Math.max(last+3,+o.seconds||0):await lasts(p,o),at=(todo.length&&o.at===undefined?[last+.3,last+1.5,last+3]:times(o.at,long)).sort((a,b)=>a-b);let i=0;

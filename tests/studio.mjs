@@ -77,6 +77,7 @@ await step('models',async()=>{
   await p.eval("tandemTabs.box.value='';0");await say('hello there');ok(!/Tools on this PC for/.test(last()),'an ordinary message carries nothing extra');
   if(has.ff){await say('cut the silence out of my video');const x=last();ok(/Tools on this PC for video/.test(x)&&/studio\.mjs/.test(x)&&!/blender look/.test(x),'a message about video names the video tools',x.slice(0,900));const h=/\[Tools on this PC[\s\S]*?lists every option\.[^\]]*\]/.exec(x)?.[0]||'';ok(h.length<900,'in a short note',h.length);console.log('note: '+h.length+' characters')}
   await say('make a logo for my shop and give me png files');ok(/page picture FILE\.svg/.test(last())&&!/--do /.test(last()),'a logo request hears how to make a PNG',last().slice(0,500));
+  await say('my todo app forgets everything when i refresh, fix it');ok(/--do /.test(last()),'a broken app is tried out too',last().slice(0,400));
   await say('make a budget tracker for me');ok(/--do /.test(last())&&/click=Add/.test(last()),'an app is tried with its buttons',last().slice(0,400));
   await say('make a snake game i can play');ok(/Tools on this PC for pages/.test(last())&&/--do /.test(last()),'a message about a game says how to play it as a test',last().slice(0,600));
   if(has.bl){await say('now make a chair in blender');ok(/blender: look/.test(last()),'a message about 3D names Blender',last().slice(0,500))}
