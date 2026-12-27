@@ -1,5 +1,6 @@
 // OpenCode (opencode.ai): its models work in Tandem when it is installed. Tandem starts it with its own rules:
 // everything it wants to change or run comes here first, and you say yes or no. Anything not listed is refused.
+import {takes} from './steer.mjs';
 import {PC,isPc,pcStep} from './pc.mjs';import {isSub,subStep} from './kids.mjs';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import readline from 'node:readline';import {nda,SENDS} from './nda.mjs';import {randomBytes} from 'node:crypto';
 import {closedCall,closed} from './private.mjs';
 export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,spawn,kill,about,home,share,file='',dpapi=()=>'',tmp=path.join(os.tmpdir(),'tandem-opencode')}){
@@ -88,8 +89,11 @@ export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,sp
     // It retries quietly when its service refuses, for example when the free limit is used up. Say so instead of looking stuck.
     let heard=Date.now();const slow=setInterval(()=>{if(Date.now()-heard>40000&&!b.kids?.busy()&&![...run.gates.values()].some(g=>!g.value)){heard=Date.now();send({note:'Still waiting for OpenCode. If this is a free model, its limit may be used up for now.'})}},5000);slow.unref();
     const run={kid:!!b.kid,id:randomBytes(8).toString('hex'),chat:String(b.chat||''),mode,cwd,gates:new Map(),over:false,send};link?.gated(run);b.kids?.wire({send});runs.set(key,run);send({run:run.id,...(b.before?{before:b.before}:{})});
-    let said='',last='';const shown=new Set();
-    const end=o=>{if(run.over)return;b.pcUse?.flush();run.over=true;b.kids?.stop();link?.done();clearTimeout(timer);clearInterval(slow);for(const g of run.gates.values())g.done('no');runs.delete(key);if(o)send(o);res.end();kill(c.p)};
+    let said='',last='',sid='';const shown=new Set(),mid=[],more=[],late=[];
+    // What the user adds meanwhile: OpenCode reads it before its next step. From there on the answer is a new one.
+    const part=()=>{if(!mid.length)return;for(const id of mid.splice(0))send({said:id});said=last=''},ask=text=>c.call('session/prompt',{sessionId:sid,prompt:[{type:'text',text}]});
+    const deaf=takes(b.job,(id,text,images)=>{if(run.over||talk||quiet||images.length)return false;mid.push(id);more.push(ask(text).catch(()=>late.push(text)));return true});
+    const end=o=>{if(run.over)return;b.pcUse?.flush();run.over=true;deaf();b.kids?.stop();link?.done();clearTimeout(timer);clearInterval(slow);for(const g of run.gates.values())g.done('no');runs.delete(key);if(o)send(o);res.end();kill(c.p)};
     const timer=setTimeout(()=>end({error:'Stopped after an hour.'}),36e5);timer.unref();res.once('close',()=>end());
     if(b.pcUse){b.pcUse.onShot=shot=>send({shot});b.pcUse.onStop=()=>end({error:'You stopped PC control.'})}
     c.on.end=m=>end({error:m});
@@ -114,7 +118,7 @@ export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,sp
     let quiet=true;
     c.on.update=u=>{
       heard=Date.now();
-      if(quiet)return;const id=String(u.toolCallId||'');
+      if(quiet)return;const id=String(u.toolCallId||'');if(mid.length&&u.sessionUpdate==='agent_message_chunk'&&u.messageId!==last)part();
       if(u.sessionUpdate==='agent_message_chunk'&&typeof u.content?.text==='string'){const gap=said&&last&&u.messageId!==last?'\n\n':'';last=u.messageId||last;said+=gap+u.content.text;send({delta:gap+u.content.text})}
       else if(u.sessionUpdate==='agent_thought_chunk'&&u.content?.text)send({think:u.content.text});
       else if(u.sessionUpdate==='tool_call')names.set(id,String(u.title||'').replace(/^connectors_/,''));
@@ -125,13 +129,14 @@ export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,sp
       }else if(u.sessionUpdate==='usage_update'&&u.used>0)send({ctx:{used:u.used,size:u.size||0}});
     };
     try{
-      await c.hello();let sid='',words=about+'\n\n'+prompt;const old=/^ses_[A-Za-z0-9]{10,60}$/.test(b.session||'')?b.session:'';
+      await c.hello();let words=about+'\n\n'+prompt;const old=/^ses_[A-Za-z0-9]{10,60}$/.test(b.session||'')?b.session:'';
       if(old)try{await c.call('session/resume',{sessionId:old,cwd,mcpServers:servers});sid=old;words=again}catch{}
       if(!sid)sid=(await c.call('session/new',{cwd,mcpServers:servers})).sessionId;
       const set=await c.call('session/set_config_option',{sessionId:sid,configId:'model',value:model});
       if(set?.configOptions?.find(x=>x.id==='model')?.currentValue!==model)throw Error('OpenCode does not have '+model+' any more. Choose another model.');c.started();
-      send({session:sid});quiet=false;await c.call('session/prompt',{sessionId:sid,prompt:[{type:'text',text:words}]});
-      await new Promise(r=>setTimeout(r,60));if(!said.trim())send({delta:'Done.'});end({done:true});
+      send({session:sid});quiet=false;await ask(words);
+      while(more.length)await more.shift();while(late.length){part();await ask(late.shift());while(more.length)await more.shift()}
+      await new Promise(r=>setTimeout(r,60));part();if(!said.trim())send({delta:'Done.'});end({done:true});
     }catch(e){end({error:e.message})}
   }
   return {turn,look,row,manage};

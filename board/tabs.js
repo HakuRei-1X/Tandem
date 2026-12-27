@@ -26,7 +26,7 @@
   function adopt(list){
     for(const t of Array.isArray(list)?list:[]){
       if(!t||!t.id||!(t.type==='model'?t.member:Array.isArray(t.members)&&(t.members.length||!t.msgs?.length)))continue;
-      t.msgs=(Array.isArray(t.msgs)?t.msgs:[]).filter(m=>m&&(m.text||m.error));
+      t.msgs=(Array.isArray(t.msgs)?t.msgs:[]).filter(m=>m&&(m.text||m.error||m.of&&m.steps?.length));
       t.rounds=t.rounds||2;t.mode=['turns','team'].includes(t.mode)?t.mode:'together';t.sessions=t.sessions||{};
       if(t.flow?.stage==='run'&&!runs.has(t.id))t.flow.stage='stopped';
       if(t.pipe&&!runs.has(t.id)&&['plan','wait','build','audit'].includes(t.pipe.stage)){t.pipe.stage='stopped';for(const x of t.pipe.tasks||[])if(x.state==='now')x.state='todo'}
@@ -42,7 +42,7 @@
   }
   // A reply that is still being written is kept too, so closing Tandem loses nothing. Opened again, it says it was cut off.
   const CUTOFF='Tandem closed before this was finished.',cutOff=e=>e===CUTOFF||e==='Orbitry closed before this was finished.'; // Second: chats saved under the old name.
-  const slimMsgs=(t,n)=>t.msgs.filter(m=>m.event!=='learn'&&(m.text||m.error&&!m.streaming)).slice(-n).map(m=>m.streaming?{...m,error:CUTOFF,steps:(m.steps||[]).map(s=>s.ok===undefined?{...s,ok:false}:s)}:m).map(({id,usageId,usageTotal,time,who,label,provider,model,prompt,text,error,stats,to,role,dir,task,step,steps,files,before,after,cwd,undone,event,was,shots,app,proof,recall,fresh,cut,capped,subs,edits,src,from,ext,ctx,use,think,thinkMs,thinkEnd,thinks})=>({ctx,use,usageId,usageTotal,step,proof,recall,think:think||undefined,thinkMs,thinkEnd,thinks:thinks?.length?thinks:undefined,event,was,shots,app,fresh,cut,capped,subs,edits,src,from,ext,id,time,who,label,provider,model,prompt:role?undefined:prompt,text,error,stats,to,role,dir,task,steps,files,before,after,cwd,undone}));
+  const slimMsgs=(t,n)=>t.msgs.filter(m=>m.event!=='learn'&&(m.text||m.error&&!m.streaming||m.of&&m.steps?.length)).slice(-n).map(m=>m.streaming?{...m,error:CUTOFF,steps:(m.steps||[]).map(s=>s.ok===undefined?{...s,ok:false}:s)}:m).map(({id,usageId,usageTotal,time,who,label,provider,model,prompt,text,error,stats,to,role,dir,task,step,steps,files,before,after,cwd,undone,event,was,shots,app,proof,recall,fresh,cut,capped,subs,edits,src,from,ext,ctx,use,think,thinkMs,thinkEnd,thinks,of,upto})=>({of,upto,ctx,use,usageId,usageTotal,step,proof,recall,think:think||undefined,thinkMs,thinkEnd,thinks:thinks?.length?thinks:undefined,event,was,shots,app,fresh,cut,capped,subs,edits,src,from,ext,id,time,who,label,provider,model,prompt:role?undefined:prompt,text,error,stats,to,role,dir,task,steps,files,before,after,cwd,undone}));
   // The newest thinking is kept in full. In a very long chat the oldest goes first, so saving stays quick.
   const trimThinks=l=>{let left=3e6;for(let i=l.length-1;i>=0;i--){const n=(l[i].thinks||[]).reduce((n,x)=>n+x.text.length,0);if(n&&(left-=n)<0)delete l[i].thinks}return l};
   const slim=(t,n=3000)=>({...t,msgs:trimThinks(slimMsgs(t,n)),queue:t.queue?.map(({id,text,to,pics,requiredPics})=>({id,text,to,requiredPics:pics?.length||requiredPics||undefined}))});
@@ -1007,7 +1007,7 @@
     ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.altKey&&!e.isComposing){e.preventDefault();p.force=e.ctrlKey;$('form',p).requestSubmit()}});
     if(!autoSize)ta.addEventListener('input',()=>{ta.style.height='auto';ta.style.height=ta.scrollHeight+'px'});
     $('form',p).onsubmit=e=>{e.preventDefault();const t=cur(),m=t&&members(t).find(x=>x.id===p.dataset.id),text=ta.value.trim();if(!m||!text)return ta.focus();
-      const f=p.force;p.force=false;ta.value='';ta.style.height='auto';send(t,text,f,[m])};
+      const f=p.force;p.force=false;ta.value='';ta.style.height='auto';send(t,text,runs.has(t.id)?!f:f,[m])};
     $('.cxNick',p).onclick=()=>nick(cur(),p.dataset.id);
     const details=$('.cxPaneDetails',p);
     details.onclick=()=>details.setAttribute('aria-expanded',String(p.classList.toggle('detailsOpen')));
@@ -1161,6 +1161,18 @@
   $('.cxComposer',page).onsubmit=e=>{
     e.preventDefault();const f=force;force=false;submit(f);
   };
+
+  // Stop and Send stay together on the right. When the row of buttons is full they sit beside your text instead of alone on a third row.
+  const bar=$('.cxBar',page),acts=$('.cxActs',page);let barFrame=0;
+  function fitBar(){
+    if(barFrame)return;barFrame=requestAnimationFrame(()=>{barFrame=0;if(!bar.clientWidth)return;
+      const g=parseFloat(getComputedStyle(bar).columnGap)||0,cs=getComputedStyle(bar),to=$('.cxTo',bar);let need=parseFloat(cs.paddingLeft)+parseFloat(cs.paddingRight)-g;
+      for(const e of bar.children){if(!e.offsetWidth)continue;const x=getComputedStyle(e);need+=(e===to?to.scrollWidth:e.offsetWidth)+g+(e===acts?0:parseFloat(x.marginLeft)||0)}
+      if($('.cxStop',bar).hidden)need+=76; // Room for Stop, so nothing moves when work starts.
+      boxForm.classList.toggle('actsUp',need>bar.clientWidth);boxForm.style.setProperty('--barh',bar.offsetHeight+'px');
+    });
+  }
+  {const o=new ResizeObserver(fitBar);o.observe(bar);o.observe($('.cxTo',bar))}
 
   // ---------- sending ----------
   // Everyone can be called by name or, in a team, by role: @Auditor, @Tester.
@@ -1324,16 +1336,14 @@
       if(ask||!r.gate||at&&!at.every(m=>m.id===lead))return void sideAsk(t,r,text,at,pics);
     }
     if(r?.gate&&r.live?.setup){t.msgs.push({id:uid('m'),time:Date.now(),who:'you',label:'You',text,to:[t.team.planner].filter(Boolean)});persist(t);return r.gate.done({feedback:text})}
-    if(r&&force&&!r.gate&&!pics?.length)return void steer(t,text,targets||mentioned(t,text)||undefined);
-    if(r&&!force){
-      const chosen=targets||mentioned(t,text)||(t.mode!=='team'&&t.off?.length?targetsOf(t):null);
-      t.queue=[...(t.queue||[]),{id:uid('q'),text,to:chosen?.map(m=>m.id),pics}].slice(-20);
-      persist(t);paintQueue();setStatus();return;
-    }
+    if(r&&force&&!r.gate&&!r.stopped)return void steer(t,text,targets||mentioned(t,text)||(t.mode!=='team'&&t.off?.length?targetsOf(t):undefined),pics);
+    if(r)return wait(t,text,targets,pics);
     // A team works on files, so it is asked for a folder right here. Your message stays in the box.
-    if(t.mode==='team'&&!t.cwd&&!targets&&!mentioned(t,text)){box.value=text;box.dispatchEvent(new Event('input'));askFolder($('.cxFolder',page)).then(ok=>{if(ok&&T.active===t.id&&box.value===text){box.value='';box.dispatchEvent(new Event('input'));send(t,text,force,targets,pics,job)}});return}
-    if(r)r.stop();
-    const team=t.mode==='team'&&!targets&&!mentioned(t,text);if(team&&!job)job=goOn(t,text);const all=!targets&&!mentioned(t,text);
+    // Naming only the orchestrator gives the job to its team: it plans and hands out the work. A question or a hello is just answered.
+    const hello=/^(?:hi+|hello|hey+|yo|sup|thanks?|thank you|thx|ty|good (?:morning|afternoon|evening|night|job|work)|nice|great|cool|ok(?:ay)?)\b/i.test(text.replace(/^\s*(?:@\S+\s+)+/,''))&&text.trim().split(/\s+/).length<=6;
+    const lead=t.mode==='team'&&!targets&&!hello&&!asks(text)&&mentioned(t,text),named=lead&&lead.length===1&&lead[0].id===t.team?.planner&&t.team.builders?.length?null:mentioned(t,text);
+    if(t.mode==='team'&&!t.cwd&&!targets&&!named){box.value=text;box.dispatchEvent(new Event('input'));askFolder($('.cxFolder',page)).then(ok=>{if(ok&&T.active===t.id&&box.value===text){box.value='';box.dispatchEvent(new Event('input'));send(t,text,force,targets,pics,job)}});return}
+    const team=t.mode==='team'&&!targets&&!named;if(team&&!job)job=goOn(t,text);const all=!targets&&!named;
     const picked=team||targets||mentioned(t,text)?[]:window.tandemPlugs?.named(text)||[],has=picked.length?targetsOf(t).filter(m=>picked.some(i=>window.tandemPlugs.can(m,i))):[];
     targets=team?[members(t).find(m=>m.id===(t.team.planner||t.team.builders[0]))]:targets||mentioned(t,text)||(has.length?has:targetsOf(t));
     if(t.name==='New chat'){t.name=window.tandemNames?.from(text)||strip(text).slice(0,48).trim()||'Chat';if(window.tandemNames)setTimeout(()=>window.tandemNames.better(t),4000)}
@@ -1353,21 +1363,68 @@
     const r=runs.get(t.id);if(!r)return;const ctl=r.by.get(m.id);
     if(!ctl||!m.side&&t.msgs.filter(x=>!x.side&&r.by.has(x.id)).length<2)return r.stop(true);ctl.one=true;ctl.abort();
   }
-  // Steer: the message reaches the models that are answering right now instead of waiting for them.
-  async function steer(t,text,targets){
-    const r=runs.get(t.id),live=t.msgs.filter(m=>m.streaming&&!m.side&&r?.by.has(m.id)&&(!targets||targets.some(x=>x.id===m.who)));
-    if(!r||r.gate||!live.length)return send(t,text,false,targets);
-    const all=[...new Set(live.map(m=>m.who))];
-    t.msgs.push({id:uid('m'),time:Date.now(),who:'you',label:'You',text,to:all.length<members(t).length?all:undefined});persist(t);
-    for(const m of live){
-      const mem=memberOf(t,m),k=mem.provider;
-      if(mem.kind!=='agent'){const c=r.by.get(m.id);if(c&&!c.signal.aborted){c.steer=text;c.abort()}continue}
-      const since=Date.now()-50,d=await(await post('/send',{text,target:k})).json().catch(()=>({}));
-      if(!d.ok){toast(d.error||'Could not reach '+NAMES[k]+'.');continue}
-      for(let i=0;i<20;i++){const q=(S.hist[k]||[]).findLast(x=>x.queued&&x.time>=since);if(q){const s=await(await post('/sendnow',{agent:k,id:q.id})).json().catch(()=>({}));if(s.note||s.error)toast(s.note||s.error);break}await sleep(100)}
-    }
-    if(T.active===t.id)paintPage();
+  // Waits above the message box until what runs now is done.
+  function wait(t,text,targets,pics){
+    const chosen=targets||mentioned(t,text)||(t.mode!=='team'&&t.off?.length?targetsOf(t):null);
+    t.queue=[...(t.queue||[]),{id:uid('q'),text,to:chosen?.map(m=>m.id),pics}].slice(-20);
+    persist(t);paintQueue();setStatus();
   }
+  // Who can take a message in the middle of its work. The others answer it right after.
+  const joins=(t,m,pics)=>{const mem=memberOf(t,m);if(!mem||m.win)return false;
+    if(mem.kind==='agent')return true;if(own(mem))return mem.provider==='claude'&&toolMode(t,mem)!=='off'&&!!t.cwd;
+    return !pics?.length&&!/^antigravity:/.test(mem.model)&&(works(t,mem,m)||isLocalAgent(mem)&&toolMode(t,mem)!=='read'&&!!t.cwd)};
+  // The message joins the replies that are running. Nothing is stopped for it: only Stop does that, or "Stop and send" on a waiting message.
+  const steering=new WeakSet();
+  async function steer(t,text,targets,pics,now){
+    const r=runs.get(t.id),live=t.msgs.filter(m=>m.streaming&&!m.side&&r?.by.has(m.id)&&(!targets||targets.some(x=>x.id===m.who)));
+    if(!r||r.gate||!live.length)return r?wait(t,text,targets,pics):send(t,text,false,targets,pics);
+    const able=live.filter(m=>joins(t,m,pics)),rest=live.filter(m=>!able.includes(m)).map(m=>memberOf(t,m));
+    if(rest.length){
+      if(!now||pics?.length)wait(t,text,rest,pics);
+      else if(!able.length)t.msgs.push({id:uid('m'),time:Date.now(),who:'you',label:'You',text,to:rest.length<members(t).length?rest.map(m=>m.id):undefined});
+      if(now&&!pics?.length)for(const m of live)if(!able.includes(m)){const c=r.by.get(m.id);if(c&&!c.signal.aborted){c.steer=text;c.abort()}}
+    }
+    if(!able.length)return persist(t);
+    const all=[...new Set(able.map(m=>m.who))],u={id:uid('m'),time:Date.now(),who:'you',label:'You',text,to:all.length<members(t).length?all:undefined,...(pics?.length?{pics,shots:pics.map(p=>({thumb:p.thumb,...(p.still?{still:true}:{})}))}:{})};
+    t.msgs.push(u);persist(t);if(T.active===t.id)paintPage();
+    const lost=(await Promise.all(able.map(async m=>{steering.add(m);try{return await give(t,m,u,r)?null:memberOf(t,m)}catch{return memberOf(t,m)}finally{steering.delete(m)}}))).filter(Boolean);
+    if(lost.length)await sleep(400);if(!lost.length||leaving)return; // A reload breaks off what was on its way; the next page knows about it.
+    // It was just finishing. The message waits its turn instead of getting lost.
+    if(lost.length===able.length&&t.msgs.includes(u))t.msgs.splice(t.msgs.indexOf(u),1);
+    wait(t,text,lost,pics);if(T.active===t.id)paintPage();if(!runs.has(t.id))pump(t);
+  }
+  // To Claude or Codex itself. The server takes each one only once.
+  async function hand(k,x,u){
+    const d=await(await post('/send',{once:x.once,text:u.text,target:k,images:u.pics?.map(p=>p.src),thumbs:u.pics?.map(p=>p.thumb)})).json().catch(()=>({}));
+    if(!d.ok){toast(d.error||'Could not reach '+NAMES[k]+'.');return false}
+    for(let i=0;i<30;i++){const q=(S.hist[k]||[]).findLast(y=>y.role==='user'&&y.time>=x.at&&String(y.text||'').trim()===u.text.trim());if(q){x.h=q.id;saveLive();if(q.queued){const s=await(await post('/sendnow',{agent:k,id:q.id})).json().catch(()=>({}));if(s.note)toast(s.note)}return true}await sleep(100)}
+    return true;
+  }
+  // Hands it over. A reply that is still starting cannot listen yet, so it is tried again for a while.
+  async function give(t,m,u,r){
+    const mem=memberOf(t,m),k=mem.provider,on=()=>m.streaming&&!r.stopped&&r.by.has(m.id);
+    if(mem.kind==='agent'){
+      for(let i=0;i<240&&on()&&!m.live?.sent?.got;i++)await sleep(250);const sent=m.live?.sent;if(!on()||!sent?.got)return false;
+      const x={to:u.id,once:crypto.randomUUID(),at:Date.now()-50};(sent.mid||=[]).push(x);saveLive(); // Noted first, so a reload in this very moment does not lose it.
+      if(await hand(k,x,u))return true;sent.mid=sent.mid.filter(y=>y!==x);saveLive();return false;
+    }
+    const j=m.live;if(!j)return false;(j.mid||=[]).push(u.id);saveLive();
+    for(let i=0;i<120&&on();i++){if(j.job){const d=await(await post('/steer',{job:j.job,id:u.id,text:u.text,images:u.pics?.map(p=>p.src)})).json().catch(()=>({}));if(d.ok){saveLive();return true}}await sleep(250)}
+    j.mid=j.mid.filter(x=>x!==u.id);return false;
+  }
+  // From here on the reply belongs under your message. What it had so far stays above, as a message of its own.
+  const MINE=['text','steps','think','thinks','thinkMs','thinkEnd'];
+  const piece=(t,m,to)=>({id:uid('m'),of:m.id,upto:to,who:m.who,label:m.label,provider:m.provider,model:m.model,...(m.role?{role:m.role}:{}),time:m.time,end:Date.now(),prompt:m.prompt,text:'',steps:[]});
+  function split(t,m,to){
+    const u=t.msgs.findIndex(x=>x.id===to),at=t.msgs.indexOf(m);if(m.live?.mid)m.live.mid=m.live.mid.filter(x=>x!==to);if(at<0)return;
+    let p=t.msgs.find(x=>x.of===m.id&&x.upto===to);
+    if(!p&&(m.text||m.steps?.length||m.shots?.length)){p={...piece(t,m,to),shots:m.shots};t.msgs.splice(at,0,p)}
+    if(p)for(const k of MINE)p[k]=m[k];
+    if(u>=0&&t.msgs.indexOf(m)<t.msgs.findIndex(x=>x.id===to)){t.msgs.splice(t.msgs.indexOf(m),1);t.msgs.push(m);m.time=Date.now();if(m.live)m.live.time=m.time}
+    Object.assign(m,{text:'',steps:[],think:'',thinks:[],thinkMs:0,thinkEnd:0,shots:undefined,note:'',sig:''});making.delete(m);persist(t);saveLive();if(T.active===t.id)paintPage();
+  }
+  // It added nothing after your message: its last words are the answer.
+  function rejoin(t,m){const p=t.msgs.findLast(x=>x.of===m.id&&x.text);if(!p)return false;for(const k of MINE)m[k]=p[k];t.msgs.splice(t.msgs.indexOf(p),1);return true}
   // Local models load while you type, so they are ready when you send.
   const warmed=new Map();
   function warm(mem){
@@ -1407,7 +1464,7 @@
     if(problem){t.held=true;persist(t);paintQueue();toast(problem+' before sending. Choose Edit.');return}
     t.queue=t.queue.filter(x=>x!==q);if(!t.queue.length)t.held=false;
     const to=recipients(t,q)||undefined;persist(t);paintQueue();
-    if(force&&runs.has(t.id)&&!q.pics?.length)return steer(t,q.text,to);
+    if(force&&runs.has(t.id))return steer(t,q.text,to,q.pics,true);
     send(t,q.text,force,to,q.pics);
   }
   const queueBox=$('.cxQueue',page),resumeBox=document.createElement('div');resumeBox.className='cxResume';resumeBox.hidden=true;queueBox.before(resumeBox);
@@ -1436,7 +1493,7 @@
     const hold=t.held&&list.length&&!queueProblem(t,list[0])?'<button type="button" data-q="hold">Resume</button>':'';
     queueBox.innerHTML='<header><b>'+label+'</b><span class="sp"></span>'+removed+hold+'</header>'+
       list.map(q=>'<div data-id="'+esc(q.id)+'"><button type="button" data-q="edit"><span></span><small>Edit</small></button>'+
-        (runs.has(t.id)&&!runs.get(t.id).live?.setup&&!queueProblem(t,q)?'<button type="button" data-q="now" title="Add it to the reply that is running now">Send now</button>':'')+
+        (runs.has(t.id)&&!runs.get(t.id).live?.setup&&!queueProblem(t,q)?(x=>x.length&&x.every(m=>joins(t,m,q.pics))?'<button type="button" data-q="now" title="It joins the work that is running now">Send now</button>':x.length&&!q.pics?.length?'<button type="button" data-q="now" title="Interrupts the reply that is running, and starts it again with this">Stop and send</button>':'')(t.msgs.filter(m=>m.streaming&&!m.side&&runs.get(t.id).by.has(m.id)&&(!q.to?.length||q.to.includes(m.who)))):'')+
         '<button type="button" class="x" data-q="drop" aria-label="Remove" title="Remove"><svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>').join('');
     $$('button[data-q=edit]',queueBox).forEach((el,i)=>{
       const q=list[i],problem=queueProblem(t,q),n=q.pics?.length;
@@ -2009,11 +2066,13 @@
         await sleep(1000);if(leaving)return new Promise(()=>{});if(ctl.signal.aborted)throw aborted();
         Object.assign(m,{text:'',steps:[],think:'',thinkMs:0,thinkEnd:0,thinks:[],note:'',asks:[]});
       }
-      if(!m.text)throw Error('No answer.');
+      if(!m.text&&!rejoin(t,m))throw Error('No answer.');
       m.stats=((performance.now()-t0)/1000).toFixed(1)+'s'+(m.ctx?' · context '+ctxText(m.ctx):'');
     }catch(e){if(leaving)return new Promise(()=>{}); // The page is going away; the next one carries on.
       m.error=ctl.sick||(e.name==='AbortError'||ctl.signal.aborted?'Stopped':e.message);if(ctl.steer){m.error='';m.stats='redirected'}else if(m.error==='Stopped'&&!ctl.one)r.stopped=true}
     finally{r.ctls.delete(ctl);r.by.delete(m.id);if(!leaving){m.streaming=false;m.end=Date.now();m.note='';if(j){j.done=true;j.error=m.error;delete j.job}countTokens(t,mem,m,worked);persist(t);saveLive();window.tandemPlus?.done(t,m);if(T.active===t.id){paintPage()}}}
+    // It ended before it could read this one, so it comes next.
+    if(!leaving&&!r.stopped&&j?.mid?.length){for(const id of j.mid.splice(0).reverse()){const i=t.msgs.findIndex(x=>x.id===id);if(i<0)continue;const [u]=t.msgs.splice(i,1);t.queue=[{id:uid('q'),text:u.text,to:[mem.id],pics:u.pics},...(t.queue||[])]}persist(t);if(T.active===t.id)paintPage()}
     if(ctl.steer&&!r.stopped){
       const part=m.text;if(!part&&!m.steps.length)t.msgs.splice(t.msgs.indexOf(m),1);
       const next=text+(part?'\n\n[You had started to answer]\n'+part.slice(-3000):'')+'\n\n[The user added this while you were working. Follow it]\n'+ctl.steer;if(j){j.steer=next;saveLive()}
@@ -2049,7 +2108,7 @@
     if(!res.ok||!res.headers.get('content-type')?.includes('event-stream')){const d=await res.json().catch(()=>({}));throw Error(d.error||'Restart Tandem to load Chats.')}
     const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf='',run='',base='';m.asks=[];const refresh=()=>{if(T.active===t.id)paintPage()};
     try{for(;;){const {value,done}=await reader.read();if(done)break;buf+=value;const parts=buf.split('\n\n');buf=parts.pop();
-      for(const part of parts){if(!part.trim())continue;const d=JSON.parse(part.replace(/^data:\s*/,''));if(d.run){run=d.run;base=d.before||''}else if(d.session){const k=mem.id+'#'+jobOf(m),w={...t.work};delete w[k];t.work={...w,[k]:d.session};persist(t)}else if(d.ask){m.note='Waiting for your OK';m.asks.push({run,...d.ask});refresh();if(document.hidden||T.active!==t.id)toast(mem.label+' needs your OK in '+t.name+'.')}else if(d.asked){m.note='';m.asks=m.asks.filter(a=>a.id!==d.asked.id);refresh()}else if(d.step){const i=m.steps.findIndex(x=>x.id===d.step.id);if(i<0)m.steps.push(d.step);else Object.assign(m.steps[i],d.step);if(m.steps.length>60)m.steps.shift();draw(m)}else if(d.stepDone){const x=m.steps.find(x=>x.id===d.stepDone.id);if(x)Object.assign(x,d.stepDone);draw(m)}else if(d.sub){m.subs=[...(m.subs||[]).filter(x=>x.id!==d.sub.id),d.sub].sort((a,b)=>a.start-b.start);draw(m)}else if(d.shot){m.shots=[...(m.shots||[]),d.shot].slice(-3);refresh()}else if(d.capped){m.capped=d.capped;draw(m)}else if(d.making){making.set(m,{tool:d.making,at:m.steps.length});draw(m)}else if(d.note){m.note=d.note;draw(m)}else if(d.trim){m.cut={n:(m.cut?.n||0)+d.trim.n,tokens:(m.cut?.tokens||0)+d.trim.tokens};draw(m)}else if(d.fresh){m.note='';m.fresh={n:(m.fresh?.n||0)+1,...d.fresh};draw(m)}else if(d.ctx)m.ctx=d.ctx;else if(d.use)m.use=d.use;else if(d.think)muse(m,d.think);else if(d.delta){m.note='';m.text+=d.delta;draw(m)}else if(d.done)m.text=d.text;else if(d.error)throw Error(d.error)}}}finally{m.asks=[];if(base&&!m.role&&[...m.steps,...(m.subs||[]).flatMap(h=>h.log||[])].some(s=>/^(bash|run|edit|multiedit|write)$/i.test(s.tool||'')))await whatChanged(t,m,base)}
+      for(const part of parts){if(!part.trim())continue;const d=JSON.parse(part.replace(/^data:\s*/,''));if(d.run){run=d.run;base=d.before||''}else if(d.said)split(t,m,d.said);else if(d.session){const k=mem.id+'#'+jobOf(m),w={...t.work};delete w[k];t.work={...w,[k]:d.session};persist(t)}else if(d.ask){m.note='Waiting for your OK';m.asks.push({run,...d.ask});refresh();if(document.hidden||T.active!==t.id)toast(mem.label+' needs your OK in '+t.name+'.')}else if(d.asked){m.note='';m.asks=m.asks.filter(a=>a.id!==d.asked.id);refresh()}else if(d.step){const i=m.steps.findIndex(x=>x.id===d.step.id);if(i<0)m.steps.push(d.step);else Object.assign(m.steps[i],d.step);if(m.steps.length>60)m.steps.shift();draw(m)}else if(d.stepDone){const x=m.steps.find(x=>x.id===d.stepDone.id);if(x)Object.assign(x,d.stepDone);draw(m)}else if(d.sub){m.subs=[...(m.subs||[]).filter(x=>x.id!==d.sub.id),d.sub].sort((a,b)=>a.start-b.start);draw(m)}else if(d.shot){m.shots=[...(m.shots||[]),d.shot].slice(-3);refresh()}else if(d.capped){m.capped=d.capped;draw(m)}else if(d.making){making.set(m,{tool:d.making,at:m.steps.length});draw(m)}else if(d.note){m.note=d.note;draw(m)}else if(d.trim){m.cut={n:(m.cut?.n||0)+d.trim.n,tokens:(m.cut?.tokens||0)+d.trim.tokens};draw(m)}else if(d.fresh){m.note='';m.fresh={n:(m.fresh?.n||0)+1,...d.fresh};draw(m)}else if(d.ctx)m.ctx=d.ctx;else if(d.use)m.use=d.use;else if(d.think)muse(m,d.think);else if(d.delta){m.note='';m.text+=d.delta;draw(m)}else if(d.done)m.text=d.text;else if(d.error)throw Error(d.error)}}}finally{m.asks=[];if(base&&!m.role&&[...m.steps,...(m.subs||[]).flatMap(h=>h.log||[])].some(s=>/^(bash|run|edit|multiedit|write)$/i.test(s.tool||'')))await whatChanged(t,m,base)}
   }
   // What it changed in the project, with Undo, like Codex and Claude have. In a team the board does this.
   async function whatChanged(t,m,base){if(leaving)return;m.note='Checking what changed…';draw(m);const c=await teamApi({action:'changes',cwd:t.cwd,before:base}).catch(()=>({}));if(c.files?.length)Object.assign(m,{files:c.files,before:base,after:c.after,cwd:t.cwd})}
@@ -2122,7 +2181,7 @@
     const refresh=()=>{if(T.active===t.id)paintPage()};
     try{for(;;){const {value,done}=await reader.read();if(done)break;buf+=value;const parts=buf.split('\n\n');buf=parts.pop();
       for(const part of parts){if(!part.trim())continue;const d=JSON.parse(part.replace(/^data:\s*/,''));
-        if(d.run){run=d.run;base=d.before||''}else if(d.session){if(!m.side){t.work={...t.work,[mem.id]:d.session};persist(t)}}
+        if(d.run){run=d.run;base=d.before||''}else if(d.said)split(t,m,d.said);else if(d.session){if(!m.side){t.work={...t.work,[mem.id]:d.session};persist(t)}}
         else if(d.step){m.note='';if(/^(bash|edit|write)$/i.test(d.step.tool)||d.step.add||d.step.del)wrote=true;m.steps.push(d.step);if(m.steps.length>60)m.steps.shift();draw(m)}
         else if(d.stepDone){const x=m.steps.find(x=>x.id===d.stepDone.id);if(x)Object.assign(x,d.stepDone);draw(m)}
         else if(d.shot){m.shots=[...(m.shots||[]),d.shot].slice(-3);refresh()}
@@ -2352,22 +2411,31 @@
       if(ctl.signal.aborted){post('/stop',{target:k});throw aborted()}
       const id=a()?.sessionId;if(id&&id!==old&&t.sessions[key]!==id){t.sessions[key]=id;persist(t)}
       // A message from the phone or Discord may start right after this turn. Its reply belongs to that message, not this one.
-      const all=(S.hist[k]||[]).filter(x=>x.time>=since),cut=all.findIndex(x=>x.role==='user'&&FOREIGN.test(x.note||'')&&!x.queued&&!x.cancelled),live=cut>0?all.slice(0,cut):all,said=live.filter(x=>x.role==='agent'&&x.text),reply=said.at(-1),bad=live.filter(x=>x.role==='error').at(-1);
+      const all=(S.hist[k]||[]).filter(x=>x.time>=since),cut=all.findIndex(x=>x.role==='user'&&FOREIGN.test(x.note||'')&&!x.queued&&!x.cancelled),whole=cut>0?all.slice(0,cut):all,mids=(m.live?.sent?.mid||[]).map(x=>({...x,i:whole.findIndex(y=>y.id===x.h)})).filter(x=>x.i>=0&&!whole[x.i].cancelled).sort((x,y)=>x.i-y.i),from=mids.length?whole[mids.at(-1).i].time:since,live=mids.length?whole.slice(mids.at(-1).i+1):whole,said=live.filter(x=>x.role==='agent'&&x.text),reply=said.at(-1),bad=live.filter(x=>x.role==='error').at(-1);
       const working=!!(a()?.busy||a()?.queued);if(working)seen=true;
-      const steps=(S.hist.commands||[]).filter(c=>c.agent===k&&c.start>=since&&!c.child&&!/^(agent|task)$/i.test(c.kind||'')).slice(-60).map(c=>({id:'c'+c.id,tool:c.kind==='shell'?'Run':String(c.kind||'Tool'),text:String(c.text||'').replace(/^(?:\$ |[A-Za-z]+ {2})/,'').slice(0,160),ok:c.status==='running'?undefined:c.status==='ok',...(c.diff?{add:c.add,del:c.del,diff:c.diff}:{})}));
+      if(!steering.has(m))for(const x of m.live?.sent?.mid||[])if(!x.h&&!x.again){x.again=true;const u=t.msgs.find(y=>y.id===x.to);if(u)await hand(k,x,u).catch(()=>{})}
+      const stepsOf=(from,to=Infinity)=>(S.hist.commands||[]).filter(c=>c.agent===k&&c.start>=from&&c.start<to&&!c.child&&!/^(agent|task)$/i.test(c.kind||'')).slice(-60).map(c=>({id:'c'+c.id,tool:c.kind==='shell'?'Run':String(c.kind||'Tool'),text:String(c.text||'').replace(/^(?:\$ |[A-Za-z]+ {2})/,'').slice(0,160),ok:c.status==='running'?undefined:c.status==='ok',...(c.diff?{add:c.add,del:c.del,diff:c.diff}:{})})),steps=stepsOf(from);
+      // What it said before each message you added stays above that message.
+      for(const [n,x] of mids.entries()){
+        if(t.msgs.findIndex(y=>y.id===x.to)>t.msgs.indexOf(m))split(t,m,x.to);let p=t.msgs.find(y=>y.of===m.id&&y.upto===x.to);const ran=stepsOf(n?whole[mids[n-1].i].time:since,whole[x.i].time);
+        const words=whole.slice(n?mids[n-1].i+1:0,x.i).filter(y=>y.role==='agent'&&y.text).map(y=>y.text),text=n||m.role?words.join('\n\n'):words.at(-1)||'';
+        if(!p&&(text||ran.length)){const at=t.msgs.findIndex(y=>y.id===x.to);if(at<0)continue;t.msgs.splice(at,0,p=piece(t,m,x.to))}
+        const now=ran.map(y=>y.id+y.ok).join();if(p&&(p.text!==text||(p.steps||[]).map(y=>y.id+y.ok).join()!==now)){p.text=text;p.steps=ran;persist(t);if(T.active===t.id)paintPage()}
+      }
       const subs=window.tandemSubs?.since(k,since,cut>0?all[cut].time:Infinity)||[];if(subs.length)m.subs=subs;
       const shots=live.filter(x=>x.role==='shot').slice(-3).map(x=>({thumb:x.thumbs?.[0],full:x.fullPaths?.[0]})).filter(x=>x.thumb);if(shots.length)m.shots=shots;
       const cuts=live.filter(x=>x.trim).at(-1)?.trim;if(cuts)m.cut={...cuts};
       const anew=live.filter(x=>x.fresh);if(anew.length)m.fresh={n:anew.length,...anew.at(-1).fresh};
-      const sig=subs.map(h=>h.id+h.state+(h.log?.length||0)+(h.log?.at(-1)?.ok??'')+h.can).join()+anew.length+(cuts?.n||0)+steps.map(x=>x.id+x.ok+(x.diff?.length||'')).join()+shots.map(x=>x.full).join(),wait=a()?.waiting?'Waiting for your approval below…':'',full=m.role?said.map(x=>x.text).join('\n\n'):reply?.text||'';
+      const sig=subs.map(h=>h.id+h.state+(h.log?.length||0)+(h.log?.at(-1)?.ok??'')+h.can).join()+anew.length+(cuts?.n||0)+steps.map(x=>x.id+x.ok+(x.diff?.length||'')).join()+shots.map(x=>x.full).join(),wait=a()?.waiting?'Waiting for your approval below…':'',full=m.role||mids.length?said.map(x=>x.text).join('\n\n'):reply?.text||'';
       if(full!==m.text||sig!==m.sig||wait!==m.note){m.text=full;m.steps=steps;m.sig=sig;m.note=wait;draw(m)}
-      if(reply&&!reply.streaming&&(!working||cut>0)){
+      if(reply&&!reply.streaming&&(!working||cut>0)&&!steering.has(m)){
         if(reply.reportedModel)m.model=reply.reportedModel;
         if(reply.usageTotal>0)m.usageTotal=reply.usageTotal;
         m.src={agent:k,id:reply.id};if(reply.edits)m.edits={files:reply.edits.files,add:reply.edits.add,del:reply.edits.del};return}
       if(!working&&!reply){
         if(bad)throw Error(bad.text.slice(0,300));
-        if(seen&&(idle||=Date.now())&&Date.now()-idle>2500)throw Error(a()?.state==='limited'?NAMES[k]+' is out of usage for now.':NAMES[k]+' ended without a reply.');
+        if(seen&&(idle||=Date.now())&&Date.now()-idle>2500&&mids.length)return;
+        if(seen&&idle&&Date.now()-idle>2500)throw Error(a()?.state==='limited'?NAMES[k]+' is out of usage for now.':NAMES[k]+' ended without a reply.');
       }else idle=0;
       if(Date.now()>until){post('/stop',{target:k});throw Error(NAMES[k]+' did not finish within an hour.')}
       await sleep(300);
@@ -2562,7 +2630,7 @@
     if(pics){const blind=(chosen||mentioned(t,text)||(directTo(t)?[directTo(t)]:targetsOf(t))).filter(m=>oc(m)||isLocalAgent(m));if(blind.length&&(t.mode!=='team'||directTo(t)))toast(names(blind.map(m=>m.label))+' cannot see pictures.')}
     // While a plan waits for your OK, a message to its planner is about that plan.
     const one=directTo(t),plan=one&&runs.get(t.id)?.gate&&(mentioned(t,text)||[one]).every(x=>x.id===t.team.planner);
-    send(t,text,force,chosen||(one&&!plan?mentioned(t,text)||[one]:undefined),pics);
+    send(t,text,runs.has(t.id)&&!runs.get(t.id).live?.setup?!force:force,chosen||(one&&!plan?mentioned(t,text)||[one]:undefined),pics);
   }
 
   // ---------- computer use ----------
@@ -2889,6 +2957,7 @@
   window.tandemThought=(host,m,x,i)=>paintThought(host,m.id+'|'+(i+1),x,thinkingNow(m,x));
   const grown=new WeakMap(),making=new WeakMap();
   function paintBody(m,body){
+    if(!m.text&&m.of&&!m.streaming){body.textContent='';return}
     if(!m.text){const think=window.tandemAI?.thinking(m);
       if(think&&!m.note&&$('.aiThink',body)){const v=$('.aiVerb',body),now=window.tandemAI.verb(m);if(v.textContent!==now)v.textContent=now;return}
       body.innerHTML=(m.asks?.length?'':think||'<span class="cxDots"><i></i><i></i><i></i></span>')+(m.note?'<span class="cxNote"></span>':'');if(m.note)$('.cxNote',body).textContent=m.note;return}
@@ -3121,7 +3190,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     const folder=$('.cxFolder',page);folder.textContent=folderName(t.cwd);folder.setAttribute('aria-label','Project folder · '+folder.textContent);folder.title=t.cwd?'Project folder: '+t.cwd:'No project folder';folder.classList.toggle('none',!t.cwd);paintVer(t);
     $('.cxMode',page).innerHTML=(team?'Team':!isGroup?'Chat':t.mode==='turns'?'In turn':t.mode==='together'&&saving(t,list)?'Saver':'Together')+chev;
     const tp=$('.cxTeam',page);tp.textContent='Work';tp.title='Open team roles, tasks and progress';
-    const busy=runs.has(t.id);$('.cxStop',page).hidden=!busy;$('.cxSend',page).title=!busy?'Send (Enter)':runs.get(t.id)?.live?.setup?'Send (Enter). The team keeps working':'Send after this reply (Enter) · Ctrl+Enter adds it to the reply right now';
+    const busy=runs.has(t.id);$('.cxStop',page).hidden=!busy;$('.cxSend',page).title=!busy?'Send (Enter)':runs.get(t.id)?.live?.setup?'Send (Enter). The team keeps working':'Send (Enter). The work goes on · Ctrl+Enter waits until it is done';
     syncWork(t);
     const loc=list.filter(m=>m.provider==='local'&&!isLocalAgent(m)),lp=$('.cxLocal',page);lp.hidden=!loc.length;if(loc.length)lp.textContent=loc.some(m=>thinks(m)==='think')?'Thinking':window.localMain?.duo?.tools?'Fast · tools':'Fast';
     const hands=list.filter(toolable),tl0=$('.cxTools',page),now=hands.map(m=>toolMode(t,m)),mode=now.find(x=>x!=='off')||'off',mixed=new Set(now).size>1;tl0.hidden=!hands.length||team;

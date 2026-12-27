@@ -1,6 +1,7 @@
 // Real tools for local and connected models: omp (oh-my-pi, MIT) does the work, Tandem decides what it may do.
 // omp never sees a provider key: it talks to a small server here, which adds the key. The same server is asked before
 // every tool call (harness-guard.mjs), so files outside the project folder and commands never run without a yes.
+import {takes} from './steer.mjs';
 import {qwenThink} from './local-chat.mjs';
 import {editDiff,stuckWatch,STUCK,failWatch,FAILED,ENOUGH} from './extras.mjs';
 import {closed,closedCommand,closedCall} from './private.mjs';
@@ -67,6 +68,8 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
         const run=runs.get(key);
         if(!run||req.headers.origin||req.method!=='POST')return send(401,{error:{message:'Not allowed.'}});
         const b=JSON.parse(await text(req)||'{}');
+        // What the user adds meanwhile, handed to omp as soon as it is there.
+        if(req.url==='/more'){let q=run.mid?.find(x=>!x.given);if(!q&&!run.over)await new Promise(r=>{const t=setTimeout(r,20000);t.unref();run.wake=()=>{clearTimeout(t);r()}});q=run.mid?.find(x=>!x.given);if(!q||run.over||res.destroyed)return send(200,{over:run.over});q.given=true;return send(200,{text:q.text})}
         if(req.url==='/hello'){run.hello();return send(200,{tools:run.links||[]})}
         // Only right after the gate said yes to this very call.
         if(req.url==='/connector'&&b.tool===SUB_TOOL.id&&run.kids){const id=String(b.id||'');if(!run.kids.knows(id)&&!run.linked.delete(id+b.tool))return send(200,{text:'This was not allowed.'});return send(200,await run.kids.poll(id,b.input))}
@@ -121,7 +124,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
     }});
   };
   async function model(run,route,b,res){
-    const stop=new AbortController();res.once('close',()=>stop.abort());recall(run,b);
+    const stop=new AbortController();res.once('close',()=>stop.abort());recall(run,b);run.reads?.(b);
     if(run.pc)pictures(b,run.blind?0:2);
     if(trim()){const x=trimOld(b,run.keep);if(x)run.send({trim:x})}
     // Asks once. quiet: the thinking limit was reached, so with as little thinking as possible.
@@ -242,7 +245,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
     let home=own;if(b.kid){for(let i=1;homes.has(home=own+'-'+i);)i++;homes.add(home);res.once('close',()=>homes.delete(home));res.once('finish',()=>homes.delete(home))}
     fs.mkdirSync(home,{recursive:true});
     fs.writeFileSync(path.join(home,'models.yml'),'providers:\n  tandem:\n    baseUrl: '+url+'/v1\n    api: '+api+'\n    apiKey: HARNESS_KEY\n    compat:\n      supportsDeveloperRole: false\n      supportsStore: false\n      supportsReasoningEffort: false\n      maxTokensField: max_tokens\n    models:\n      - id: chat\n        name: '+JSON.stringify(name.slice(0,120))+'\n        contextWindow: '+size+'\n        maxTokens: '+Math.min(8192,Math.floor(size/4))+'\n        reasoning: false\n        input: '+(b.pcUse?'[text, image]':'[text]')+'\n');
-    fs.writeFileSync(path.join(home,'config.yml'),'startup:\n  checkUpdate: false\nedit:\n  mode: replace\nextensionHandlers:\n  toolCallTimeoutMs: 3600000\ntools:\n  approvalMode: write\n');
+    fs.writeFileSync(path.join(home,'config.yml'),'startup:\n  checkUpdate: false\nedit:\n  mode: replace\nextensionHandlers:\n  toolCallTimeoutMs: 3600000\ntools:\n  approvalMode: write\ninterruptMode: wait\n');
     // A character is part of the run's identity, so it goes in the system prompt; the file is per run, so runs never share one.
     const sysFile=typeof b.character==='string'&&b.character.trim()?'system-'+token+'.md':'system.md';
     fs.writeFileSync(path.join(home,sysFile),about+'\n\nYou work in the project folder '+cwd+' with tools: read, grep and glob to look, edit and write to change files, bash to run commands. '+
@@ -264,7 +267,11 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
     runs.set(token,run);run.send({run:run.id,...(b.before?{before:b.before}:{})});
     let n=0,said='',lastMsg='',err='',sid='';const waits=new Map(),put=o=>{if(p.stdin.writable)p.stdin.write(JSON.stringify({jsonrpc:'2.0',...o})+'\n')};
     const call=(method,params)=>new Promise((ok,no)=>{waits.set(++n,[ok,no]);put({id:n,method,params})});
-    const end=o=>{if(run.over)return;run.pc?.flush();run.over=true;run.kids?.stop();clearTimeout(timer);for(const g of run.gates.values())g.done('no');runs.delete(token);if(o)run.send(o);if(sysFile!=='system.md')try{fs.unlinkSync(path.join(home,sysFile))}catch{};res.end();if(p.exitCode===null){const g=new Promise(r=>p.once('close',r)).then(()=>{if(leaving.get(home)===g)leaving.delete(home)});leaving.set(home,g);kill(p)}};
+    const end=o=>{if(run.over)return;run.pc?.flush();run.over=true;deaf();run.wake?.();run.kids?.stop();clearTimeout(timer);for(const g of run.gates.values())g.done('no');runs.delete(token);if(o)run.send(o);if(sysFile!=='system.md')try{fs.unlinkSync(path.join(home,sysFile))}catch{};res.end();if(p.exitCode===null){const g=new Promise(r=>p.once('close',r)).then(()=>{if(leaving.get(home)===g)leaving.delete(home)});leaving.set(home,g);kill(p)}};
+    // The message has reached the model when it is in what the model is asked. From there on the answer is a new one.
+    run.mid=[];const part=list=>{for(const q of list){run.mid.splice(run.mid.indexOf(q),1);run.send({said:q.id})}said=lastMsg=''};
+    run.reads=b=>{if(!run.mid.length)return;const all=(b.messages||(Array.isArray(b.input)?b.input:[])).filter(m=>m?.role==='user').slice(-6).map(m=>typeof m.content==='string'?m.content:(m.content||[]).map(x=>x?.text||'').join('')).join('\n'),hit=run.mid.filter(q=>q.given&&all.includes(q.text));if(hit.length)part(hit)};
+    const deaf=takes(b.job,(id,text,images)=>{if(run.over||quiet||images.length)return false;run.mid.push({id,text});run.wake?.();return true});
     const timer=setTimeout(()=>end({error:'Stopped after an hour.'}),3600000);timer.unref();
     res.once('close',()=>end());p.stdin.on('error',()=>{});p.on('error',()=>end({error:'Could not start omp.'}));p.stderr.on('data',d=>{err=(err+d).slice(-600)});
     p.on('close',()=>{const e=Error('omp stopped early.');for(const [,no] of waits.values())no(e);waits.clear();end({error:run.problem||e.message})});
@@ -296,8 +303,10 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
       // No gate, no work.
       let t;if(!await Promise.race([hello.then(()=>true),new Promise(r=>{t=setTimeout(()=>r(false),15000)})]))throw Error('The permission check did not start, so nothing was run.');clearTimeout(t);
       run.send({session:sid});quiet=false;
-      const r=await call('session/prompt',{sessionId:sid,prompt:[{type:'text',text:words}]});
+      let r=await call('session/prompt',{sessionId:sid,prompt:[{type:'text',text:words}]});
       await new Promise(r=>setTimeout(r,60));
+      // Written in the last moment, after its last step: it answers that now.
+      while(run.mid.length&&!run.problem){const list=[...run.mid];part(list);r=await call('session/prompt',{sessionId:sid,prompt:[{type:'text',text:list.map(q=>q.text).join('\n\n')}]});await new Promise(r=>setTimeout(r,60))}
       if(run.problem)throw Error(run.problem);
       if(!said.trim())run.send({delta:r?.stopReason==='max_tokens'?'I ran out of room before finishing. Ask me to continue.':'Done.'});
       end({done:true});

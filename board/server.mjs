@@ -17,6 +17,7 @@ import {startCore, core} from './core.mjs';
 import {parallelPlan} from './parallel.mjs';
 import {extraTurn,extraPrompt,extrasBusy,editDiff,freshEnv,freshOf,FRESH_LEAST} from './extras.mjs';
 import {createJobs} from './jobs.mjs';
+import {STEER_NOTE,tell} from './steer.mjs';
 import {createOpencode} from './opencode.mjs';import {createAntigravity} from './antigravity.mjs';
 const jobs=createJobs();
 import {createTeam,createSkills,createProfiles,ABOUT,chatFolder,validHash} from './team.mjs';
@@ -700,7 +701,6 @@ function send(a, prompt, shown, opts = {}) {
   start(a,job,'chat',opts.pc===true);
 }
 
-const STEER_NOTE = '[The user sent this while you were working. Reply to it in your very next message, briefly, before any more tool calls. If it changes the task, follow it; otherwise continue after replying.]\n\n';
 // Force send (Ctrl+Enter): interrupt the running turn and run this job next; the rest of the queue keeps its order.
 function forceNow(a, job) {
   if (a.queue && a.queue !== job) (a.later ||= []).unshift(a.queue);
@@ -2224,6 +2224,12 @@ const answerTo = async (req, res) => {
       if(!jobs.attach(b.id,res))return json({error:'gone'},404);
       return;
     }
+    // A message for a reply that is running (steer.mjs). No: that model cannot take one now, so the chat keeps it for after.
+    case '/steer': {
+      if(!local)return json({error:'Desktop only'},403);
+      if(typeof b.text!=='string'||!b.text.trim()||b.images!==undefined&&!validImages(b.images))return json({error:'Empty message.'},400);
+      return json({ok:tell(b.job,String(b.id||''),b.text,b.images)});
+    }
     case '/extra': {
       // Claude Code brings subagents itself. GPT models you pick get Tandem's own.
       if(!local)return json({error:'Desktop only'},403);
@@ -2931,7 +2937,7 @@ server.listen(PORT, '127.0.0.1', () => { if (!argv.includes('--no-window')) open
 // index.html changes: tell open pages to reload. server.mjs changes: restart once no agent is working.
 const mtime = f => { try { return fs.statSync(path.join(HERE, f)).mtimeMs; } catch { return 0; } };
 const uiVersion=()=>['index.html','usage.js','home-hexes.js','usage.css','draw.js','daily.js','go.js','daily.css','work.js','work.css','browse.js','browse.css','guide.js','guide.css','display.js','display.css','surface.js','archive.js','fun.js','fun.css','picker.js','picker.css','spelling.js','asks.js','asks.css','tabs.js','tabs.css','menus.js','menus.css','plus.js','media.js','plus.css','care.js','project.js','pages.js','flow.js','lab.js','lab.css','studio.js','studio.css','versions.js','versions.css','welcome.js','welcome.css','profiles.js','ai.js','ai.css','connect.js','team-view.js','team-view.css','carousel.js','team-dialog.js','team-dialog.css'].map(mtime).join('/');
-const serverVersion=()=>['server.mjs','connect.mjs','setup.mjs','jobs.mjs','opencode.mjs','antigravity.mjs','learn.mjs','recall.mjs','harness.mjs','harness-guard.mjs','allow.mjs','providers.mjs','shellwords.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs','lab.mjs','studio.mjs','studio-desk.mjs','bigsafe.mjs','site.mjs','hunt.mjs','project.mjs','pc.mjs','kids.mjs','mcp.mjs','trim.mjs','subs.mjs'].map(mtime).join('/');
+const serverVersion=()=>['server.mjs','connect.mjs','setup.mjs','jobs.mjs','steer.mjs','opencode.mjs','antigravity.mjs','learn.mjs','recall.mjs','harness.mjs','harness-guard.mjs','allow.mjs','providers.mjs','shellwords.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs','lab.mjs','studio.mjs','studio-desk.mjs','bigsafe.mjs','site.mjs','hunt.mjs','project.mjs','pc.mjs','kids.mjs','mcp.mjs','trim.mjs','subs.mjs'].map(mtime).join('/');
 // Esc pressed during full computer use: pc-mcp writes a stop file. Stop that turn and switch control off.
 function pcStopFile(a) { return path.join(HERE, 'pc-stop-' + a.key + '.flag'); }
 setInterval(() => { for (const a of Object.values(agents)) if (a.computerUse && fs.existsSync(pcStopFile(a))) {

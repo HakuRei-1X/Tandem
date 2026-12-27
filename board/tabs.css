@@ -805,3 +805,7 @@ html:not(.still) .cxGate .go{animation:fbCall .5s ease-out .2s 2}
   #app #tabPage .cxComposer textarea:focus-visible{outline:2px solid Highlight;outline-offset:-2px}
   #tabPage .cxFocus[aria-pressed=true],#tabPage .cxItem[aria-current=true]{border:1px solid Highlight}
 }
+/* A full row of models: Stop and Send sit beside the text, in one place, instead of dropping onto a row of their own. */
+#tabPage .cxComposer.actsUp .cxActs{position:absolute;right:8px;bottom:calc(var(--barh,46px) + 4px);z-index:2}
+#tabPage .cxComposer.actsUp :is(textarea,.cxHi>div){padding-right:176px}
+@container (max-width:600px){#tabPage .cxComposer.actsUp :is(textarea,.cxHi>div){padding-right:130px}}

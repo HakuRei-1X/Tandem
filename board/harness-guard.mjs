@@ -9,6 +9,8 @@ export default async function(pi){
     if(r?.allow!==true)return {block:true,reason:r?.reason||'Tandem did not allow this.'};
   });
   const {tools=[]}=await say('/hello',{});
+  // What the user writes meanwhile joins the work after the current step. Nothing is stopped for it.
+  (async()=>{for(;;){let r;try{r=await say('/more',{})}catch{return}if(r.over)return;if(r.text)await pi.sendUserMessage(r.text,{deliverAs:'steer'})}})();
   // Connectors the user added. Tandem makes the call itself.
   for(const t of tools)pi.registerTool({name:t.id,label:t.link+': '+t.tool,description:t.about,parameters:t.input,approval:'read',async execute(id,input){let r;do r=await say('/connector',{id,tool:t.id,input});while(r.wait);return {content:r.content||[{type:'text',text:String(r.text??'')}],details:{}}}});
 }

@@ -1,4 +1,5 @@
 // Extra models: one-off answers from any Claude or Codex model next to the two main agents. With a project folder they can work in it.
+import {takes} from './steer.mjs';
 import {trimHook,trimCommand} from './trim.mjs';
 import {randomBytes,randomUUID} from 'node:crypto';
 // Each answer is its own process. With tools it can go on from its own earlier session (b.session), so it does not look everything up again.
@@ -215,7 +216,9 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   const stopSub=id=>{const t=tasks.get(id);if(!t||!p.stdin.writable)return false;p.stdin.write(JSON.stringify({type:'control_request',request_id:'sub'+(++asked),request:{subtype:'stop_task',task_id:t.id}})+'\n');return true};
   const subs=helps?createSubs(run.name,v=>{share.helper(v,()=>stopSub(v.id.slice(4)));send({sub:v})}):null;
   const over=()=>{run.over=true;b.kids?.stop();links?.done();link?.done();subs?.endAll('stopped');for(const g of run.gates.values())g.done('no');share?.runs.delete(token)};
-  const finish=o=>{if(done)return;pc?.flush();done=true;over();send(o);res.end()};
+  // What the user adds meanwhile. Claude reads it before its next step; from there on the answer is a new one.
+  let hears=false,parted=false;const mid=[],deaf=takes(b.job,(id,words,images)=>{if(done||!hears||capped||run.over||!p.stdin.writable||local&&images.length)return false;p.stdin.write(JSON.stringify({type:'user',message:{role:'user',content:[...images.map(u=>({type:'image',source:{type:'base64',media_type:(/^data:(image\/(?:png|jpeg|gif|webp));/.exec(u)||[,'image/jpeg'])[1],data:u.slice(u.indexOf(',')+1)}})),{type:'text',text:words}]}})+'\n');mid.push(id);return true});
+  const finish=o=>{if(done)return;pc?.flush();done=true;deaf();over();send(o);res.end()};
   async function permit(o){
     const q=o.request||{},i=q.input||{},name=String(q.tool_name||''),tool=name.toLowerCase(),id=String(q.tool_use_id||o.request_id);
     const input=tool==='bash'?{command:i.command}:{...i,path:i.file_path??i.path};let g={allow:false,reason:'That tool is not available in Tandem.'};
@@ -233,12 +236,12 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
     if(p.stdin.writable)p.stdin.write(JSON.stringify({type:'control_response',response:{subtype:'success',request_id:o.request_id,response:go?{}:{hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'deny',permissionDecisionReason:ENOUGH}}}})+'\n');
   }
   const stop=()=>{if(p.exitCode===null)kill(p)},stuck=stuckWatch(),failing=failWatch();
-  res.once('close',()=>{over();if(!done)stop()});
+  res.once('close',()=>{deaf();over();if(!done)stop()});
   if(pc){pc.onShot=shot=>send({shot});pc.onStop=()=>{stop();finish({error:'You stopped PC control.'})}}
   const mins=asks||link||pc?60:mayOf(b,local)==='edit'||b.role?20:local?10:5;
   const timer=setTimeout(()=>{stop();finish({error:'No answer within '+mins+' minutes.'})},mins*60000);
   const listen=()=>{
-  const live=asks||!!meter||!!cap&&!!keep;let steps=0,making='',beat=0;const q=p;hold=holdOpen(()=>q.stdin.end());
+  const live=asks||!!meter||!!cap&&!!keep;let steps=0,making='',beat=0;const q=p;hears=false;hold=holdOpen(()=>q.stdin.end());
   p.on('error',()=>finish({error:'Could not start '+b.provider+'.'}));
   p.stdin.on('error',()=>{});const prompt=capped?(keep?'':extraPrompt(b,local)+'\n\n')+answerNow(mused):keep?.resume?extraPrompt({...b,transcript:b.since},local,true):extraPrompt(b,local);
   const cuts=live&&b.provider==='claude'&&b.trim;
@@ -260,6 +263,8 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
     if(o.type==='system'&&o.subtype==='status'&&o.status==='compacting')send({note:'Making a fresh start, up to a minute…'});
     if(o.type==='system'&&o.subtype==='compact_boundary')send({fresh:freshOf(o)});
     else if(o.type==='item.completed'&&/^context_?compaction$/i.test(o.item?.type||''))send({fresh:{}});
+    if(live&&b.provider==='claude'&&o.type==='stream_event'&&o.event?.type==='message_start')hears=true; // Only once it has begun: before that it would count as part of the first message.
+    if(mid.length&&o.type==='stream_event'&&o.event?.type==='message_start'){for(const id of mid.splice(0))send({said:id});text=said='';parted=true}
     // Writing a long edit takes a while. Say so, or it looks as if nothing happens.
     if(o.event?.type==='content_block_start')making=o.event.content_block?.type==='tool_use'?String(o.event.content_block.name).slice(0,30):'';
     if(making&&(o.event?.type==='content_block_start'||o.event?.delta?.type==='input_json_delta'&&Date.now()-beat>1500)){beat=Date.now();send({making})}
@@ -281,7 +286,7 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
     // The saved session is gone or cannot be used: start over with the whole conversation.
     if(!done&&keep?.resume&&!text.trim()&&!steps&&/conversation|session|thread|rollout|tool_use|not found/i.test(err)){err='';keep=session(false);try{p=begin()}catch{return finish({error:'Could not start '+b.provider+'.'})}running.add(p);using.add(keep.id);return listen()}
     clearTimeout(timer);
-    if(text.trim())finish({done:true,text:text.trim()});
+    if(text.trim()||parted&&!code)finish({done:true,text:text.trim()});
     else finish({error:(err.trim().split('\n').filter(Boolean).pop()||b.provider+' exited with code '+code).slice(0,300)})});
   };
   // Counts the thinking of the whole reply. True when it was just stopped.
