@@ -44,11 +44,11 @@
   // What went wrong, in words, with the button that fixes it.
   function explain(m){
     const k=APP[m.provider]?m.provider:'',s=String(m.error||'');if(!k)return null;const name=APP[k];
-    if(/\bENOENT\b|code -4058|is not recognized/i.test(s)){
+    if(/\bENOENT\b|code -4058|is not recognized|^could not start (claude|codex)\b/i.test(s)){
       if(!state[k]&&!busy)check();const st=state[k];
       return st&&!st.installed?{text:name+' is not installed on this PC, so '+(m.label||name)+' cannot answer yet.',act:'Set up '+name,go:setup}:{text:name+' could not start. It may have been removed, or the project folder of this chat is gone.',act:'Check the setup',go:setup};
     }
-    if(/not logged in|please run \/login|run `?codex login|invalid api key|401 unauthorized|authentication_error|oauth token (has )?expired/i.test(s))return {text:name+' is not signed in, so '+(m.label||name)+' cannot answer yet.',act:'Sign in',go:setup};
+    if(/not logged in|is not signed in|please run \/login|run `?codex login|invalid api key|401 unauthorized|authentication_error|oauth token (has )?expired/i.test(s))return {text:name+' is not signed in, so '+(m.label||name)+' cannot answer yet.',act:'Sign in',go:setup};
     return null;
   }
   window.tandemGuide={

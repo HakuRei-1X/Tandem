@@ -208,10 +208,12 @@ const sizeOf=(o,w,h)=>{const n=(v,d)=>v===undefined?d:Number.isFinite(+v)&&+v>=6
 const lasts=async(p,o)=>{const l=await p.long(),s=o.seconds!==undefined?seconds(o.seconds):l.said||l.css||8;if(!(s>0&&s<=600))stop('Films are up to 10 minutes.');return s};
 export async function pageLook(f,o={}){
   f=here(f,PAGE,'a web page (.html)');const {openPage,deeds}=await import('./page-film.mjs'),todo=deeds(o.do),z=sizeOf(o,1280,o.width<600?844:720),p=await openPage(f,{root:o.root||process.cwd(),...z,phone:z.width<500&&z.height>z.width,signal:o.signal}),name=path.join(temp(),'page-'+Date.now()),made=[];
+  // Keys and clicks up to this moment.
+  const live=async t=>{while(todo.length&&todo[0].at<=t){const d=todo.shift();await p.play(d.at);if(!await p.act(d))p.wrong.push('Nothing to click for '+d.said)}await p.play(t)};
   try{
-    if(o.full){await p.play(1500);const h=Math.max(z.height,await p.tall()),out=name+'.jpg';await p.whole(out,h);return {sheets:[out],times:[],wrong:p.wrong,tall:h}}
+    if(o.full){await live(Math.max(1500,(todo.at(-1)?.at||0)+500));const h=Math.max(z.height,await p.tall()),out=name+'.jpg';await p.whole(out,h);return {sheets:[out],times:[],wrong:p.wrong,tall:h}}
     const last=(todo.at(-1)?.at||0)/1000,long=todo.length?Math.max(last+3,+o.seconds||0):await lasts(p,o),at=(todo.length&&o.at===undefined?[last+.3,last+1.5,last+3]:times(o.at,long)).sort((a,b)=>a-b);let i=0;
-    for(const t of at){while(todo.length&&todo[0].at<=t*1000){const d=todo.shift();await p.play(d.at);if(!await p.act(d))p.wrong.push('Nothing to click for '+d.said)}await p.play(t*1000);const x=name+'-'+String(i++).padStart(2,'0')+'.jpg';await p.shot(x);made.push(x)}
+    for(const t of at){await live(t*1000);const x=name+'-'+String(i++).padStart(2,'0')+'.jpg';await p.shot(x);made.push(x)}
     if(made.length===1)return {sheets:made.splice(0),times:at,wrong:p.wrong,long};
     const out=name+'.jpg',cols=z.width<z.height?4:made.length<5?2:3;if(!ffmpeg())return {sheets:made.splice(0),times:at,wrong:p.wrong,long};
     await ff(['-v','error','-i',name+'-%02d.jpg','-vf','scale='+(z.width<z.height?320:560)+':-2,tile='+cols+'x'+Math.ceil(made.length/cols)+':padding=6:color=0x202024','-frames:v','1','-q:v','3',out],{signal:o.signal});return {sheets:[out],times:at,wrong:p.wrong,long,cols};
@@ -274,7 +276,7 @@ video subtitles F [OUT.srt] [--language en]
 video burn F SUBS.srt [OUT] [--size 20] [--top]          puts subtitles into the picture
 video pace F                                             every shot with its length and movement, and what is too much alike
 page look F.html [--at 0,1.5,3] [--width 390] [--full]   a web page or animation at those seconds, and its errors
-  --do 0.5:Space,1:ArrowRight+0.8,2:click=Play           plays it too: keys (+ holds), click=TEXT or 400x300, move=, type=. Use it to test games and buttons
+  --do 0.5:Space,1:ArrowRight+0.8,2:click=Play           plays it too: keys (+ holds), click=TEXT or 400x300, move=, type=, reload (is it saved?). Use it to test games and buttons
 page film F.html [OUT.mp4|.gif] [--seconds 8] [--fps 30] [--width 1920 --height 1080] [--sound music.mp3]
                                                          an animated page as a video, every frame exact
 blender look F                                           what is in the scene, problems, a picture (.blend .glb .fbx .obj .stl)

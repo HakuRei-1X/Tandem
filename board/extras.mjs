@@ -223,7 +223,7 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
     if(b.provider==='codex'){add.push('-c','web_search="'+(b.web?'live':'disabled')+'"');const w=(b.more||[]).filter(f=>f.edit).map(f=>f.path);if(w.length)add.push('-c','sandbox_workspace_write.writable_roots='+JSON.stringify(w));if(+b.fresh>=1000)add.push('-c','model_auto_compact_token_limit='+Math.round(+b.fresh));if(b.trim)add.push('-c','tool_output_token_limit=5000');if(link)add.push('-c','mcp_servers.connectors='+toml({command:link.command,args:link.args,env_vars:Object.keys(link.env),default_tools_approval_mode:'approve',startup_timeout_sec:30,tool_timeout_sec:3600}));if(pc)add.push('-c','mcp_servers.'+PC+'='+toml({command:pc.server.command,args:pc.server.args,env_vars:Object.keys(pc.server.env),default_tools_approval_mode:'approve',startup_timeout_sec:30,tool_timeout_sec:300}))}l.splice(l.lastIndexOf('-m'),0,...add);return l};
   // Subagents run on the model you picked, never on a costlier one it chooses by itself.
   const begin=()=>spawn(exe,args(),{cwd,env:{...env,...shellEnv,...(scratch?{TEMP:scratch,TMP:scratch,TMPDIR:scratch,CLAUDE_CODE_TMPDIR:scratch}:{}),...(capped?{MAX_THINKING_TOKENS:'0'}:{}),...(helps?{CLAUDE_CODE_SUBAGENT_MODEL:local||b.model}:{})},windowsHide:true});
-  try{p=begin()}catch{return json({error:'Could not start '+b.provider+'.'},500)}
+  try{p=begin()}catch{return json({error:'Could not start '+({claude:'Claude Code',codex:'Codex'}[b.provider]||b.provider)+'.'},500)}
   p.kid=!!b.kid;running.add(p);if(keep)using.add(keep.id);
   res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
   const send=o=>{if(!res.writableEnded)res.write('data: '+JSON.stringify(o)+'\n\n')};
@@ -268,7 +268,7 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   const timer=setTimeout(()=>{stop();finish({error:'No answer within '+mins+' minutes.'})},mins*60000);
   const listen=()=>{
   const live=asks||!!meter||!!cap&&!!keep;let steps=0,making='',beat=0;const q=p;hears=false;hold=holdOpen(()=>q.stdin.end());
-  p.on('error',()=>finish({error:'Could not start '+b.provider+'.'}));
+  p.on('error',()=>finish({error:'Could not start '+({claude:'Claude Code',codex:'Codex'}[b.provider]||b.provider)+'.'}));
   p.stdin.on('error',()=>{});const prompt=capped?(keep?'':extraPrompt(b,local)+'\n\n')+answerNow(mused):keep?.resume?extraPrompt({...b,transcript:b.since},local,true):extraPrompt(b,local);
   const cuts=live&&b.provider==='claude'&&b.trim;
   if(meter||cuts||asks)p.stdin.write(JSON.stringify({type:'control_request',request_id:'limit',request:{subtype:'initialize',hooks:{...(meter||asks?{PreToolUse:[...(meter?[{matcher:null,hookCallbackIds:['limit'],timeout:3600}]:[]),...(asks?[{matcher:'Bash',hookCallbackIds:['sleep']}]:[])]}:{}),...(cuts?{PostToolUse:[trimHook]}:{})}}})+'\n');
@@ -312,9 +312,9 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
     else if(e.error)err=e.error;
   });
   p.on('close',code=>{running.delete(p);if(keep)using.delete(keep.id);
-    if(capped===1&&!done){capped=2;err='';usedUp={...run.use};for(const k in kids)kids[k]=0;if(keep)keep={...keep,resume:true};try{p=begin()}catch{return finish({error:'Could not start '+b.provider+'.'})}running.add(p);if(keep)using.add(keep.id);return listen()}
+    if(capped===1&&!done){capped=2;err='';usedUp={...run.use};for(const k in kids)kids[k]=0;if(keep)keep={...keep,resume:true};try{p=begin()}catch{return finish({error:'Could not start '+({claude:'Claude Code',codex:'Codex'}[b.provider]||b.provider)+'.'})}running.add(p);if(keep)using.add(keep.id);return listen()}
     // The saved session is gone or cannot be used: start over with the whole conversation.
-    if(!done&&keep?.resume&&!text.trim()&&!steps&&!OUT.test(err)&&/conversation|session|thread|rollout|tool_use|not found/i.test(err)){err='';keep=session(false);try{p=begin()}catch{return finish({error:'Could not start '+b.provider+'.'})}running.add(p);using.add(keep.id);return listen()}
+    if(!done&&keep?.resume&&!text.trim()&&!steps&&!OUT.test(err)&&/conversation|session|thread|rollout|tool_use|not found/i.test(err)){err='';keep=session(false);try{p=begin()}catch{return finish({error:'Could not start '+({claude:'Claude Code',codex:'Codex'}[b.provider]||b.provider)+'.'})}running.add(p);using.add(keep.id);return listen()}
     clearTimeout(timer);
     if(text.trim()||parted&&!code)finish({done:true,text:text.trim()});
     else{const why=err.trim().split('\n').filter(Boolean).pop()||b.provider+' exited with code '+code;finish({error:(local?why:plainError(b.provider,why)).slice(0,300)})}});

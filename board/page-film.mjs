@@ -23,9 +23,10 @@ export function deeds(text){
   const out=[];for(const one of String(text||'').split(',').map(x=>x.trim()).filter(Boolean)){
     const m=/^(\d+(?:\.\d+)?):(.+)$/.exec(one),at=m&&+m[1]*1000,w=m?.[2];if(!m||at>120000||out.length>=80)throw Error('Write it like 0.5:Space,1:ArrowRight+0.8,2:click=Play,3:click=400x300,4:type=hello');
     const p=/^(click|move)=(?:(\d+)x(\d+)|(.+))$/.exec(w),k=/^([A-Za-z]+|\d)(?:\+(\d+(?:\.\d+)?))?$/.exec(w);
-    if(p)out.push({at,said:one,click:p[1]==='click',...(p[4]?{on:p[4]}:{x:+p[2],y:+p[3]})});else if(w.startsWith('type='))out.push({at,said:one,type:w.slice(5)});
+    if(w==='reload')out.push({at,said:one,reload:true});
+    else if(p)out.push({at,said:one,click:p[1]==='click',...(p[4]?{on:p[4]}:{x:+p[2],y:+p[3]})});else if(w.startsWith('type='))out.push({at,said:one,type:w.slice(5)});
     else if(k&&(k[1].length===1||Object.hasOwn(KEYS,k[1])))out.push({at,said:one,key:k[1]},{at:at+(+k[2]||.08)*1000,said:one,key:k[1],up:true});
-    else throw Error('Not a key or an action: '+w+'. Keys: letters, digits, '+Object.keys(KEYS).join(', ')+'. Or click=, move=, type=.');
+    else throw Error('Not a key or an action: '+w+'. Keys: letters, digits, '+Object.keys(KEYS).join(', ')+'. Or click=, move=, type=, reload.');
   }return out.sort((a,b)=>a.at-b.at);
 }
 export async function openPage(file,{root,width=1920,height=1080,scale=1,phone=false,signal}){
@@ -67,6 +68,7 @@ export async function openPage(file,{root,width=1920,height=1080,scale=1,phone=f
     const calm=async()=>{await sleep(120);for(const end=Date.now()+8000;Date.now()<end&&(busy>0||Date.now()-quiet<100);)await sleep(40)};
     // One key, click or typed word, like a person would do it. Gives false when the thing to click is not there.
     const act=async a=>{
+      if(a.reload){const again=new Promise(r=>{loaded=r});await send('Page.reload');await Promise.race([again,new Promise(r=>setTimeout(r,10000).unref())]);await calm();return true} // Saved data must still be there.
       if(a.type)return !!await send('Input.insertText',{text:a.type});
       if(a.key){const k=/^[a-z]$/i.test(a.key)?{key:a.key.toLowerCase(),code:'Key'+a.key.toUpperCase(),windowsVirtualKeyCode:a.key.toUpperCase().charCodeAt(0)}:/^\d$/.test(a.key)?{key:a.key,code:'Digit'+a.key,windowsVirtualKeyCode:48+ +a.key}:{key:a.key==='Space'?' ':a.key,code:a.key==='Shift'?'ShiftLeft':a.key,windowsVirtualKeyCode:KEYS[a.key]},text=k.key.length===1?k.key:a.key==='Enter'?'\r':undefined;await send('Input.dispatchKeyEvent',{type:a.up?'keyUp':text?'keyDown':'rawKeyDown',...k,...(a.up?{}:{text})});if(a.key==='Enter')await calm();return true}
       let {x,y}=a;if(a.on){const find='(()=>{const w='+JSON.stringify(a.on)+';let e=null;try{e=document.querySelector(w)}catch{}if(!e){const l=w.toLowerCase(),all=[...document.querySelectorAll("button,a,[role=button],input,summary,label,[onclick]")].filter(e=>e.getClientRects().length),t=e=>(e.innerText||e.value||e.getAttribute("aria-label")||"").trim().toLowerCase();e=all.find(e=>t(e)===l)||all.find(e=>t(e).includes(l))}if(!e)return null;e.scrollIntoView({block:"nearest",behavior:"instant"});const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()';let r=await js(find);for(let i=0;r&&i<12;i++){await sleep(40);const q=await js(find);if(!q||q.x===r.x&&q.y===r.y){r=q;break}r=q} // The page may still be moving.
