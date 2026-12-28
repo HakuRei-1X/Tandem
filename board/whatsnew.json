@@ -1,6 +1,9 @@
 {
-  "for": "1.8.23",
+  "for": "1.8.24",
   "items": [
+    "Stop ends Autopilot for real, also while it waits for your yes, and an old goal does not start again after a restart.",
+    "Autopilot only says that the goal is reached when this work is done, not because of an earlier job.",
+    "/loop keeps your goal when you answer its question.",
     "When a Retry fails or you stop it, the answer you had comes back.",
     "Versions: going back never replaces a file of yours that versions leave out, and a file that grew too large for GitHub no longer blocks uploads.",
     "OpenCode and Antigravity say when an answer reached its length limit instead of \"Done.\"",

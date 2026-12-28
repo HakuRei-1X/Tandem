@@ -82,8 +82,8 @@
   }
   const VERDICT=/^[\s*_#-]*VERDICT[\s*_]*:[\s*_]*(PASS|FIX|FAIL|REJECT|NEEDS?[ _-]FIX)(?:ED|ES|S|URE)?\b[*_]*/i;
   function verdict(text){
-    // A quoted or pasted verdict is not the verdict, unless there is no other.
-    let v='',other='',code=false;for(const line of String(text??'').split('\n')){if(/^\s*(```|~~~)/.test(line)){code=!code;continue}const quoted=/^\s*>/.test(line),m=line.replace(/^[\s>]+/,'').match(VERDICT);if(!m)continue;const is=/^pass$/i.test(m[1])?'pass':'fix';if(quoted||code)other=is;else v=is}
+    // A quoted or pasted verdict is not the verdict, unless it is the last thing said and there is no other.
+    let v='',other='',code=false;for(const line of String(text??'').split('\n')){if(/^\s*(```|~~~)/.test(line)){code=!code;continue}if(line.trim()&&!VERDICT.test(line.replace(/^[\s>]+/,'')))other='';const quoted=/^\s*>/.test(line),m=line.replace(/^[\s>]+/,'').match(VERDICT);if(!m)continue;const is=/^pass$/i.test(m[1])?'pass':'fix';if(quoted||code)other=is;else v=is}
     return v||other;
   }
   // done: the reply has ended, so a cut-off list is shown as far as it goes.

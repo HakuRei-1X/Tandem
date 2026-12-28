@@ -21,7 +21,7 @@ function team(v, ids) {
 const FID = /^[a-z0-9]{2,20}$/i;
 function flow(v, ok) {
   if (!v || !Array.isArray(v.nodes)) return undefined;
-  const nodes = v.nodes.filter(n => n && FID.test(String(n.id))).slice(0, 12).map(n => ({ id: n.id, name: str(n.name, 40) || 'Role', who: ok(n.who), text: str(n.text, 6000) || '', x: Math.round(Math.min(2e4, Math.max(-2e4, +n.x || 0))), y: Math.round(Math.min(2e4, Math.max(-2e4, +n.y || 0))), ...(n.edit === true ? { edit: true } : {}), ...(n.check === true ? { check: true } : {}), ...(n.ask === true ? { ask: true } : {}) }));
+  const nodes = v.nodes.filter(n => n && FID.test(String(n.id))).slice(0, 12).map(n => ({ id: n.id, name: str(n.name, 40) || 'Role', who: ok(n.who), text: str(n.text, 6000) || '', x: Math.round(Math.min(2e4, Math.max(-2e4, +n.x || 0))), y: Math.round(Math.min(2e4, Math.max(-2e4, +n.y || 0))), ...(n.edit === true ? { edit: true } : {}), ...(n.check === true ? { check: true } : {}), ...(n.ask === true ? { ask: true, ...(n.plan === true ? { plan: true } : {}) } : {}) }));
   const has = new Set(nodes.map(n => n.id));
   return nodes.length ? { on: v.on === true, rounds: Math.min(5, Math.max(1, +v.rounds || 2)), nodes, links: (Array.isArray(v.links) ? v.links : []).filter(l => l && has.has(l.a) && has.has(l.b) && l.a !== l.b).slice(0, 60).map(l => ({ a: l.a, b: l.b, when: ['pass', 'fix'].includes(l.when) ? l.when : 'ok' })) } : undefined;
 }
@@ -137,11 +137,11 @@ export function cleanChat(c) {
     ...(c.flow ? { flow: flowRun(c.flow) } : {}),
     ...(c.pipe ? { pipe: teamRun(c.pipe) } : {}),
     ...(c.newGoal === true ? { newGoal: true } : {}),
-    ...(c.loop && typeof c.loop.goal === 'string' ? { loop: { goal: c.loop.goal.slice(0, 4000), who: str(c.loop.who, 260) || '', next: str(c.loop.next, 300) || '', n: num(c.loop.n) || 0, on: false } } : {}),
+    ...(c.loop && typeof c.loop.goal === 'string' ? { loop: { goal: c.loop.goal.slice(0, 8000), ...(typeof c.loop.base === 'string' ? { base: c.loop.base.slice(0, 4000) } : {}), ...(c.loop.added ? { added: str(c.loop.added, 3000) } : {}), ...(c.loop.waits ? { waits: str(c.loop.waits, 60) } : {}), who: str(c.loop.who, 260) || '', next: str(c.loop.next, 300) || '', n: num(c.loop.n) || 0, on: false } } : {}),
     ...(typeof c.shared === 'string' && c.shared ? { shared: c.shared.slice(0, 6000) } : {}),
     ...(typeof c.learned === 'string' && c.learned ? { learned: c.learned.slice(0, 4000) } : {}),
     ...(c.dropped ? { dropped: str(c.dropped, 40) } : {}),
-    ...(c.testDone === true ? { testDone: true } : {}), ...(c.auto && typeof c.auto.goal === 'string' ? { auto: { goal: c.auto.goal.slice(0, 8000), left: Math.min(30, Math.max(0, +c.auto.left || 0)), n: +c.auto.n || 0 } } : {}),
+    ...(c.testDone === true ? { testDone: true } : {}), ...(c.auto && typeof c.auto.goal === 'string' ? { auto: { goal: c.auto.goal.slice(0, 8000), left: Math.min(30, Math.max(0, +c.auto.left || 0)), n: +c.auto.n || 0, ...(+c.auto.at > 0 ? { at: +c.auto.at } : {}), ...(c.auto.free === true ? { free: true } : {}), ...(c.auto.bad === true ? { bad: true } : {}), ...(+c.auto.skipped > 0 ? { skipped: +c.auto.skipped } : {}) } } : {}),
     off: (Array.isArray(c.off) ? c.off : []).filter(x => typeof x === 'string' && members.some(m => m.id === x)),
     created: +c.created || Date.now(), updated: +c.updated || Date.now(), msgs };
 }

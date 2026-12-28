@@ -89,17 +89,23 @@
   }
 
   // ---------- test before done, and autopilot ----------
-  const tries=new Map(),marks=/^\W{0,4}GOAL (DONE|BLOCKED)\b/m;
+  const tries=new Map(),// The last line that says it counts. "GOAL DONE is what I will write" is only talk.
+    // One in code marks is an example, unless there is no other.
+    lines=x=>[...x.matchAll(/^([^\w>\n]{0,4})GOAL (?:(DONE)\b(?![ \t]+[a-z0-9])|(BLOCKED)\b)/gm)].map(m=>({code:m[1].includes('`'),is:m[2]||m[3]})),
+    marks=x=>{x=String(x||'');return (lines(x.replace(/^[ \t]*(```|~~~)[^]*?^[ \t]*\1/gm,'')).filter(m=>!m.code).at(-1)||lines(x).at(-1))?.is},
+    halted=new WeakMap(),asked=t=>t.msgs.findLast(m=>m.who==='you')?.id;
   const say=(t,x)=>{toast(t.name+': '+x);if(!document.hasFocus())P.tell(t.name,x)};
   // Why it ended stays in the chat: a short toast is easy to miss.
   const calm=(t,on)=>post('/allowrules',{calm:{chat:t.id,on},confirmed:on}).then(r=>r.json()).then(d=>!d.error,()=>false);
   const quit=t=>{if(t.auto?.free)calm(t,false);delete t.auto};
+  // Stop means stop: no next round, and no tests that start new work.
+  const halt=(t,on=true)=>{if(!on)return halted.delete(t);halted.set(t,asked(t)||'');if(t.auto){quit(t);T().persist(t)}};
   const over=(t,why)=>{const n=t.auto?.skipped;if(n)why+=' '+(n===1?'One question was skipped':n+' questions were skipped')+', because nobody answered.';quit(t);t.msgs.push({id:'m'+crypto.randomUUID().replace(/-/g,'').slice(0,12),time:Date.now(),who:'tandem',label:'Tandem',provider:'local',model:'',text:'Autopilot: '+why});T().persist(t);K().repaint();say(t,'autopilot: '+why)};
   function ended(t,m){
     if(m.event||t.id.startsWith('side'))return;const wait=setInterval(()=>{if(!T().find(t.id))return clearInterval(wait);if(K().runs.has(t.id))return;clearInterval(wait);if(t.ending)return;t.ending=true;after(t).finally(()=>{t.ending=false})},400);
   }
   async function after(t){
-    const at=t.msgs.findLastIndex(m=>m.who==='you'),turn=t.msgs.slice(at+1).filter(m=>!m.event),last=turn.at(-1);if(!last||t.queue?.length)return;
+    const at=t.msgs.findLastIndex(m=>m.who==='you'),turn=t.msgs.slice(at+1).filter(m=>!m.event),last=turn.at(-1);if(!last||t.queue?.length||halted.has(t)&&halted.get(t)===asked(t))return;
     if(!turn.some(m=>m.error))await P.proof?.(t,turn);if(K().runs.has(t.id))return;
     if(turn.some(m=>m.error)){
       if(!t.auto)return;const e=turn.findLast(m=>m.error)?.error||'';if(turn.some(m=>m.error==='Stopped')){quit(t);T().persist(t);return}
@@ -112,22 +118,27 @@
       toast('Testing the project…');const r=await call({action:'test',cwd:t.cwd});if(K().runs.has(t.id))return;
       if(!r.error&&!r.none)P.tested?.(t,last,{name:r.name,ok:!!r.ok,by:'Tandem'});if(r.error||r.none)toast(r.error||'This project has no tests Tandem can start.');else if(r.ok){tries.delete(t.id);say(t,r.name+' passed.')}else{
         const n=(tries.get(t.id)||0)+1;tries.set(t.id,n);if(n>2){tries.delete(t.id);quit(t);T().persist(t);return say(t,r.name+' still fails after two tries. It needs you.')}
+        if(t.auto)t.auto.at=Date.now(); // What it said before the tests failed does not count.
         return void K().send(t,'Tandem ran '+r.name+' after your work, and it '+(r.late?'did not finish in 5 minutes':'failed')+'. Find the cause and fix it. Do not remove or weaken tests to make them pass.\n\n```\n'+r.out.slice(-4000)+'\n```');
       }
     }
-    if(!t.auto)return;const mark=turn.map(m=>marks.exec(m.text||'')?.[1]).filter(Boolean).at(-1);
-    const team=t.mode==='team'&&(t.team?.flow?.on?t.flow:t.pipe)?.stage;if(mark!=='BLOCKED'&&team==='done')return over(t,'the goal is reached.');
+    if(!t.auto)return;// Your own message may have run in between: the whole round counts, not only the last answer.
+    const all=t.auto.at?t.msgs.filter(m=>!m.event&&m.who!=='you'&&m.who!=='tandem'&&m.time>=t.auto.at):turn,mark=all.map(m=>marks(m.text)).filter(Boolean).at(-1);
+    // A plan without tasks leaves the board of the work before: that says nothing about this goal.
+    const team=t.mode==='team'&&all.some(m=>m.step||m.role&&m.role!=='planner')&&(t.team?.flow?.on?t.flow:t.pipe)?.stage;if(mark!=='BLOCKED'&&team==='done')return over(t,'the goal is reached.');
     if(mark&&(mark==='BLOCKED'||!team))return over(t,mark==='DONE'?'the goal is reached.':'it needs your help. The reason is above.');
     if(t.auto.left<=0)return over(t,'all its rounds are used up. Look at what is left.');
     t.auto.left--;t.auto.n++;T().persist(t);if(team==='failed')return void K().send(t,'Continue'); // Only what is left, not a whole new plan.
-    K().send(t,'Autopilot, round '+t.auto.n+'. Goal: '+t.auto.goal+'\n\nGo on with what is not done yet. Check your own work. When everything in the goal is done and checked, end with a line that says only GOAL DONE. If you cannot go on without the user, say why and end with GOAL BLOCKED.');
+    t.auto.at=Date.now();K().send(t,'Autopilot, round '+t.auto.n+'. Goal: '+t.auto.goal+'\n\nGo on with what is not done yet. Check your own work. When everything in the goal is done and checked, end with a line that says only GOAL DONE. If you cannot go on without the user, say why and end with GOAL BLOCKED.');
   }
-  function autopilot(t){
+  function autopilot(t,had){
     const s=dialog('Autopilot');if(t.auto){note(s,'Working on: '+t.auto.goal);note(s,t.auto.left+' rounds left.');return s.append(btn('Turn off',()=>{quit(t);T().persist(t);shut(s);toast('Autopilot is off. This round still finishes, or press Stop.')}))}
-    if(!idle(t))return shut(s);const a=el('textarea','plWide'),n=el('select','plPick');a.rows=5;a.placeholder='The goal, and how you can tell that it is done';a.value=T().box.value.trim();n.dataset.plain='1';n.setAttribute('aria-label','Rounds at most');for(const x of [3,5,10,20])n.append(new Option('At most '+x+' rounds',x));n.value='5';
+    if(!idle(t))return shut(s);const a=el('textarea','plWide'),n=el('select','plPick');a.rows=5;a.placeholder='The goal, and how you can tell that it is done';a.value=had?.goal||T().box.value.trim();n.dataset.plain='1';n.setAttribute('aria-label','Rounds at most');for(const x of [3,5,10,20])n.append(new Option('At most '+x+' rounds',x));n.value=had?.goal?had.most:'5';
     note(s,'The models in this chat go on by themselves until the goal is done, they need you, a limit is reached or the rounds are used up. Every round uses tokens. A team does not wait for you to approve its plan. If a question gets no answer for 3 minutes, that step is left out and the rest goes on.');
-    const row=el('label','plRow'),free=el('input'),w=el('span','plText');free.type='checkbox';w.append(el('b','','Run ordinary commands without asking'),el('small','','Only in this chat, while Autopilot is on. Risky ones, such as deleting or pushing, still ask.'));row.append(free,w);
-    s.append(a,n,row,btn('Start',async()=>{const g=a.value.trim();if(!g)return a.focus();if(!K().members(t).length)return toast('Choose a model first.');if(free.checked&&!await calm(t,true))return toast('Could not save this choice. Try again.');t.auto={goal:g,left:+n.value-1,n:1,...(free.checked?{free:true}:{})};if(t.name==='New chat')t.name=oneLine(g,48);T().persist(t);shut(s);K().send(t,g+'\n\n[Autopilot: work on this until it is done, and check your own work. When everything is done and checked, end with a line that says only GOAL DONE. If you cannot go on without the user, say why and end with GOAL BLOCKED.]')},'btn go'));a.focus();
+    const row=el('label','plRow'),free=el('input'),w=el('span','plText');free.type='checkbox';w.append(el('b','','Run ordinary commands without asking'),el('small','','Only in this chat, while Autopilot is on. Risky ones, such as deleting or pushing, still ask.'));free.checked=had?.free===true;row.append(free,w);
+    s.append(a,n,row,btn('Start',async()=>{const g=a.value.trim();if(!g)return a.focus();if(!K().members(t).length)return toast('Choose a model first.');
+      if(t.mode==='team'&&!t.cwd){shut(s);if(!await T().permits.folder(document.querySelector('.cxFolder'))){toast('Autopilot did not start: a team needs a project folder.');return void autopilot(t,{goal:g,most:n.value,free:free.checked})}}
+      if(free.checked&&!await calm(t,true))return toast('Could not save this choice. Try again.');t.auto={goal:g,at:Date.now(),left:+n.value-1,n:1,...(free.checked?{free:true}:{})};if(t.name==='New chat')t.name=oneLine(g,48);T().persist(t);shut(s);K().send(t,g+'\n\n[Autopilot: work on this until it is done, and check your own work. When everything is done and checked, end with a line that says only GOAL DONE. If you cannot go on without the user, say why and end with GOAL BLOCKED.]')},'btn go'));a.focus();
   }
   async function testPage(t){
     if(!needs(t))return;const s=dialog('Test before done'),d=await call({action:'test',cwd:t.cwd,look:true}),l=el('label','plRow'),i=el('input'),w=el('span','plText');i.type='checkbox';i.checked=t.testDone===true;w.append(el('b','','Test in this chat'),el('small','','After a model changes files, Tandem runs the project\'s tests. If they fail, the model gets two tries to fix it.'));l.append(i,w);i.onchange=()=>{if(i.checked)t.testDone=true;else delete t.testDone;T().persist(t)};s.append(l);
@@ -225,6 +236,6 @@
   P.groups[0].items.push(['apps','My apps','Browse generated apps',apps,'Make'],['studio','New app','Build from a description',studio,'Make'],['pilot','Autopilot','Work toward a goal',autopilot,'Make'],['testdone','Test before done','Run tests after edits',testPage,'Make'],['each','One copy per model','Compare separate builds',copies,'Make'],
     ['timeline','Timeline','Review project activity',timeline,'Keep track'],['brain','Project notes','Share context with models',brainPage,'Keep track'],['score','Team score','Compare performance',score,'Keep track'],['nda','NDA project','Restrict to local models',ndaPage,'Keep track'],
     ['steam','Share a team','Export roles to a file',shareTeam,'Share'],['schat','Send a chat','Export a redacted file',sendChat,'Share'],['partner','Partner updates','See incoming changes',partner,'Share'],['room','Project room','Chat with collaborators',room,'Share'],['roblox','Roblox Studio','Connect Claude or Codex',roblox,'Connect']);
-  Object.assign(P,{coach,coachKey,tips,brain,nda,ended,project:{apps,studio,autopilot,testPage,copies,timeline,brainPage,score,shareTeam,sendChat,partner,room,roblox,ndaPage,packed,unpack}});
+  Object.assign(P,{coach,coachKey,tips,brain,nda,ended,project:{halt,apps,studio,autopilot,testPage,copies,timeline,brainPage,score,shareTeam,sendChat,partner,room,roblox,ndaPage,packed,unpack}});
   setInterval(()=>{if(window.tandemTabs)paintNda()},1000);const t0=setInterval(()=>{if(TOKEN&&window.tandemTabs){clearInterval(t0);loadNda()}},300);
 })();

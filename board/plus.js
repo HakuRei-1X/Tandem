@@ -175,11 +175,12 @@
       f.onsubmit=e=>{e.preventDefault();const at=new Date(w.value).getTime(),text=a.value.trim();if(!text)return a.focus();if(!(at>Date.now()))return toast('Choose a time that is still to come.');if(!K().members(t).length)return toast('Choose a model for this chat first.');if(T().box.value.trim()===text){T().box.value='';T().box.dispatchEvent(new Event('input',{bubbles:true}))}later(t,at,text);draw()};s.append(f);
     };draw();
   }
+  const late=new WeakMap(); // Messages that were already waiting while Tandem was open.
   function due(){
-    for(const t of T().tabs()){const x=t.later?.find(x=>x.at<=Date.now());if(!x||K().runs.has(t.id)||!K().members(t).length)continue;
+    for(const t of T().tabs()){const x=t.later?.find(x=>x.at<=Date.now());for(const y of t.later||[])if(y.at<=Date.now()&&!late.has(y))late.set(y,Date.now()-y.at>12*3600000);if(!x||K().runs.has(t.id)||!K().members(t).length)continue;
       if(t.mode==='team'&&!t.cwd&&!K().home()){if(!x.told){x.told=true;toast('"'+oneLine(x.text,40)+'" waits: choose a project folder in the chat "'+oneLine(t.name,40)+'" first.')}continue}
       t.later=t.later.filter(y=>y!==x);T().persist(t);
-      if(Date.now()-x.at>12*3600000){toast('"'+oneLine(x.text,40)+'" was not sent: its time passed while Tandem was closed.');continue}
+      if(late.get(x)){toast('"'+oneLine(x.text,40)+'" was not sent: its time passed while Tandem was closed.');continue}
       K().send(t,x.text)}
   }
 

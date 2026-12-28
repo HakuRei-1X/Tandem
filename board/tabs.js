@@ -1376,10 +1376,12 @@
     if(runs.has(t.id))return toast('Something is running here. Send /loop when it is done, or stop it first.');
     if(t.mode==='team')return toast('A team already goes on until its check passes. Use /loop in a chat with one model.');
     const who=targetsOf(t)[0];if(!who)return toast('Choose a model first.');if(!goal&&!t.loop?.goal&&!t.msgs.some(m=>m.who==='you'))return toast('Write what to do: /loop finish everything in ROADMAP.md');
-    const text=goal||'Go on until everything is done.';t.loop={goal:(goal||t.loop?.goal||'the work in this chat').slice(0,4000),who:who.id,n:0,on:true};
+    const text=goal||'Go on until everything is done.';// An answer to the loop's question is added to the goal, unless you wrote about something else since then.
+    const before=goal&&t.loop?.waits&&t.loop.waits===t.msgs.findLast(m=>m.who==='you')?.id&&t.loop.goal,base=((before?t.loop.base:'')||before||goal||t.loop?.goal||'the work in this chat').slice(0,4000),added=before?((t.loop.added||'')+'\n'+goal).slice(-3000):'';
+    t.loop={goal:added?base+'\n\n[Added by the user later]'+(added[0]==='\n'?'':'\n')+added:goal?base:t.loop?.goal||base,base,added,who:who.id,n:0,on:true};
     if(t.name==='New chat')t.name=strip(text).slice(0,48).trim()||'Chat';
     t.msgs.push({id:uid('m'),time:Date.now(),who:'you',label:'You',text,to:members(t).length>1?[who.id]:undefined});persist(t);
-    start(t,{text:text+(goal?'':'\n\n[The goal]\n'+t.loop.goal)+LOOP_RULES,targets:[who],rounds:0});toast('It goes on until everything is done. Stop ends it.');
+    start(t,{text:text+(goal&&!before?'':'\n\n[The goal]\n'+t.loop.goal)+LOOP_RULES,targets:[who],rounds:0});toast('It goes on until everything is done. Stop ends it.');
   }
   // After each reply. true: the next part has started.
   function loopNext(t,r,old){
@@ -1389,9 +1391,9 @@
     if(r.stopped||m?.error==='Stopped')return end();
     if(!m)return false;
     if(m.error){L.bad=(L.bad||0)+1;if(L.bad>1||/limit|quota|credit|sign.?in|log.?in|429|401|402/i.test(m.error))return end('The loop stopped because of this error. Send /loop to go on from here.')}else L.bad=0;
-    const state=said?.[1].toUpperCase();if(state==='DONE')return end('Everything is done, after '+(L.n+1)+(L.n?' rounds.':' round.'));if(state==='ASK')return end('The loop waits for your answer. Answer with /loop and your answer, and it goes on.');
+    const state=said?.[1].toUpperCase();if(state==='DONE')return end('Everything is done, after '+(L.n+1)+(L.n?' rounds.':' round.'));if(state==='ASK'){L.waits=t.msgs.findLast(m=>m.who==='you')?.id;return end('The loop waits for your answer. Answer with /loop and your answer, and it goes on.')}
     if(t.queue?.length&&!t.held)return false; // Your own message goes first. The loop goes on after its answer.
-    L.none=state||m.error?0:(L.none||0)+1;if(L.none>1)return end('The loop stopped: the model did not say what is left. Send /loop to go on.');if(L.same>2)return end('The loop stopped: it was stuck on the same part. Tell it what to do differently, with /loop.');
+    L.none=state||m.error?0:(L.none||0)+1;if(L.none>1)return end('The loop stopped: the model did not say what is left. Send /loop to go on.');if(L.same>2){L.waits=t.msgs.findLast(m=>m.who==='you')?.id;return end('The loop stopped: it was stuck on the same part. Tell it what to do differently, with /loop.')}
     if(++L.n>=LOOP_MOST){L.n=0;return end('The loop paused after '+LOOP_MOST+' rounds, so it does not use up your limit unnoticed. Send /loop to go on.')}
     const who=members(t).find(x=>x.id===L.who);if(!who)return end();persist(t);
     start(t,{text:'Go on with the next open part'+(L.next?': '+L.next:'.')+'\n\n[The goal]\n'+L.goal+LOOP_RULES,targets:[who],rounds:0});return true;
@@ -1598,11 +1600,17 @@
   // A running message is written down as it goes, so a reload carries on instead of losing it. Kept for this window only:
   // after Tandem was closed, nothing starts by itself.
   let leaving=false;const LIVE='tandemLive';
-  function saveLive(){const o={};for(const [id,r] of runs)if(r.live&&!tab(id)?.temp)o[id]={...r.live,held:!!tab(id)?.held};try{if(Object.keys(o).length)sessionStorage[LIVE]=JSON.stringify(o);else delete sessionStorage[LIVE]}catch{}}
+  function saveLive(){const o={};for(const [id,r] of runs)if(r.live&&!r.stopped&&!tab(id)?.temp)o[id]={...r.live,held:!!tab(id)?.held};try{if(Object.keys(o).length)sessionStorage[LIVE]=JSON.stringify(o);else delete sessionStorage[LIVE]}catch{}}
   addEventListener('pagehide',()=>{leaving=true;saveLive()});
   function carryOn(){
     let o={};try{o=JSON.parse(sessionStorage[LIVE]||'{}')}catch{}
     for(const [id,live] of Object.entries(o)){const t=tab(id);if(!t||runs.has(id))continue;t.held=live.held;start(t,{...live.job,targets:(live.job.targets||[]).map(x=>live.members.find(m=>m.id===x)).filter(Boolean)},live)}
+    // Nothing goes on by itself after a restart: a later question must not wake an old goal.
+    for(const t of T.tabs)if(!runs.has(t.id)){
+      const was=t.auto?'Autopilot':t.loop?.on?'The loop':'';if(!was)continue;
+      if(t.auto)window.tandemPlus?.project?.halt(t);delete t.auto;if(t.loop)t.loop.on=false;
+      loopNote(t,was+' stopped, because Tandem was closed. '+(was==='Autopilot'?'Start it again from Tools.':'Send /loop to go on.'));
+    }
     saveLive();
   }
   // Asks a model through the server. The answer survives a reload; Stop ends it for real.
@@ -1643,8 +1651,8 @@
   const allowAgentJob=k=>allowJob([...runs.keys()].map(tab).find(t=>t?.msgs.some(m=>m.streaming&&memberOf(t,m)?.kind==='agent'&&memberOf(t,m).provider===k)));
   const JOB_TIP='Every command in this chat, also deleting and pushing, until this work is done. Then it asks again. Private files stay closed.';
   function newRun(t){
-    learning.get(t.id)?.abort();
-    const r={ctls:new Set(),by:new Map(),stopped:false,gate:null,stop(user){r.stopped=true;r.gate?.done({stop:true});r.wake?.();for(const c of r.ctls)c.abort();if(user&&t.queue?.length){t.held=true;toast('Stopped. Your queued messages are on hold.')}}};
+    learning.get(t.id)?.abort();window.tandemPlus?.project?.halt(t,false);
+    const r={ctls:new Set(),by:new Map(),stopped:false,gate:null,stop(user){r.stopped=true;saveLive();r.gate?.done({stop:true});r.wake?.();for(const c of r.ctls)c.abort();if(user)window.tandemPlus?.project?.halt(t);if(user&&t.queue?.length){t.held=true;toast('Stopped. Your queued messages are on hold.')}}};
     runs.set(t.id,r);return r;
   }
   // ---------- a page or app that was made: it runs in Display, or in your browser ----------
@@ -2085,7 +2093,7 @@
         }
         if(r.stopped)return;if(m.error)return m.error;
         if(n.check){let v=V.verdict(m.text);if(!v){m=await turn(t,by(m.who)||b,text+'\n\n[Your review]\n'+m.text.slice(0,6000)+'\n\n[It has no verdict]\nWrite only the line VERDICT: PASS or VERDICT: FIX now, with what must change.',r,null,mine);if(r.stopped)return;if(m.error)return m.error;v=V.verdict(m.text)}if(!v)return n.name+' gave no clear verdict.';verdict[n.id]=v}
-        remembers(t,'s:'+n.id,m.text);if(!n.ask||tries>=6)break;
+        remembers(t,'s:'+n.id,m.text);if(!n.ask||tries>=6||t.auto&&n.plan)break;
         // One question at a time.
         const g=await(gate=gate.then(()=>r.stopped?{stop:true}:once(k+'g'+tries,()=>new Promise(done=>{r.gate={id:m.id,flow:n.name,done:x=>{r.gate=null;done(x)}};show()}))));if(g.stop||r.stopped)return;if(g.ok)break;
         extra='\n\n[You already answered]\n'+m.text.slice(0,6000)+'\n\n[The user wants this changed]\n'+String(g.feedback||'').slice(0,4000);
