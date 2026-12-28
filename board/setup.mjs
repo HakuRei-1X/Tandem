@@ -1,6 +1,7 @@
 // First-run setup: finds Codex, Claude Code, Git and the GitHub CLI, and runs their own installer or sign-in, shown line by line in Tandem.
 import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import {execFile,execFileSync,spawn,spawnSync} from 'node:child_process';import {StringDecoder} from 'node:string_decoder';
-const isFile=f=>{try{return fs.lstatSync(f).isFile()||fs.lstatSync(f).isSymbolicLink()}catch{return false}};
+// A link counts, also one Windows does not let us look through, but not one whose program is gone.
+const isFile=f=>{try{const s=fs.lstatSync(f);if(s.isFile())return true;if(!s.isSymbolicLink())return false;try{return fs.statSync(f).isFile()}catch(e){return e.code!=='ENOENT'}}catch{return false}};
 const PACKAGE={codex:'@openai',claude:'@anthropic-ai',opencode:'opencode-ai'};
 // npm puts a .cmd on PATH, which cannot be started directly. The real program sits inside the package.
 function insidePackage(dir,file,depth=8){

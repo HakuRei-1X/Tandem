@@ -54,7 +54,9 @@ export function createSite(){
     const end=(code,text='')=>{s.writeHead(code,{'content-type':'text/plain; charset=utf-8'});s.end(text)};
     try{
       if(q.headers.host!=='127.0.0.1:'+port&&!/^p[0-9a-f]{12}x\d{1,3}\.localhost:\d+$/.test(q.headers.host||''))return end(403);if(!['GET','HEAD'].includes(q.method))return end(405);
-      const u=new URL(q.url,'http://127.0.0.1'),[,token,...rest]=u.pathname.split('/'),x=shown.get(token);if(!x)return end(404);
+      const u=new URL(q.url,'http://127.0.0.1');let [,token,...rest]=u.pathname.split('/'),x=shown.get(token);
+      // "/style.css" means the top of this project. Its own host name says which one that is.
+      if(!x){const own=/^p([0-9a-f]{12})x/.exec(q.headers.host)?.[1],k=own&&[...shown.keys()].find(k=>k.startsWith(own));if(!k)return end(404);x=shown.get(k);rest=u.pathname.split('/').slice(1)}
       let rel=decodeURIComponent(rest.join('/'));if(!rel||rel.endsWith('/'))rel+='index.html';const f=inside(x.cwd,rel),st=f&&fs.statSync(f,{throwIfNoEntry:false});if(!st||!st.isFile())return end(404,'Not found');x.used=Date.now();if(x.files.size<800)x.files.set(f,st.mtimeMs+':'+st.size);
       const ext=path.extname(f).slice(1).toLowerCase(),head={'content-type':MIME[ext]||'application/octet-stream','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'same-origin','access-control-allow-origin':'http://127.0.0.1:'+port};
       if(x.pick&&/^html?$/.test(ext)&&st.size<5e6){const html=fs.readFileSync(f,'utf8'),m=mark(html),tag='<script>'+PICK+'</script>',i=m.search(/<body[^>]*>/i),at=i<0?0:i+/<body[^>]*>/i.exec(m)[0].length;const out=m.slice(0,at)+tag+m.slice(at);s.writeHead(200,head);return s.end(out)}

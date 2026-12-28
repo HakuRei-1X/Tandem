@@ -31,7 +31,8 @@ export function createJobs({grace=120000,keep=600000}={}){
   return {
     open(id,res){if(!ID.test(String(id))||all.has(id))return res;const j={id,parts:[],pages:new Set(),size:0,head:null,done:false};j.reply=new Reply(j);j.reply.on('error',()=>{});all.set(id,j);join(j,res);return j.reply},
     attach(id,res){const j=all.get(String(id));if(!j||j.size>MOST)return false;join(j,res);return true},
-    stop(id){all.get(String(id))?.reply.destroy()},
+    // The page that stops hangs up by itself. Cutting its line first would look like a broken connection there.
+    stop(id){const j=all.get(String(id));if(!j)return;const pages=[...j.pages];j.pages.clear();j.reply.destroy();setTimeout(()=>{for(const c of pages)c.destroy()},500).unref()},
     busy:()=>[...all.values()].some(j=>!j.done)
   };
 }

@@ -150,10 +150,10 @@ export function createUsageHistory(agent,file,roots){
   // project/<session>.jsonl, and project/<session>/subagents/… for its helpers.
   const sessionOf=n=>(n.split(/[\\/]/)[1]||n).replace(/\.jsonl$/,'');
   function build(){
-    const chats=new Map(),seen=new Map(),rows=[],ids=new Set();
+    const chats=new Map(),seen=new Map(),rows=[],ids=new Set(),until=new Map(),other=new Map();
     const blank=(id,time,length)=>({agent,model:'',chat:id,project:'',time,duration:0,length,tokens:0,estimated:false,effort:'',meter:3});
     for(const [name,f] of Object.entries(store.files)){
-      const id=codex?f.chat||f.id||name:sessionOf(name),c=chats.get(id)||{prompts:[],replies:[],cwd:''};chats.set(id,c);if(Object.keys(f.replies).length){ids.add(id);if(f.id)ids.add(f.id)} // Without counts there, Tandem's own count stays.
+      const id=codex?f.chat||f.id||name:sessionOf(name),c=chats.get(id)||{prompts:[],replies:[],cwd:''};chats.set(id,c);if(Object.keys(f.replies).length){ids.add(id);if(f.id){ids.add(f.id);other.set(f.id,id)}} // Without counts there, Tandem's own count stays.
       for(const [t,n] of f.prompts)c.prompts.push(blank(id,t,n));
       if(f.cwd&&(!c.cwd||!(codex?f.helper:/subagents/.test(name))))c.cwd=f.cwd;
       // A forked chat holds copies of the same replies. Each counts once.
@@ -166,10 +166,11 @@ export function createUsageHistory(agent,file,roots){
         let moved=false;while(i+1<c.prompts.length&&c.prompts[i+1].time<=t){i++;moved=true}
         if(moved||!row){row=i>=0?c.prompts[i]:blank(id,t,0);rows.push(row);last=row.time;over=false}
         row.tokens+=n;row.model=model||row.model;row.effort=effort||row.effort;row.project=c.cwd;
-        if(t-last>GAP)over=true;if(!over)row.duration=t-row.time;last=t;
+        until.set(id,t);if(t-last>GAP)over=true;if(!over)row.duration=t-row.time;last=t;
       }
     }
-    return {rows,chats:ids};
+    for(const [a,b] of other)if(until.has(b)&&!until.has(a))until.set(a,until.get(b));
+    return {rows,chats:ids,until};
   }
   return {
     sync:()=>busy??=scan().finally(()=>{busy=null}),
@@ -178,7 +179,7 @@ export function createUsageHistory(agent,file,roots){
       view??=build();
       const effort=new Map(own.filter(r=>r.agent===agent&&r.effort).map(r=>[r.chat+':'+Math.round(r.time/5000),r.effort]));
       const more=view.rows.map(r=>{if(r.effort)return r;const k=Math.round(r.time/5000),e=[0,-1,1].map(d=>effort.get(r.chat+':'+(k+d))).find(Boolean);return e?{...r,effort:e}:r});
-      return [...own.filter(r=>r.daily||r.agent!==agent||!view.chats.has(r.chat)),...more].sort((a,b)=>a.time-b.time);
+      return [...own.filter(r=>r.daily||r.agent!==agent||!view.chats.has(r.chat)||r.tokens>0&&r.time>(view.until.get(r.chat)??Infinity)),...more].sort((a,b)=>a.time-b.time);
     }
   };
 }

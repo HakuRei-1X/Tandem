@@ -18,7 +18,7 @@
   }
   async function open(o){
     const me=++at,{cwd}=o,s=await call({action:'status',cwd});if(me!==at||s.error)return;known.set(cwd,{...s,at:Date.now()});o.changed?.();
-    const again=()=>open(o),go=async b=>{const r=await call({cwd,...b});await again();return r};
+    const again=()=>open(o),go=async b=>{const r=await call({cwd,...b});if(r.ok&&r.grown?.length)toast(r.grown.slice(0,3).join(', ')+(r.grown.length>1?' are':' is')+' too large for versions now. Your project keeps the new file, the versions keep the last smaller one.');await again();return r};
     const idle=()=>{if(!o.busy())return true;toast('Wait for the running reply, or stop it first.');return false};
     const head=el('header'),h=el('h2','',base(cwd));h.id='verTitle';head.append(h,el('span','verPath',cwd));const x=btn('',()=>dlg.close(),'verX');x.innerHTML='<svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';x.setAttribute('aria-label','Close');head.append(x);
     const body=el('div','verBody');
@@ -34,7 +34,7 @@
       s.log.forEach((v,n)=>{const li=el('li'),t=el('span','verText',v.text);t.title=v.text;li.append(t,el('time','',when(v.time)));
         if(n||s.dirty)li.append(btn('Go back',async()=>{if(!idle()||!await askUser('Put every file in '+base(cwd)+' back to "'+v.text+'"? What you have now is saved as a version first, so you can return to it.','Go back?','Go back'))return;const r=await go({action:'back',id:v.id});if(r.ok)toast('Files are back to that version.'+(r.kept?.length?' Kept as they are, because versions leave them out: '+r.kept.slice(0,3).join(', ')+(r.kept.length>3?' and more.':'.'):''))}));else li.append(el('span','verNow','Now'));list.append(li)});
       body.append(save,auto,el('h3','','Versions'),list,el('h3','','Forks'));
-      const forks=el('ul','verList');for(const f of s.forks){const li=el('li'),t=el('span','verText',base(f));t.title=f;li.append(t,btn('Open chat',()=>{dlg.close();o.open(f)}),btn('Bring changes here',async()=>{if(!idle())return;const r=await go({action:'merge',from:f});if(r.ok)toast(r.nothing?'Nothing new in that fork.':'Changes from '+base(f)+' are in this project now.')}));forks.append(li)}
+      const forks=el('ul','verList');for(const f of s.forks){const li=el('li'),t=el('span','verText',base(f));t.title=f;li.append(t,btn('Open chat',()=>{dlg.close();o.open(f)}),btn('Bring changes here',async()=>{if(!idle())return;const r=await go({action:'merge',from:f});if(r.ok)toast(r.nothing?'Nothing new in that fork.':'Changes from '+base(f)+' are in this project now.');if(r.ok&&r.left?.length)toast('Too large for versions, so copy '+(r.left.length>1?'these files':'this file')+' over yourself: '+r.left.slice(0,3).join(', '))}));forks.append(li)}
       const make=el('form','verSave'),n=el('input'),nb=el('button','','Fork');n.maxLength=40;n.placeholder='Try something in a separate copy. Name it';n.setAttribute('aria-label','Fork name');make.append(n,nb);
       make.onsubmit=async e=>{e.preventDefault();if(!n.value.trim())return n.focus();if(!idle())return;nb.disabled=true;const r=await call({cwd,action:'fork',name:n.value});if(r.ok){dlg.close();toast('Fork made in '+r.cwd);o.open(r.cwd)}else nb.disabled=false};
       body.append(forks,make,el('h3','','GitHub'));

@@ -44,12 +44,17 @@ export function createVersions({run}){
     if(big.length){const d=await need(cwd,'rev-parse','--absolute-git-dir'),pre=(await need(cwd,'rev-parse','--show-prefix'));const ex=path.join(d,'info','exclude');let have='';try{have=fs.readFileSync(ex,'utf8')}catch{}const there=new Set(have.split(/\r?\n/)),add=big.map(f=>'/'+(pre+f).replace(/([\\*?[\]!# ])/g,'\\$1')).filter(f=>!there.has(f));if(add.length){fs.mkdirSync(path.dirname(ex),{recursive:true});fs.appendFileSync(ex,'\n'+add.join('\n')+'\n')}}
     return big;
   }
+  // "commit -- ." takes files as they are on disk, so what stays out has to be named again.
+  const but=l=>l.map(f=>':(exclude)'+f.replace(/([\\*?[\]])/g,'\\$1'));
   async function saveNow(cwd,text){
     await busyMerge(cwd);const skipped=await skipBig(cwd);await need(cwd,'add','-A','--','.');
     // A project's own .gitignore can say that such a file belongs in (!.env). It still stays out.
     for(let i=0;i<skipped.length;i+=100)await need(cwd,'--literal-pathspecs','rm','--cached','-q','-f','--ignore-unmatch','--',...skipped.slice(i,i+100));
-    if((await git(cwd,'diff','--cached','--quiet','--','.')).code===0)return {ok:true,nothing:true,skipped};
-    await commit(cwd,line(text)||'Saved version','--','.');return {ok:true,skipped};
+    // A file that is in versions already and grew too large: the versions keep the last one that fits, and the project keeps the new one.
+    const grown=[];if((await git(cwd,'rev-parse','-q','--verify','HEAD')).code===0)for(const f of (await need(cwd,'diff','--cached','--name-only','--relative','--no-renames','--diff-filter=MT','-z','--','.')).split('\0').filter(Boolean))if((fs.statSync(path.join(cwd,f),{throwIfNoEntry:false})?.size||0)>BIG&&+(await git(cwd,'cat-file','-s',':./'+f)).out>BIG)grown.push(f);
+    for(let i=0;i<grown.length;i+=100)await need(cwd,'--literal-pathspecs','reset','-q','--',...grown.slice(i,i+100));skipped.push(...grown);
+    if((await git(cwd,'diff','--cached','--quiet','--','.')).code===0)return {ok:true,nothing:true,skipped,grown};
+    await commit(cwd,line(text)||'Saved version','--','.',...but(grown));return {ok:true,skipped,grown};
   }
   const act={
     async on(cwd){
@@ -65,18 +70,22 @@ export function createVersions({run}){
     // Going back is itself a new version, and unsaved work is saved first, so nothing is ever lost.
     async back(cwd,b){
       if(!HASH.test(String(b.id||'')))throw Error('Unknown version.');const text=await need(cwd,'log','-1','--format=%s',b.id);
-      await saveNow(cwd,'Before going back to: '+line(text,60));
+      const {grown}=await saveNow(cwd,'Before going back to: '+line(text,60));
       // A file that versions leave out, such as .env, was not saved just now. An old version that still has one must not overwrite it.
-      const [had,has]=(await Promise.all([need(cwd,'ls-tree','-r','--name-only','-z',b.id,'--','.'),need(cwd,'ls-files','-z','--','.')])).map(o=>o.split('\0').filter(Boolean)),known=new Set(has),mine=had.filter(f=>!known.has(f)&&fs.existsSync(path.join(cwd,f)));
+      const [had,has]=(await Promise.all([need(cwd,'ls-tree','-r','--name-only','-z',b.id,'--','.'),need(cwd,'ls-files','-z','--','.')])).map(o=>o.split('\0').filter(Boolean)),known=new Set(has),
+        // Also when a file of yours sits where a folder of that version has to be.
+        blocked=f=>{const l=f.split('/');for(let i=1;i<l.length;i++){const p=l.slice(0,i).join('/'),s=fs.lstatSync(path.join(cwd,p),{throwIfNoEntry:false});if(!s)return false;if(!s.isDirectory())return !known.has(p)}return fs.existsSync(path.join(cwd,f))},
+        mine=[...new Set([...had.filter(f=>!known.has(f)&&blocked(f)),...grown])];
       if(mine.length>200)throw Error('Going back would overwrite '+mine.length+' files that versions leave out. Move them away first. Nothing was changed.');
-      await need(cwd,'restore','--source='+b.id,'--staged','--worktree','--','.',...mine.map(f=>':(exclude)'+f.replace(/([\\*?[\]])/g,'\\$1')));
-      if((await git(cwd,'diff','--cached','--quiet','--','.')).code!==0)await commit(cwd,'Back to: '+line(text,80),'--','.');return {ok:true,kept:mine};
+      await need(cwd,'restore','--source='+b.id,'--staged','--worktree','--','.',...but(mine));
+      if((await git(cwd,'diff','--cached','--quiet','--','.')).code!==0)await commit(cwd,'Back to: '+line(text,80),'--','.',...but(grown));return {ok:true,kept:mine};
     },
     async fork(cwd,b){
       const top=path.resolve(await need(cwd,'rev-parse','--show-toplevel'));if(!same(top,cwd))throw Error('This folder is part of '+top+'. Open that folder in a chat to fork it.');
       const name=line(b.name,40).replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/[. ]+$/,'');if(!name||/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(name))throw Error('Give the fork a name.');
       const dir=path.join(path.dirname(cwd),path.basename(cwd)+' - '+name);if(fs.existsSync(dir))throw Error('A folder with that name already exists: '+dir);
-      await saveNow(cwd,'Before fork: '+name);await need(cwd,'clone','-q','--no-hardlinks','--',cwd,dir);
+      const {grown}=await saveNow(cwd,'Before fork: '+name);await need(cwd,'clone','-q','--no-hardlinks','--',cwd,dir);
+      for(const f of grown)await fs.promises.copyFile(path.join(cwd,f),path.join(dir,f)); // Too large for versions, but the fork gets the file as it is now.
       const branch='fork/'+(name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'copy');await need(dir,'switch','-q','-c',branch);
       await need(dir,'remote','remove','origin');await need(dir,'config','--local','tandem.forkof',cwd);await need(dir,'config','--local','tandem.autosave','true');await need(cwd,'config','--local','--add','tandem.fork',dir);
       return {ok:true,cwd:dir};
@@ -85,12 +94,12 @@ export function createVersions({run}){
     async merge(cwd,b){
       const top=path.resolve(await need(cwd,'rev-parse','--show-toplevel'));if(!same(top,cwd))throw Error('This folder is part of '+top+'. Open that folder in a chat to bring the changes there.');
       const from=(await cfg(cwd,'tandem.fork')).find(f=>f===b.from);if(!from||!fs.existsSync(from))throw Error('That fork is gone.');
-      await lined(from,()=>saveNow(from,'Saved before bringing back'));await saveNow(cwd,'Before bringing back '+path.basename(from));
-      await need(cwd,'fetch','-q','--no-tags',from,'HEAD');if((await git(cwd,'merge-base','--is-ancestor','FETCH_HEAD','HEAD')).code===0)return {ok:true,nothing:true};
+      const {grown:left}=await lined(from,()=>saveNow(from,'Saved before bringing back'));await saveNow(cwd,'Before bringing back '+path.basename(from));
+      await need(cwd,'fetch','-q','--no-tags',from,'HEAD');if((await git(cwd,'merge-base','--is-ancestor','FETCH_HEAD','HEAD')).code===0)return {ok:true,nothing:true,left};
       const [n]=await Promise.all([git(cwd,'config','user.name')]),who=n.out?[]:['-c','user.name=Tandem','-c','user.email=tandem@localhost'];
       const r=await git(cwd,...who,'merge','--no-ff','-q','-m','Brought back '+path.basename(from),'FETCH_HEAD');
       if(r.code!==0){const f=(await git(cwd,'diff','--name-only','--diff-filter=U')).out.split(/\r?\n/).filter(Boolean);await git(cwd,'merge','--abort');throw Error(f.length?'Both copies changed the same lines in '+f.slice(0,5).join(', ')+'. Nothing was changed here. Ask an agent to combine them.':line(r.err||r.out,300))}
-      return {ok:true};
+      return {ok:true,left};
     },
     // The user confirms this in the app each time. New repositories are always private.
     async upload(cwd,b={}){

@@ -19,7 +19,7 @@ export function createDesk({spawn,run,folder}){
   const act={
     async files(b){return {files:await files(folder(b.cwd))}},
     editors:()=>({editors:editors().map(([id,name])=>({id,name}))}),
-    openin(b){const e=editors().find(x=>x[0]===b.editor);if(!e)throw Error('That editor is not installed.');const f=real(b.path),n=Math.max(0,Math.floor(+b.line||0));return start(e[2],/vscode|cursor/.test(e[0])?n?['-g',f+':'+n]:[f]:e[0]==='npp'?[...(n?['-n'+n]:[]),f]:[n?f+':'+n:f])},
+    openin(b){let e=editors().find(x=>x[0]===b.editor);if(e&&!fs.existsSync(e[2])){found=null;e=editors().find(x=>x[0]===b.editor)}if(!e)throw Error('That editor is not installed.');const f=real(b.path),n=Math.max(0,Math.floor(+b.line||0));return start(e[2],/vscode|cursor/.test(e[0])?n?['-g',f+':'+n]:[f]:e[0]==='npp'?[...(n?['-n'+n]:[]),f]:[n?f+':'+n:f])},
     // For a button in a reply: documents, pictures and media open, a folder opens, and everything else is only shown in its folder.
     show(b){const f=fs.realpathSync.native(real(b.path));if(f.startsWith('\\\\')||f.indexOf(':',2)>0)throw Error('Choose a file on this PC.');const dir=fs.statSync(f).isDirectory();return dir||VIEW.test(f)?start('explorer.exe',[f]):{...start('explorer.exe',['/select,'+f]),shown:true}},
     reveal(b){return start('explorer.exe',['/select,'+real(b.path)])},

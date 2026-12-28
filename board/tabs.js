@@ -48,7 +48,7 @@
   const slimMsgs=(t,n)=>t.msgs.filter(m=>m.event!=='learn'&&(m.text||m.error&&!m.streaming||m.of&&m.steps?.length)).slice(-n).map(m=>m.streaming?{...m,error:CUTOFF,steps:(m.steps||[]).map(s=>s.ok===undefined?{...s,ok:false}:s)}:m).map(({id,usageId,usageTotal,time,who,hotFor,label,provider,model,prompt,text,error,stats,to,role,dir,task,step,steps,files,before,after,cwd,undone,event,was,shots,app,proof,recall,fresh,cut,capped,subs,edits,src,from,ext,ctx,use,think,thinkMs,thinkEnd,thinks,of,upto})=>({of,upto,ctx,use,usageId,usageTotal,step,proof,recall,think:think||undefined,thinkMs,thinkEnd,thinks:thinks?.length?thinks:undefined,event,was,shots,app,fresh,cut,capped,subs,edits,src,from,ext,id,time,who,hotFor,label,provider,model,prompt:role?undefined:prompt,text,error,stats,to,role,dir,task,steps,files,before,after,cwd,undone}));
   // The newest thinking is kept in full. In a very long chat the oldest goes first, so saving stays quick.
   const trimThinks=l=>{let left=3e6;for(let i=l.length-1;i>=0;i--){const n=(l[i].thinks||[]).reduce((n,x)=>n+x.text.length,0);if(n&&(left-=n)<0)delete l[i].thinks}return l};
-  const slim=(t,n=3000)=>({...t,msgs:trimThinks(slimMsgs(t,n)),queue:t.queue?.map(({id,text,to,pics,requiredPics})=>({id,text,to,requiredPics:pics?.length||requiredPics||undefined}))});
+  const slim=(t,n=20000)=>({...t,msgs:trimThinks(slimMsgs(t,n)),queue:t.queue?.map(({id,text,to,pics,requiredPics})=>({id,text,to,requiredPics:pics?.length||requiredPics||undefined}))});
   const dirty=new Set(),failedSaves=new Set(),writing=new Map(),changingStorage=new Set();
   let saveTimer=0,serverOk=false,listFailed=false;
   function persist(t){
@@ -419,7 +419,7 @@
   }
   function closeChat(id){
     const t=tab(id);if(!t||busyChat(t))return;
-    if(!t.msgs.length&&!hasDraft(t))return drop(id);
+    if(!t.msgs.length&&!t.queue?.length&&!hasDraft(t))return drop(id);
     t.closed=true;persist(t);lastClosed.push(id);if(lastClosed.length>MAXCHATS)lastClosed.shift();
     if(T.active===id){const next=sorted().find(x=>!x.closed&&spaceOf(x)===spaceOf(t))||sorted().find(x=>!x.closed);T.active='';next?open(next.id):newChat()}else paintSide();
     const shortcut=window.tandemKeys?.get?.('reopen');
@@ -467,7 +467,7 @@
       }
       if(mine.some(t=>t.msgs.length)&&!await askUser('Take "'+projectName(cwd)+'" off the list? Its '+mine.length+(mine.length===1?' chat moves':' chats move')+' to Closed. The folder and its files stay as they are.'))return;
       projects=projects.filter(x=>placeOf(x.cwd)!==k);saveProjects();
-      for(const t of mine){if(!t.msgs.length&&!hasDraft(t)){T.tabs.splice(T.tabs.indexOf(t),1);dirty.delete(t.id);post('/chat-log',{action:'delete',id:t.id}).catch(()=>{})}else{t.closed=true;persist(t)}}
+      for(const t of mine){if(!t.msgs.length&&!t.queue?.length&&!hasDraft(t)){T.tabs.splice(T.tabs.indexOf(t),1);dirty.delete(t.id);post('/chat-log',{action:'delete',id:t.id}).catch(()=>{})}else{t.closed=true;persist(t)}}
       if(mine.some(t=>t.id===T.active)){T.active='';const next=sorted().find(t=>!t.closed);next?open(next.id):newChat(undefined,agentFolder())}
       persist();paintSide();
     }});
@@ -1304,7 +1304,7 @@
   }
   // What you want goes into the team's work: the next free moment picks it up (teamRun, sync). Nothing is lost when the run ends first.
   function joinWork(t,r,text,tasks){
-    if(told(r)){t.queue=[...(t.queue||[]),{id:uid('q'),text}].slice(-20);persist(t);paintQueue();return}
+    if(told(r)){t.queue=[...(t.queue||[]),{id:uid('q'),text}].slice(-200);persist(t);paintQueue();return}
     (r.live.inbox||=[]).push({text,tasks:tasks.length?tasks:[{title:text.replace(/\s+/g,' ').slice(0,120),details:text.slice(0,4000),files:[]}],bare:!tasks.length});saveLive();r.wake?.();
   }
   // Each new batch numbers its prerequisites starting at one.
@@ -1433,7 +1433,7 @@
   // Waits above the message box until what runs now is done.
   function wait(t,text,targets,pics){
     const chosen=targets||mentioned(t,text)||(t.mode!=='team'&&t.off?.length?targetsOf(t):null);
-    t.queue=[...(t.queue||[]),{id:uid('q'),text,to:chosen?.map(m=>m.id),pics}].slice(-20);
+    t.queue=[...(t.queue||[]),{id:uid('q'),text,to:chosen?.map(m=>m.id),pics}].slice(-200);
     persist(t);paintQueue();setStatus();
   }
   // Who can take a message in the middle of its work. The others answer it right after.
@@ -1445,6 +1445,8 @@
   async function steer(t,text,targets,pics,now){
     const r=runs.get(t.id),live=t.msgs.filter(m=>m.streaming&&!m.side&&r?.by.has(m.id)&&(!targets||targets.some(x=>x.id===m.who)));
     if(!r||r.gate||!live.length)return r?wait(t,text,targets,pics):send(t,text,false,targets,pics);
+    // Named, but finished already while the others still answer: they get it when the turn ends.
+    const idle=now||t.mode==='team'?[]:(mentioned(t,text)||[]).filter(x=>(!targets||targets.some(y=>y.id===x.id))&&!live.some(m=>m.who===x.id));if(idle.length)wait(t,text,idle,pics);
     const able=live.filter(m=>joins(t,m,pics)),rest=live.filter(m=>!able.includes(m)).map(m=>memberOf(t,m));
     if(rest.length){
       if(!now||pics?.length)wait(t,text,rest,pics);
@@ -3190,8 +3192,11 @@
       if(m.text)btn('Copy',()=>navigator.clipboard.writeText(m.text).then(()=>toast('Copied')));
       if(mine)btn('Edit',()=>editMessage(t,m));
       if(!mine&&m.prompt&&!m.role&&!m.event&&!m.ext&&!busy&&members(t).some(x=>x.id===m.who))btn('Retry',()=>{
-        const r=newRun(t);paintSide();
-        turn(t,members(t).find(x=>x.id===m.who),m.prompt,r,m,{edits:undefined,src:undefined,shots:undefined,pc:undefined}).finally(()=>{if(runs.get(t.id)===r)runs.delete(t.id);paintSide();if(T.active===t.id)paintPage()});
+        const r=newRun(t),was=m.text&&!m.error?{...m}:null;paintSide();
+        turn(t,members(t).find(x=>x.id===m.who),m.prompt,r,m,{edits:undefined,src:undefined,shots:undefined,pc:undefined}).catch(()=>{}).finally(()=>{
+          // Stopped or failed: the answer you had comes back, unless the new try already changed files.
+          if(!leaving&&was&&m.error&&!m.files?.length&&t.msgs.includes(m)){const why=m.error;for(const k of Object.keys(m))if(!(k in was))delete m[k];Object.assign(m,was);for(const [k,e] of els)if(e.msg===m)els.delete(k);persist(t);toast(why==='Stopped'?'Stopped. The answer you had is back.':'That did not work, so the answer you had is back. '+why)}
+          if(runs.get(t.id)===r)runs.delete(t.id);paintSide();if(T.active===t.id)paintPage();pump(t)});
       });
       if(!busy&&quotaError(m.error))btn('Hot swap',()=>window.openHotSwap(t));
       window.tandemPlus?.buttons(t,m,btn);
