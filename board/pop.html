@@ -73,8 +73,10 @@ ch.onmessage=({data:d})=>{if(d.from!=='main')return;last=Date.now();box.disabled
   jump()};
 document.addEventListener('click',e=>{if(e.target.closest('a'))e.preventDefault()});
 document.forms[0].onsubmit=e=>{e.preventDefault();const v=box.value.trim();if(!v||box.disabled)return;
+  const tell=x=>{$('note')?.remove();const p=el('p',x);p.id='note';log.append(p);log.scrollTop=log.scrollHeight};
+  if(v.length>200000)return tell('This message is too long. 200,000 characters at most.');
   // The main window answers every few seconds. When it does not, the message stays here.
-  if(Date.now()-last>9000){say({hello:true});$('note')?.remove();const p=el('p','Tandem does not answer right now. Your message is still in the box.');p.id='note';log.append(p);log.scrollTop=log.scrollHeight;return}
+  if(Date.now()-last>9000){say({hello:true});return tell('Tandem does not answer right now. Your message is still in the box.')}
   say({send:v});box.value='';size()};box.oninput=size;box.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();document.forms[0].requestSubmit()}};
 $('stop').onclick=()=>say({stop:true});$('big').onclick=()=>say({big:true});const paint=()=>{$('top').setAttribute('aria-pressed',on);$('top').title=on?'Stop keeping this chat on top':'Keep this chat on top'};$('top').onclick=()=>{on=!on;host?.postMessage('top:'+(on?1:0));paint()};if(!host)$('top').hidden=true;
 host?.addEventListener('message',e=>{if(e.data==='top:1'||e.data==='top:0'){on=e.data==='top:1';paint()}});host?.postMessage('ready');say({hello:true});setInterval(()=>{if(Date.now()-last>4000)say({hello:true})},2000);addEventListener('pagehide',()=>say({bye:true}));

@@ -104,15 +104,19 @@ public static class Pc {
   static INPUT M(uint flags,uint data=0){var i=new INPUT{type=0};i.u.m.flags=flags;i.u.m.data=data;return i;}
   static INPUT K(ushort vk,ushort scan,uint flags){var i=new INPUT{type=1};i.u.k.vk=vk;i.u.k.scan=scan;i.u.k.flags=flags;return i;}
   // Only an Esc that Tandem sends itself is ignored. Yours works also while it types.
-  static void Send(params INPUT[] a){ bool esc=false; foreach(var i in a) if(i.type==1&&i.u.k.vk==0x1B) esc=true; if(esc) Injecting=true; try{ SendInput((uint)a.Length,a,Marshal.SizeOf(typeof(INPUT))); Thread.Sleep(esc?60:30);} finally{ if(esc){ GetAsyncKeyState(0x1B); Injecting=false; } } }
+  static void Send(params INPUT[] a){ bool esc=false; foreach(var i in a) if(i.type==1&&i.u.k.vk==0x1B) esc=true; if(esc) Injecting=true; try{
+    int size=Marshal.SizeOf(typeof(INPUT)); uint sent=SendInput((uint)a.Length,a,size); Thread.Sleep(esc?60:30);
+    // Windows took only a part: let go of everything, so no key or button stays down.
+    if(sent<a.Length){ foreach(var i in a) if(i.type==1?(i.u.k.flags&2)!=0:(i.u.m.flags&0x54u)!=0) SendInput(1,new INPUT[]{i},size); throw new InvalidOperationException("Windows did not accept this input."); }
+  } finally{ if(esc){ GetAsyncKeyState(0x1B); Injecting=false; } } }
   [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern short VkKeyScanW(char c);
   // A sign such as . or ? sits on another key on each keyboard. The high byte says whether Shift goes with it.
   public static ushort[] Sign(char c){ short v=VkKeyScanW(c); if(v==-1||(v&0x600)!=0) return new ushort[0]; ushort k=(ushort)(v&0xFF); return (v&0x100)!=0?new ushort[]{0x10,k}:new ushort[]{k}; }
-  public static void Drag(int x,int y,int x2,int y2){ Move(x,y); Down(); try{ for(int i=1;i<=10&&!Killed;i++) Move(x+(x2-x)*i/10,y+(y2-y)*i/10); } finally{ Up(); } }
+  public static void Drag(int x,int y,int x2,int y2){ Move(x,y); if(Killed) return; try{ Down(); for(int i=1;i<=10&&!Killed;i++) Move(x+(x2-x)*i/10,y+(y2-y)*i/10); } finally{ Up(); } }
   public static void Move(int x,int y){ SetCursorPos(x,y); Thread.Sleep(20); }
   public static void Click(string button,int count){
     uint d=button=="right"?8u:button=="middle"?0x20u:2u, u=d*2;
-    for(int i=0;i<count;i++){ Send(M(d),M(u)); Thread.Sleep(60); }
+    for(int i=0;i<count&&!Killed;i++){ Send(M(d),M(u)); Thread.Sleep(60); }
   }
   public static void Down(){Send(M(2));} public static void Up(){Send(M(4));}
   public static void Scroll(int clicks,bool horizontal){ Send(M(horizontal?0x1000u:0x800u,(uint)(clicks*120))); }

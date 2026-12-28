@@ -20,6 +20,7 @@ export function pythonHomes(env=process.env){
 }
 
 // Does anything answer on this port, on either local address?
+const used=async()=>{try{return new Set([...(await exec(path.join(process.env.SystemRoot||'C:/Windows','System32','netstat.exe'),['-an'],{windowsHide:true,timeout:5000,maxBuffer:32<<20})).stdout.matchAll(/^\s*TCP\s+\S+:(\d+)\s+(?:0\.0\.0\.0|\[::\]):0\s/gm)].map(m=>+m[1]))}catch{return new Set()}}; // Ports that programs listen on now.
 const answers=async(n,ms)=>(await Promise.all(['127.0.0.1','[::1]'].map(h=>fetch('http://'+h+':'+n+'/',{signal:AbortSignal.timeout(ms)}).then(async r=>{await r.body?.cancel();return true},()=>false)))).includes(true);
 
 export function createRunner({root=path.join(process.env.LOCALAPPDATA||os.tmpdir(),'Temp','tandem-run'),homes=pythonHomes}={}){
@@ -51,7 +52,7 @@ export function createRunner({root=path.join(process.env.LOCALAPPDATA||os.tmpdir
     let env;try{env=await(ready||=prepare())}catch(e){ready=null;return json({error:e.message},409)}
     if(res.destroyed)return;
     const id=crypto.randomUUID(),cwd=path.join(env.work,id);fs.mkdirSync(cwd);fs.writeFileSync(path.join(cwd,'main.py'),b.text);
-    const port=+(b.text.match(/\bPORT\s*=\s*(\d{4,5})\b/i)||b.text.match(/(?:Server\(\s*\(\s*["'][^"']*["']\s*,\s*|port\s*=\s*)(\d{4,5})/i)||[])[1]||0,taken=!!port&&await answers(port,400);if(res.destroyed)return;
+    const port=+(b.text.match(/\bPORT\s*=\s*(\d{4,5})\b/i)||b.text.match(/(?:Server\(\s*\(\s*["'][^"']*["']\s*,\s*|port\s*=\s*)(\d{4,5})/i)||[])[1]||0,taken=!!port&&await answers(port,400),before=await used();if(res.destroyed)return;
     const p=spawn(env.exe,['-X','utf8','main.py'],{cwd,env:envFor(env.home,cwd),windowsHide:true}),x={p,stopped:false};live.set(id,x);
     res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
     const send=o=>{if(!res.writableEnded&&!res.destroyed)res.write('data: '+JSON.stringify(o)+'\n\n')};send({id});
@@ -60,7 +61,7 @@ export function createRunner({root=path.join(process.env.LOCALAPPDATA||os.tmpdir
     const page=async n=>{if(found||!n||n>65535)return;for(let i=0;i<40&&!done&&!found;i++){if(await answers(n,1500)){if(!done&&!found){found=true;send({url:'http://localhost:'+n+'/'})}return}await new Promise(r=>setTimeout(r,250))}};
     // Something else may already use that port; then the page is not this program's.
     if(port){if(taken&&!done)send({err:'Port '+port+' is already in use by another program.\n'});else page(port)}
-    const read=(s,k)=>{s.setEncoding('utf8');s.on('data',d=>{if(size>MAX)return;size+=d.length;send({[k]:size>MAX?d.slice(0,2000)+'\n[Too much output, the rest is hidden]\n':d});const m=d.match(/https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0):(\d{2,5})/);if(m&&!(taken&&+m[1]===port))page(+m[1])})};
+    const read=(s,k)=>{s.setEncoding('utf8');s.on('data',d=>{if(size>MAX)return;size+=d.length;send({[k]:size>MAX?d.slice(0,2000)+'\n[Too much output, the rest is hidden]\n':d});const m=d.match(/https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0):(\d{2,5})/);if(m&&!(taken&&+m[1]===port)&&!before.has(+m[1]))page(+m[1])})};
     read(p.stdout,'out');read(p.stderr,'err');p.stdin.on('error',()=>{});
     const end=o=>{if(done)return;done=true;live.delete(id);send(o);res.end();setTimeout(()=>fs.rm(cwd,{recursive:true,force:true,maxRetries:3},()=>{}),500).unref()};
     p.on('error',e=>end({exit:-1,error:e.message}));p.on('close',code=>end({exit:code,stopped:x.stopped}));

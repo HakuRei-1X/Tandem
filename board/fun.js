@@ -127,7 +127,8 @@ file.onchange=async()=>{
  const prompt=['system_prompt','description','personality','scenario','mes_example','persona'].map(field).filter(Boolean).join('\n');
  if(!prompt)throw Error();
  editor.elements.who.value=field('name').slice(0,48);editor.elements.persona.value=prompt.slice(0,5500);editor.elements.hello.value=(field('first_mes')||field('hello')).slice(0,1200);
- out.textContent='Review the imported prompt before saving.'+(prompt.length>5500?' Trimmed to 5500 characters.':'');
+ const extra=editing>=0;if(extra){editing=-1;q('[data-delete]').hidden=true} // Somebody else: the character you had keeps its chats.
+ out.textContent='Review the imported prompt before saving.'+(extra?' It is saved as a new character.':'')+(prompt.length>5500?' Trimmed to 5500 characters.':'');
  }else out.textContent='Portrait only. Add a name and persona below.';
  if(portrait)photo=portrait;
  }catch{out.textContent='Use a valid card or image up to 8 MB.'}

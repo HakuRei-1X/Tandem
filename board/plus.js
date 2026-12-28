@@ -138,7 +138,10 @@
   async function limitHit(t,m){
     if(t.later?.some(x=>x.why==='limit'))return;const at=resetOf(m);if(!at)return;
     if(flag('tandemKeepGoing','off')||!document.hasFocus()&&flag('tandemKeepGoing')){later(t,at+60000,'Continue from where you left off.','limit');return tell(t.name,'The limit is used up. It goes on at '+hhmm(at+60000)+'.')}
-    if(await askUser(m.label+' has used up its limit. Tandem can go on by itself when it resets at '+hhmm(at)+', as long as Tandem is open.','Limit used up','Go on at '+hhmm(at)))later(t,at+60000,'Continue from where you left off.','limit');
+    // Nobody answered before the reset: the question is over, and the chat is free again.
+    let over=false;const q=document.querySelector('#question'),end=setTimeout(()=>{if(q.open&&document.querySelector('#askTitle').textContent==='Limit used up'){over=true;q.close('cancel')}},Math.min(at-Date.now(),2e9));
+    const yes=await askUser(m.label+' has used up its limit. Tandem can go on by itself when it resets at '+hhmm(at)+', as long as Tandem is open.','Limit used up','Go on at '+hhmm(at));clearTimeout(end);if(over)return toast(m.label+' can work again.');
+    if(yes)later(t,at+60000,'Continue from where you left off.','limit');
   }
   // How fast each limit fills up, from the last hour.
   function forecast(k){

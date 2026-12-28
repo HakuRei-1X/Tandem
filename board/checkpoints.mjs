@@ -135,7 +135,7 @@ export const diffSince = (cwd, hash, cap) => queued(cwd, async () => {
 });
 
 // Git writes a rename as "old => new" or "dir/{old => new}/file". The file is at the new name.
-const renamed = p => / => /.test(p) ? (/\{.* => .*\}/.test(p) ? p.replace(/\{(.*) => (.*)\}/, '$2').replace(/\/\//g, '/') : p.replace(/^.* => /, '')) : p;
+const renamed = p => / => /.test(p) ? (/\{.* => .*\}/.test(p) ? p.replace(/\{(.*) => (.*)\}/, '$2').replace(/\/\//g, '/').replace(/^\//, '') : p.replace(/^.* => /, '')) : p;
 export function parse(numstat, patch, cap = 400000) {
   const files = String(numstat || '').split('\n').filter(Boolean).map(l => { const [a, d, ...p] = l.split('\t'); return { path: renamed(p.join('\t')), add: a === '-' ? null : +a, del: d === '-' ? null : +d }; });
   patch = String(patch || '');

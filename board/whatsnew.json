@@ -1,6 +1,9 @@
 {
-  "for": "1.8.18",
+  "for": "1.8.19",
   "items": [
+    "Esc stops an AI that controls your PC also while it types or drags.",
+    "Sharing a project leaves saved sign-ins and private keys out.",
+    "Characters keep their chats and what you were typing when you edit or add one.",
     "An update that cannot be finished puts the version from before back, so Tandem always opens.",
     "Removing Tandem leaves folders of yours alone, also inside its own folders.",
     "Video tools never touch another file with a similar name, and joining videos never replaces an original.",
