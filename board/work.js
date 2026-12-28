@@ -37,14 +37,16 @@
     const keep=()=>{if(!now||!ed)return;const v=ed.getValue();v===now.text?drafts.delete(now.path):drafts.set(now.path,{text:v,at:now.at,base:now.text})};
     const pg=Pg.open('editPage','Files',{sub:base(cwd),back:()=>{keep();gone=true;ed?.getModel()?.dispose();ed?.dispose();if(drafts.size)toast('Changes in '+drafts.size+(drafts.size===1?' file':' files')+' are kept, but not saved yet. Open Files to go on.')}});
     pg.body.classList.add('flBody');const side=el('aside','edSide'),find=el('input'),list=el('div','edList'),main=el('div','edMain'),host=el('div','edHost'),head=el('div','edHead'),name=el('b','','Choose a file'),state=el('small');find.placeholder='Find a file';find.setAttribute('aria-label','Find a file');side.append(find,list);
-    const save=btn('Save',async()=>{
-      if(!now)return;const f=now,text=ed.getValue(),done=at=>{Object.assign(f,{text,at});const k=drafts.get(f.path);if(k)k.text===text?drafts.delete(f.path):Object.assign(k,{base:text,at});if(gone)return;mark();draw()}; // Another file can be open by the time the answer is here.
+    const saveNow=async()=>{
+      if(!now)return false;const f=now,text=ed.getValue(),done=at=>{Object.assign(f,{text,at});const k=drafts.get(f.path);if(k)k.text===text?drafts.delete(f.path):Object.assign(k,{base:text,at});if(gone)return;mark();draw()}; // Another file can be open by the time the answer is here.
       const d=await desk({action:'write',cwd,path:f.path,text,at:f.at});
-      if(d.changed){const v=await askUser('Something else changed '+base(f.path)+' while you were editing it. Save yours over it?','This file changed','Save mine');if(!v)return;const r=await desk({action:'write',cwd,path:f.path,text,force:true});if(r.error)return toast(r.error);done(r.at)}
-      else if(d.error)return toast(d.error);else done(d.at)},'btn go'),undo=btn('Undo all',()=>{if(now&&ed.getValue()!==now.text)ed.executeEdits('undo',[{range:ed.getModel().getFullModelRange(),text:now.text}])}),toChat=btn('Add to the message',()=>{if(now){T().attach({files:[now.path]});Pg.close()}});
+      if(d.changed){const v=await askUser('Something else changed '+base(f.path)+' while you were editing it. Save yours over it?','This file changed','Save mine');if(!v)return false;const r=await desk({action:'write',cwd,path:f.path,text,force:true});if(r.error){toast(r.error);return false}done(r.at)}
+      else if(d.error){toast(d.error);return false}else done(d.at);return true},save=btn('Save',saveNow,'btn go'),undo=btn('Undo all',()=>{if(now&&ed.getValue()!==now.text)ed.executeEdits('undo',[{range:ed.getModel().getFullModelRange(),text:now.text}]);if(now)drafts.delete(now.path);draw();refresh()}),toChat=btn('Add to the message',async()=>{
+        if(!now)return;const p=now.path;if(ed.getValue()!==now.text){if(!await askUser('The model reads the file on this PC, and your changes in '+base(p)+' are not saved yet. Save them and add the file?','Save first?','Save and add')||gone)return;if(now?.path!==p)return toast('Another file is open now. Nothing was added.');if(!await saveNow())return;if(!gone&&now?.path===p&&ed.getValue()!==now.text)return toast('You typed more while it was being saved. Click again to add that too.')}
+        if(await T().attach({files:[p]},t)&&!gone)Pg.close()});
     head.append(name,state,el('span','sp'),undo,toChat,save);main.append(head,host);pg.body.append(side,main);
     const mark=()=>{const d=!!now&&!!ed&&ed.getValue()!==now.text;state.textContent=!now?'':d?'Not saved yet':'Saved';save.disabled=undo.disabled=!d;toChat.disabled=!now};mark();
-    let files=[];const draw=()=>{const q=find.value.trim().toLowerCase(),l=files.filter(f=>q.split(/\s+/).every(w=>f.toLowerCase().includes(w))).slice(0,300);list.replaceChildren(...l.map(f=>{const b=el('button','edFile'),full=(cwd+'/'+f).replaceAll('/','\\').replace(/\\+/g,'\\'),i=f.lastIndexOf('/');b.type='button';b.append(el('span','',f.slice(i+1)));if(i>0)b.append(el('small','',f.slice(0,i)));if(drafts.has(full))b.classList.add('dirty');b.classList.toggle('on',now?.path.toLowerCase()===full.toLowerCase());b.title=f;b.onclick=()=>open(full);return b}));if(!l.length)list.append(el('p','plNote','No file found.'))};find.oninput=draw;
+    let files=[],listed=false;const draw=()=>{if(!listed)return;const q=find.value.trim().toLowerCase(),l=files.filter(f=>q.split(/\s+/).every(w=>f.toLowerCase().includes(w))).slice(0,300);list.replaceChildren(...l.map(f=>{const b=el('button','edFile'),full=(cwd+'/'+f).replaceAll('/','\\').replace(/\\+/g,'\\'),i=f.lastIndexOf('/');b.type='button';b.append(el('span','',f.slice(i+1)));if(i>0)b.append(el('small','',f.slice(0,i)));if(drafts.has(full))b.classList.add('dirty');b.classList.toggle('on',now?.path.toLowerCase()===full.toLowerCase());b.title=f;b.onclick=()=>open(full);return b}));if(!l.length)list.append(el('p','plNote','No file found.'))};find.oninput=draw;
     let turn=0;async function open(p,ln){
       const my=++turn;keep();const d=await desk({action:'read',path:p});if(gone||my!==turn)return;if(d.error)return toast(d.error);let m;try{m=await window.tandemMonaco()}catch{return toast('The editor could not start.')}if(gone||my!==turn)return;void m;keep();
       now={path:d.path,text:d.text,at:d.at};const had=drafts.get(d.path),ext=(/\.([^.\\/]+)$/.exec(d.path)||[])[1]?.toLowerCase();if(had)now.at=had.at,now.text=had.base;
@@ -52,7 +54,16 @@
       const old=ed.getModel();ed.setModel(monaco.editor.createModel(had?had.text:d.text,LANG[ext]||'plaintext'));old?.dispose();name.textContent=base(d.path);name.title=d.path;mark();draw();if(ln){ed.revealLineInCenter(ln);ed.setPosition({lineNumber:ln,column:1})}ed.focus();
     }
     host.addEventListener('keydown',e=>{if(e.key!=='F5')e.stopPropagation()});
-    const d=await desk({action:'files',cwd});if(gone)return;if(d.error)return toast(d.error);files=d.files;draw();if(path)open(path,line);else find.focus();
+    // A model may change the file while it is open here. Without changes of yours the new text comes in; otherwise it says so.
+    async function refresh(){
+      if(gone||!now||!ed)return;const f=now,was=f.at,d=await desk({action:'read',path:f.path}).catch(()=>({error:1}));
+      if(gone||now!==f||f.at!==was||d.error||d.at===f.at)return;
+      if(d.text===f.text){f.at=d.at;mark();return}if(ed.getValue()!==f.text){state.textContent='Changed by something else. Yours is not saved';return}
+      const at=ed.getPosition(),top=ed.getScrollTop();Object.assign(f,{text:d.text,at:d.at});ed.setValue(d.text);if(at)ed.setPosition(at);ed.setScrollTop(top);mark();
+    }
+    const look=setInterval(()=>gone?clearInterval(look):document.hidden||refresh(),3000);
+    if(path)open(path,line); // It does not wait for the list.
+    const d=await desk({action:'files',cwd});if(gone)return;if(d.error)return toast(d.error);files=d.files;listed=true;draw();if(!path)find.focus();
   }
   window.tandemDesk={edit};
 

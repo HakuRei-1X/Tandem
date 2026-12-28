@@ -887,8 +887,18 @@
     persist(t);paintSide();paintPage();
     if(cxView()==='split')requestAnimationFrame(()=>car?.show(c.id));
   }
+  // What you typed in a pane stays when its model changes, and moves to the message box when the model leaves.
+  function keepPane(t,id,to){
+    const open=editorId===t.id;if(open&&paneEls.size)rememberDraft(); // Now the saved draft is what the panes show, also an emptied one.
+    const d=drafts.get(t.id),mine=d?.panes?.find(p=>p[0]===id);if(!mine)return;
+    d.panes=to?d.panes.map(p=>p===mine?[to,...p.slice(1)]:p):d.panes.filter(p=>p!==mine);if(to)return;
+    const ta=paneEls.has(id)&&open?$('textarea',paneEls.get(id)):null;if(ta)ta.value='';
+    if(open){box.value+=(box.value.trim()?'\n\n':'')+mine[1];grow();toast('What you had typed there is in the message box now.')}
+    else d.text=(d.text?.trim()?d.text+'\n\n':'')+mine[1];
+  }
   function swapMember(t,id,c){
     if(members(t).some(m=>m.id===c.id))return;
+    keepPane(t,id,c.id);
     if(t.team){const f=x=>x===id?c.id:x;t.team=structuredClone(t.team);moveKit(t.team,'w:'+id,'w:'+c.id);t.team={...t.team,planner:f(t.team.planner),auditor:f(t.team.auditor),builders:t.team.builders.map(f),...(t.team.steps?{steps:t.team.steps.map(s=>({...s,who:f(s.who)}))}:{}),...(t.team.tasks?{tasks:t.team.tasks.map(x=>({...x,who:f(x.who)}))}:{})}}
     setMembers(t,members(t).map(m=>m.id===id?plain(c):m));
     t.off=(t.off||[]).filter(x=>x!==id);paneEls.delete(id);persist(t);paintSide();paintPage();
@@ -1025,7 +1035,13 @@
     ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.altKey&&!e.isComposing){e.preventDefault();p.force=e.ctrlKey;$('form',p).requestSubmit()}});
     if(!autoSize)ta.addEventListener('input',()=>{ta.style.height='auto';ta.style.height=ta.scrollHeight+'px'});
     $('form',p).onsubmit=e=>{e.preventDefault();const t=cur(),m=t&&members(t).find(x=>x.id===p.dataset.id),text=ta.value.trim();if(!m||!text)return ta.focus();
-      const f=p.force;p.force=false;ta.value='';ta.style.height='auto';send(t,text,runs.has(t.id)?!f:f,[m])};
+      const f=p.force;p.force=false;
+      // A reply, picture or file waits in the message box and nothing is typed there: it belongs to this message.
+      const a=clip(t);if(!box.value.trim()&&!a.win&&!a.pc&&(a.wait||a.quote||a.pics.length||a.files.length||a.texts.length)){
+        if(a.wait)return toast('Still adding your files.');
+        if(badMention(t,text)||mentioned(t,text)?.some(x=>x.id!==m.id))return toast('This box sends to '+m.label+'. Take the other name out first.');
+        a.to=[m.id];a.quoteTo=false;box.value=text;ta.value='';ta.style.height='auto';paintPage();return void submit(f)}
+      ta.value='';ta.style.height='auto';send(t,text,runs.has(t.id)?!f:f,[m])};
     $('.cxNick',p).onclick=()=>nick(cur(),p.dataset.id);
     const details=$('.cxPaneDetails',p);
     details.onclick=()=>details.setAttribute('aria-expanded',String(p.classList.toggle('detailsOpen')));
@@ -1047,7 +1063,7 @@
       t.team=v;
       if(t.mode==='team')toast(gone.label+' left the team.'+(passed.length?' '+lead.label+' takes over: '+passed.join(', ')+'.':'')+(lost.length?' Now without: '+names(lost)+'.':''));
     }
-    setMembers(t,rest);if(rest.length&&rest.every(m=>t.off.includes(m.id)))t.off=[]; // Nobody selected would send to everybody: show that.
+    keepPane(t,id);setMembers(t,rest);if(rest.length&&rest.every(m=>t.off.includes(m.id)))t.off=[]; // Nobody selected would send to everybody: show that.
     paneEls.delete(id);persist(t);paintSide();paintPage();
   }
   // Split: panes loop endlessly in both directions; the tabs above jump to a model.
@@ -1461,7 +1477,7 @@
   // Waits above the message box until what runs now is done.
   function wait(t,text,targets,pics){
     const chosen=targets||mentioned(t,text)||(t.mode!=='team'&&t.off?.length?targetsOf(t):null);
-    if(t.queue?.length>=200){toast('200 messages wait here already. Remove some first.');if(!box.value.trim()&&T.active===t.id){box.value=text;grow()}return}
+    if(t.queue?.length>=200){toast('200 messages wait here already. Remove some first.');if(T.active===t.id){box.value+=(box.value.trim()?'\n\n':'')+text;grow()}return}
     t.queue=[...(t.queue||[]),{id:uid('q'),text,to:chosen?.map(m=>m.id),...(!chosen&&t.type==='group'&&t.mode!=='team'?{sel:targetsOf(t).map(m=>m.id)}:{}),pics}];
     persist(t);paintQueue();setStatus();
   }
@@ -1614,7 +1630,7 @@
     const a=e.target.closest('[data-q]')?.dataset.q,t=cur();if(!a||!t)return;
     if(a==='undo'){
       const last=removals.get(t);if(!last)return;
-      if(last.q&&t.queue?.length>=20)return toast('The queue is full.');
+      if(last.q&&t.queue?.length>=200)return toast('The queue is full.');
       removals.delete(t);
       if(last.q){(t.queue||=[]).splice(last.index,0,last.q);t.held=true}
       else if(!t.msgs.some(m=>m.id===last.m.id))t.msgs.splice(last.index,0,last.m);
@@ -2211,10 +2227,12 @@
   const ddlg=document.createElement('dialog');ddlg.id='cxDiffDlg';ddlg.innerHTML='<header><b></b><span class="sp"></span><button type="button" aria-label="Close"><svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></header><pre></pre>';document.body.append(ddlg);
   $('button',ddlg).onclick=()=>ddlg.close();
   async function showDiff(m){
+    const t=T.tabs.find(x=>x.msgs.includes(m))||cur(),at=T.active;
     const d=await teamApi({action:'changes',cwd:m.cwd,before:m.before,after:m.after}).catch(()=>({}));
+    if(T.active!==at)return; // You went to another chat.
     if(d.error||typeof d.patch!=='string')return toast(d.error||'Could not load the changes.');
     // Tasks built together share one checkpoint, so show only this task's files.
-    if(cur()&&together(cur(),m).length&&m.files){const own=new Set(m.files.map(f=>f.path));d.patch=d.patch.split(/^(?=diff --git )/m).filter(x=>{const n=x.match(/^diff --git a\/.* b\/(.*)$/m);return !n||own.has(n[1].trim())}).join('')}
+    if(t&&together(t,m).length&&m.files){const own=new Set(m.files.map(f=>f.path));d.patch=d.patch.split(/^(?=diff --git )/m).filter(x=>{const n=x.match(/^diff --git a\/.* b\/(.*)$/m);return !n||own.has(n[1].trim())}).join('')}
     if(Array.isArray(d.files)&&d.files.length&&d.patch){const has=new Set([...d.patch.matchAll(/^diff --git a\/.* b\/(.*)$/gm)].map(x=>x[1].trim())),files=d.files.filter(f=>has.has(f.path));if(files.length===has.size)return reviewChanges({cwd:m.cwd,files,patch:d.patch,trimmed:d.trimmed,note:m.task?.title||''})}
     $('b',ddlg).textContent=m.task?.title||'Changes';
     $('pre',ddlg).innerHTML=d.patch.split('\n').map(l=>'<span class="'+(/^\+(?!\+\+)/.test(l)?'add':/^-(?!--)/.test(l)?'del':/^(diff|@@)/.test(l)?'hunk':'')+'">'+esc(l)+'\n</span>').join('');ddlg.showModal();
@@ -2825,7 +2843,7 @@
     a.wait++;paintClips();
     try{for(const p of pics.slice(0,Math.max(0,room)))a.pics.push(p.src?p:{src:p,thumb:await thumbOf(p)})}catch{toast('Could not read that picture.')}finally{a.wait--}
     const all=[...new Set([...a.files,...files])];if(all.length>10)toast('Up to 10 files per message.');a.files=all.slice(0,10);
-    paintClips();return pics.length<=room;
+    paintClips();return pics.length<=room&&all.length<=10;
   }
   // The server only keeps small previews, so shrink until it fits.
   async function thumbOf(src){for(const [w,q] of [[260,.72],[180,.7],[120,.6]]){const u=await toJpeg(src,w,q);if(u.length<39000)return u}return toJpeg(src,70,.5)}

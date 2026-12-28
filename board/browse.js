@@ -142,11 +142,11 @@
     key:i=>i.path,words:i=>[i.name,i.caption,i.folder,...i.chats,...i.by.map(m=>m.label)].join(' '),
     card:i=>({icon:I[i.kind]||I.document,image:i.kind==='image'?fileSrc(i.path):'',title:nameOf(i),tip:i.path,by:i.by,text:[i.origin==='user'?'Sent by you':(i.created?'Made':'Edited')+(i.by.length?' by '+i.by.map(m=>m.label).join(', '):' by AI'),ago(i.time||i.modified),size(i.size),i.chats[0]].filter(Boolean).join(' · ')}),
     load:async()=>{const r=await(await post('/vault',{})).json();if(!r.items)throw 0;return r.items},
-    open:i=>Display.open(i.path,{focus:true}),pick:async i=>{
+    open:i=>Display.open(i.path,{focus:true}),pick:async i=>{const T=window.tandemTabs,t=T.find(T.active); // The chat you chose it for, also when you go on before it is loaded.
       if(i.kind!=='image'||/\.svg$/i.test(i.name))return window.tandemTabs.attach({files:[i.path]});
-      const im=new Image();im.crossOrigin='anonymous';im.src=fileSrc(i.path);try{await im.decode()}catch{return window.tandemTabs.attach({files:[i.path]})}
-      const k=Math.min(1,2000/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=im.naturalWidth*k;c.height=im.naturalHeight*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);return window.tandemTabs.attach({pics:[c.toDataURL('image/jpeg',.92)]})},
-    menu:i=>[['Open with its own app',()=>run('open',i.path)],['Show in its folder',()=>run('reveal',i.path)],['Add the file path to chat',()=>window.tandemTabs.attach({files:[i.path]}).then(()=>toast('Added to your message'))],['Copy path',()=>copy(i.path)]]
+      const im=new Image();im.crossOrigin='anonymous';im.src=fileSrc(i.path);try{await im.decode()}catch{return T.attach({files:[i.path]},t)}
+      const k=Math.min(1,2000/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=im.naturalWidth*k;c.height=im.naturalHeight*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);return T.attach({pics:[c.toDataURL('image/jpeg',.92)]},t)},
+    menu:i=>[['Open with its own app',()=>run('open',i.path)],['Show in its folder',()=>run('reveal',i.path)],['Add the file path to chat',()=>window.tandemTabs.attach({files:[i.path]}).then(ok=>ok&&toast('Added to your message'))],['Copy path',()=>copy(i.path)]]
   });
 
   // ---------- Plugins and skills ----------

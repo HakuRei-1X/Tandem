@@ -130,8 +130,8 @@ const Display = (() => {
   const added = ok => ok && toast('Added to your message');
   add.onclick = async () => {
     if (add.disabled) return; if (native) return capture(false); const t = current(), what = grab; if (!what || !t) return;
-    add.disabled = true;
-    try { const pic = what === 'file' ? null : await what(); added(await window.tandemTabs.attach(pic ? { pics: [pic] } : { files: [t.src] })); }
+    add.disabled = true; const T = window.tandemTabs, chat = T.find(T.active);
+    try { const pic = what === 'file' ? null : await what(); added(await T.attach(pic ? { pics: [pic] } : { files: [t.src] }, chat)); }
     catch (e) { toast('Could not add this: ' + (e.message || e)); } updateShots();
   };
   // Any picture source, as a JPEG no larger than 2000 pixels.

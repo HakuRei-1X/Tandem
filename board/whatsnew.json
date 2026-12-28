@@ -1,6 +1,8 @@
 {
-  "for": "1.8.27",
+  "for": "1.8.28",
   "items": [
+    "Split view keeps what you typed when you change or take out a model.",
+    "A file that is open in Files shows what a model changed in it.",
     "A message without a name reaches everybody who is selected, also who is idle while others work.",
     "A waiting message keeps the models it was for, and Enter waits for a file that is still coming.",
     "Name somebody who is idle and they start at once, also while others still work.",
