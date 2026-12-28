@@ -1,6 +1,9 @@
 {
-  "for": "1.8.19",
+  "for": "1.8.20",
   "items": [
+    "The Stop button ends PC control at once, also in the middle of typing.",
+    "An AI that may change files makes folders, copies and renames without asking, as long as nothing is replaced.",
+    "When you are away and one command cannot be asked for, the AI goes on with the rest.",
     "Esc stops an AI that controls your PC also while it types or drags.",
     "Sharing a project leaves saved sign-ins and private keys out.",
     "Characters keep their chats and what you were typing when you edit or add one.",

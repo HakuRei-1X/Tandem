@@ -153,9 +153,11 @@ public class ComputerGlow {
     }
   }
   void Stop(){
-    try{File.WriteAllText(stopFile,agent);}
-    catch{return;}
-    ui.InvokeShutdown();
+    // Another program may hold the file for a moment. Stop must work anyway.
+    for(int i=0;i<10;i++){
+      try{File.WriteAllText(stopFile,agent);ui.InvokeShutdown();return;}
+      catch{Thread.Sleep(30);}
+    }
   }
   FrameworkElement Bar(int count){
     var row=Row();

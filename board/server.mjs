@@ -3003,7 +3003,7 @@ const serverVersion=()=>['server.mjs','steady.mjs','page-film.mjs','studio-link.
 function pcStopFile(a) { return path.join(HERE, 'pc-stop-' + a.key + '.flag'); }
 setInterval(() => { for (const a of Object.values(agents)) if (a.computerUse && fs.existsSync(pcStopFile(a))) {
   try { fs.rmSync(pcStopFile(a), { force: true }); } catch {}
-  a.computerUse = false; addMsg(a, { role: 'note', text: 'You pressed Esc: computer control stopped and switched OFF. Turn it on again to continue.' });
+  a.computerUse = false; addMsg(a, { role: 'note', text: 'You stopped it: computer control stopped and switched OFF. Turn it on again to continue.' });
   if (a.proc) { a.stopping = true; stopProcess(a.proc); } emitAgent(a);
 } }, 300);
 // Show every computer-use screenshot in the chat, like Claude's own computer use does.

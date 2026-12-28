@@ -92,7 +92,7 @@ export function createAntigravity({guardRisky=async()=>{},exe,env,spawn,kill,abo
       else if(ours(f))return true;
       else return false;
       if(ask.kind==='web'&&allow.free(run.chat))return true;
-      if(ask.kind==='command'){if(allow.covers(cwd,ask.where,ask.text,run.chat)||chatAll(run,ask.text)){await guardRisky(cwd,ask.text,b.name);return true}ask.always=allow.offer(cwd,ask.text,ask.where)}
+      if(ask.kind==='command'){if(allow.covers(cwd,ask.where,ask.text,run.chat,mode==='edit'&&{})||chatAll(run,ask.text)){await guardRisky(cwd,ask.text,b.name);return true}ask.always=allow.offer(cwd,ask.text,ask.where)}
       let done;const answer=new Promise(r=>done=r),g={ask,said:answer,done,value:null};run.gates.set(id,g);answer.then(v=>g.value=v);
       send({ask:{id,...ask}});const v=await answer;heard=Date.now();if(v==='always'&&ask.kind==='command')allow.add(cwd,ask.where,ask.text);
       return v!=='no';

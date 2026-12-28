@@ -21,7 +21,7 @@ const BLOCKED = /^(\w*tandem\w*|\w*orbitry|agentboard|consent|credentialuibroker
 
 let helper, ready, screen = { w: 1, h: 1 }, pending = [], buf = '', killed = false;
 function startHelper() {
-  helper = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(HERE, 'pc-helper.ps1')], { windowsHide: true });
+  helper = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(HERE, 'pc-helper.ps1')], { windowsHide: true, env: { ...process.env, TANDEM_PC_STOP: STOP_FILE, TANDEM_PC_PARENT: String(process.pid) } });
   const mine = helper, over = () => { if (helper !== mine) return; helper = null; buf = ''; for (const p of pending.splice(0)) p.rej(new Error('Computer-use helper stopped.')); };
   helper.on('error', over); helper.stdin?.on('error', () => {}); // It may never have started.
   ready = new Promise((res, rej) => {

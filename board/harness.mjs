@@ -217,7 +217,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
       const j=run.twice?.(tool,b.input)?{no:'You already did exactly this three times and nothing changed since. The answer is the same. Use what you have, or try something different.'}:judge(run,tool,b.input);
       if(j.no)return {allow:false,reason:j.no};
       if(j.ok)return {allow:true};
-      if(j.ask.kind==='command'&&allow.covers(run.cwd,j.ask.where,j.ask.text,run.chat)){if(!run.yes.has(id))await guardRisky(run.cwd,j.ask.text,run.name);run.yes.add(id);return {allow:true}}
+      if(j.ask.kind==='command'&&allow.covers(run.cwd,j.ask.where,j.ask.text,run.chat,run.mode==='edit'&&{temp:run.scratch})){if(!run.yes.has(id))await guardRisky(run.cwd,j.ask.text,run.name);run.yes.add(id);return {allow:true}}
       if(j.ask.kind==='command'&&chatAll(run,j.ask.text)){run.yes.add(id);return {allow:true}} // Allowed for this chat until Tandem restarts; risky commands still ask.
       if(j.ask.kind==='web'&&(allow.free(run.chat)||sessionLinks.has(run.chat+'|web:'))){run.yes.add(id);return {allow:true}}
       let done;const said=new Promise(r=>done=r);g={ask:j.ask,said,done,value:null};run.gates.set(id,g);said.then(v=>g.value=v);
@@ -228,7 +228,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
     if(v==='no'&&g.ask.kind==='web')return {allow:false,reason:'The user did not open this one. Go on without it, use what you have, and do the whole task. Mention it in one line at the end.'};
     if(v==='no')return {allow:false,reason:'The user said no to this. Do not try it another way. Ask what they want instead.'};
     // Autopilot, and nobody at the PC: the rest of the work goes on.
-    if(v==='away')return {allow:false,reason:'The user is away and could not answer, so this did not run. Leave it out and do not try it another way. Do the rest of the task, and say in one line at the end what was left out.'};
+    if(v==='away')return {allow:false,reason:'The user is away and could not answer, so this one call did not run. Leave it out and do not try it another way. Only this call is left out: commands are not switched off, so still use your tools, one plain command at a time, for the other steps of the task, and say in one line at the end what was left out.'};
     if(v==='always'&&g.ask.kind==='command')allow.add(run.cwd,g.ask.where,g.ask.text);
     run.yes.add(id);return {allow:true};
   }

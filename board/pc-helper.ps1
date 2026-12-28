@@ -33,6 +33,11 @@ public static class Pc {
     GetAsyncKeyState(0x1B);
     var t=new Thread(()=>{ while(true){ if((GetAsyncKeyState(0x1B)&0x8001)!=0 && !Injecting) { Killed=true; Console.Out.WriteLine("{\"escape\":true}"); Console.Out.Flush(); return; } Thread.Sleep(25);} });
     t.IsBackground=true; t.Start();
+    // The Stop button leaves a file. It counts at once, also in the middle of typing, and so does Tandem being gone.
+    string stop=Environment.GetEnvironmentVariable("TANDEM_PC_STOP"); System.Diagnostics.Process parent=null; int id;
+    if(int.TryParse(Environment.GetEnvironmentVariable("TANDEM_PC_PARENT"),out id)) try{ parent=System.Diagnostics.Process.GetProcessById(id); }catch{ Killed=true; }
+    var w=new Thread(()=>{ while(!Killed){ try{ if(!string.IsNullOrEmpty(stop)&&System.IO.File.Exists(stop)||parent!=null&&parent.HasExited) Killed=true; }catch{} Thread.Sleep(25);} });
+    w.IsBackground=true; w.Start();
   }
   // Chat apps, photos, players, mail and password managers are painted over, except where another window covers them.
   static readonly System.Text.RegularExpressions.Regex Own=new System.Text.RegularExpressions.Regex(@"^(discord\w*|telegram|whatsapp\w*|signal|slack|messenger|photos|microsoft\.photos|vlc|wmplayer|microsoft\.media\.player|outlook|olk|thunderbird|keepass(xc)?|1password|bitwarden|dashlane|lastpass|enpass)$",System.Text.RegularExpressions.RegexOptions.IgnoreCase);

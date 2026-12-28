@@ -87,6 +87,27 @@ export function makes(cmd,cwd){
     some=true;return fits(w.slice(2),cwd);
   })&&some;
 }
+// A new folder, or one ordinary file copied or renamed to a name that is still free, inside the project or the model's own temporary
+// folder. A bare \ asks: Bash drops it, so the name would be another one. Nothing can get lost, so whoever may change files here needs no question. temp: that temporary folder, for $TMPDIR.
+export function tidy(cmd,cwd,temp){
+  const parts=[''];for(const m of String(cmd||'').matchAll(/"[^"]*"|'[^']*'|&&|;|\r?\n|[^]/g))/^(&&|;|\r?\n)$/.test(m[0])?parts.push(''):parts[parts.length-1]+=m[0];
+  const base=real(path.resolve(cwd)),roots=[base,...(temp?[real(path.resolve(temp))]:[])],files=new Set(),dirs=new Set(),gone=new Set();let some=false;
+  const place=x=>{if(/^[\\/]{2}|^-/.test(x)||/:/.test(x.replace(/^[a-z]:(?=[\\/])/i,''))||/[. ]$/.test(x)&&x!=='.')return null;
+    const p=real(path.resolve(cwd,drive(x))),r=roots.find(d=>p===d||p.startsWith(d.endsWith(path.sep)?d:d+path.sep));if(!r)return null;
+    return p.slice(r.length).split(path.sep).some(n=>n.startsWith('.')||/^(claude|agents|gemini|tandem)\.md$|secret|credential|token|passw|\.(pem|key|pfx|p12|kdbx)$|^(auth\.json|id_(rsa|dsa|ecdsa|ed25519).*)$/i.test(n))?null:p};
+  const stat=p=>{try{return fs.lstatSync(p)}catch{return null}},isDir=p=>dirs.has(p)||!gone.has(p)&&!!stat(p)?.isDirectory(),taken=p=>files.has(p)||dirs.has(p)||!gone.has(p)&&!!stat(p);
+  return parts.every(one=>{
+    const c=one.trim();if(!c)return true;const w=[],part=/\s*(?:"\$\{?TMPDIR\}?((?:\/[^"`$\r\n%!*?\\]*)?)"|\$\{?TMPDIR\}?((?:\/[\w.,+@-]+)*)|"([^"`$\r\n%!*?]*)"|'([^'\r\n*?]*)'|([\w.,:\/=+@-]+))(?=\s|$)/y;let at=0;
+    while(at<c.length){part.lastIndex=at;const m=part.exec(c);if(!m){w.length=0;break}const t=m[1]??m[2];if(t!==undefined&&!temp)return false;w.push(t!==undefined?path.join(temp,t):m[3]??m[4]??m[5]);at=part.lastIndex}
+    const kind=w[0],flags=w.slice(1).filter(x=>x.startsWith('-')),names=w.slice(1).filter(x=>!x.startsWith('-'));
+    if(!/^(mkdir|cp|mv)$/.test(kind||''))return !files.size&&!dirs.size&&!gone.size?looks(c,cwd):/^(ls|pwd)(\s+-[la1h]+)?$/.test(c)||looks(c,cwd);
+    if(kind==='mkdir'){if(!names.length||!flags.every(x=>/^-(p|v|pv|vp)$/.test(x)))return false;some=true;return names.every(x=>{const p=place(x);if(!p||files.has(p)||stat(p)&&!stat(p).isDirectory())return false;dirs.add(p);return true})}
+    if(names.length!==2||!flags.every(x=>/^-(n|v|nv|vn)$/.test(x)))return false;
+    const from=place(names[0]);let to=place(names[1]);if(!from||!to||gone.has(from)||!files.has(from)&&!(stat(path.resolve(cwd,drive(names[0])))||stat(from))?.isFile())return false;
+    if(isDir(to))to=path.join(to,path.basename(from));if(taken(to)||!place(to))return false;
+    files.add(to);if(kind==='mv'){gone.add(from);files.delete(from)}some=true;return true;
+  })&&some;
+}
 // A folder outside the project: rules for a program do not reach it, only the exact words said yes to there.
 const away=where=>where.startsWith('..')||path.isAbsolute(where);
 export function createAllow(file){
@@ -104,7 +125,8 @@ export function createAllow(file){
     free(chat){return this.every()==='all'||jobs.has(chat)},
     // What the "Always" button would remember: programs, the exact words, or nothing for a risky command.
     offer(cwd,text,where=''){if(RISKY.test(text))return null;const p=!away(where)&&programs(text,cwd);return p?{programs:p}:{exact:true}},
-    covers(cwd,where,text,chat){if(this.free(chat))return true;if(RISKY.test(text))return false;if(!where&&(looks(text,cwd)||makes(text,cwd)))return true;if(this.every())return true;const r=of(cwd);if(r.exact.includes(word(where,text)))return true;const p=!away(where)&&programs(text,cwd);return !!p&&p.every(x=>r.programs.includes(x))},
+    // edit: {temp} for somebody who may already change files without a question.
+    covers(cwd,where,text,chat,edit){if(this.free(chat))return true;if(edit&&!where&&tidy(text,cwd,edit.temp))return true;if(RISKY.test(text))return false;if(!where&&(looks(text,cwd)||makes(text,cwd)))return true;if(this.every())return true;const r=of(cwd);if(r.exact.includes(word(where,text)))return true;const p=!away(where)&&programs(text,cwd);return !!p&&p.every(x=>r.programs.includes(x))},
     add(cwd,where,text){const o=this.offer(cwd,text,where);if(!o)return false;const r=structuredClone(of(cwd));if(o.programs)r.programs=[...new Set([...r.programs,...o.programs])].slice(-60);else r.exact=[...new Set([...r.exact,word(where,text)])].slice(-60);all[key(cwd)]=r;save();return true},
     list(cwd,remove){
       if(!cwd)return [];const r=of(cwd);

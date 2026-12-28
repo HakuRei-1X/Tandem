@@ -1,0 +1,13 @@
+// Copying, renaming and new folders without a question: only when nothing can get lost. node tidy.mjs <port>
+import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {pathToFileURL} from 'node:url';
+const from=process.env.TFROM||path.resolve('..'),{createAllow}=await import(pathToFileURL(path.join(from,'board','allow.mjs')).href);
+let n=0,bad=0;const ok=(v,l,x='')=>{v?n++:bad++;console.log((v?'PASS ':'FAIL ')+l+(v?'':' '+JSON.stringify(x)))};
+const T=fs.mkdtempSync(path.join(os.tmpdir(),'tandem-tidy-')),P=path.join(T,'my project'),S=path.join(T,'scratch'),O=path.join(T,'outside');for(const d of [P,S,O,path.join(P,'docs'),path.join(P,'.git')])fs.mkdirSync(d);
+for(const f of ['a.txt','b.txt','c d.txt','.env','auth.json','CLAUDE.md','docs/a.txt'])fs.writeFileSync(path.join(P,f),f);fs.writeFileSync(path.join(O,'x.txt'),'x');fs.symlinkSync(O,path.join(P,'link'),'junction');
+const a=createAllow(path.join(T,'allow.json')),c=(x,e={temp:S})=>a.covers(P,'',x,undefined,e),all=(l,want)=>l.filter(x=>c(x)!==want);
+let r=all(['mv -n a.txt new.txt && ls -la','mv a.txt new.txt','cp a.txt copy.txt','cp index.html "$TMPDIR/x.html"'.replace('index.html','a.txt'),'cp a.txt $TMPDIR/x.txt','mkdir -p out/sub','mkdir out && cp a.txt out/ && mv b.txt out/b2.txt','cp "c d.txt" "e f.txt"','cp b.txt docs/','mv a.txt t.txt && mv b.txt a.txt && mv t.txt b.txt'],true);ok(!r.length,'harmless ones need no question',r);
+r=all(['mv a.txt b.txt','cp a.txt docs/','cp a.txt docs','mv a.txt n.txt && mv b.txt n.txt','cp -f a.txt n.txt','mv *.txt docs/','cp a.txt n.txt; rm b.txt','cp a.txt n.txt && node x.js','cp a.txt n.txt > b.txt','cp a.txt `x`','cp a.txt "$(x)"','mkdir n | sh','cp a.txt n.txt & rm b.txt','cp a.txt b\\.txt','mv a.txt docs\\n.txt'],false);ok(!r.length,'anything that replaces, deletes or runs still asks',r);
+r=all(['cp a.txt ../n.txt','cp ../outside/x.txt n.txt','cp a.txt link/n.txt','cp link/x.txt n.txt','cp a.txt C:/Windows/n.txt','cp a.txt //server/n.txt','cp a.txt "$TMPDIR/../n.txt"','cp a.txt $HOME/n.txt','cp a.txt ~/n.txt','cp .env n.txt','cp auth.json n.txt','cp a.txt .git/hooks','mv CLAUDE.md n.md','cp a.txt n.txt:x','cp docs n','mkdir ../n'],false);ok(!r.length,'outside, private and hidden ones still ask',r);
+ok(['mv a.txt new.txt','mkdir out'].every(x=>!c(x,false)&&!c(x,null))&&!c('cp a.txt "$TMPDIR/x"',{})&&!a.covers(P,'docs','mv a.txt new.txt',undefined,{temp:S}),'somebody who may not change files is asked');
+ok(fs.readdirSync(P).length===9&&!fs.existsSync(path.join(P,'out')),'deciding changes nothing',fs.readdirSync(P));
+console.log(n+' passed, '+bad+' failed');process.exit(bad?1:0);
