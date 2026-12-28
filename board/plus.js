@@ -133,15 +133,30 @@
   addEventListener('blur',()=>{away||=Date.now()});addEventListener('focus',back);document.addEventListener('visibilitychange',()=>{if(document.hidden)away||=Date.now()});
 
   // ---------- limits ----------
-  const later=(t,at,text,why)=>{t.later=[...(t.later||[]),{at,text:String(text).slice(0,200000),...(why?{why}:{})}].slice(-200);T().persist(t);T().paint()};
+  const later=(t,at,text,more)=>{t.later=[...(t.later||[]),{at,text:String(text).slice(0,200000),...more}].slice(-200);T().persist(t);T().paint()};
   const resetOf=m=>{const u=S.agents?.[m.provider];return u?.blockedUntil>Date.now()?u.blockedUntil:0};
-  async function limitHit(t,m){
-    if(t.later?.some(x=>x.why==='limit'))return;const at=resetOf(m);if(!at)return;
-    if(flag('tandemKeepGoing','off')||!document.hasFocus()&&flag('tandemKeepGoing')){later(t,at+60000,'Continue from where you left off.','limit');return tell(t.name,'The limit is used up. It goes on at '+hhmm(at+60000)+'.')}
+  const waits=new Map();let line=Promise.resolve(); // Chat and account: the models whose question is open. One question at a time.
+  // Goes on only with what is really left: after the work has ended, when nobody took over, you did not stop it and wrote nothing new.
+  function limitHit(t,m){
+    const until=resetOf(m);if(!until)return;const run=K().runs.get(t.id),said=()=>t.msgs.findLast(x=>x.who==='you')?.id,was=said();
+    const wait=setInterval(()=>{
+      const now=T().find(t.id);if(now&&run&&K().runs.get(t.id)===run)return;clearInterval(wait);
+      if(!now||run?.stopped||said()!==was||!m.error||!t.msgs.includes(m)||t.mode==='team'&&(t.team?.flow?.on?t.flow:t.pipe)?.stage==='done')return;
+      void goOnLater(t,m,Math.max(until,resetOf(m))); // The limit may be over by now: then it goes on right away.
+    },300);
+  }
+  async function goOnLater(t,m,at){
+    const p=m.provider,team=t.mode==='team',key=t.id+(team?'':p),mine=t.later?.find(x=>x.why==='limit'&&(team||x.p===p));
+    if(mine){mine.at=Math.max(mine.at,at+60000);if(mine.to&&!mine.to.includes(m.who))mine.to.push(m.who);return T().persist(t)}
+    if(waits.has(key))return void waits.get(key).add(m.who);
+    const to=new Set([m.who]);waits.set(key,to);try{await (line=line.catch(()=>{}).then(()=>askLater(t,m,at,()=>({why:'limit',p,...(team?{}:{to:[...to]})}))))}finally{waits.delete(key)}
+  }
+  async function askLater(t,m,at,more){
+    if(flag('tandemKeepGoing','off')||!document.hasFocus()&&flag('tandemKeepGoing')){later(t,at+60000,'Continue from where you left off.',more());return tell(t.name,'The limit is used up. It goes on at '+hhmm(at+60000)+'.')}
     // Nobody answered before the reset: the question is over, and the chat is free again.
-    let over=false;const q=document.querySelector('#question'),end=setTimeout(()=>{if(q.open&&document.querySelector('#askTitle').textContent==='Limit used up'){over=true;q.close('cancel')}},Math.min(at-Date.now(),2e9));
-    const yes=await askUser(m.label+' has used up its limit. Tandem can go on by itself when it resets at '+hhmm(at)+', as long as Tandem is open.','Limit used up','Go on at '+hhmm(at));clearTimeout(end);if(over)return toast(m.label+' can work again.');
-    if(yes)later(t,at+60000,'Continue from where you left off.','limit');
+    let over=false;const free=at<=Date.now(),q=document.querySelector('#question'),end=free?0:setTimeout(()=>{if(q.open&&document.querySelector('#askTitle').textContent==='Limit used up'){over=true;q.close('cancel')}},Math.min(at-Date.now(),2e9));
+    const yes=await askUser(free?m.label+' had used up its limit and can work again.':m.label+' has used up its limit. Tandem can go on by itself when it resets at '+hhmm(at)+', as long as Tandem is open.','Limit used up',free?'Go on':'Go on at '+hhmm(at));clearTimeout(end);if(over)return toast(m.label+' can work again.');
+    if(yes)later(t,at+60000,'Continue from where you left off.',more());
   }
   // How fast each limit fills up, from the last hour.
   function forecast(k){
@@ -178,10 +193,12 @@
   const late=new WeakMap(); // Messages that were already waiting while Tandem was open.
   function due(){
     for(const t of T().tabs()){const x=t.later?.find(x=>x.at<=Date.now());for(const y of t.later||[])if(y.at<=Date.now()&&!late.has(y))late.set(y,Date.now()-y.at>12*3600000);if(!x||K().runs.has(t.id)||!K().members(t).length)continue;
+      const still=x.why==='limit'&&S.agents?.[x.p]?.blockedUntil;if(still>Date.now()&&!late.get(x)){x.at=still+60000;late.delete(x);T().persist(t);continue} // The limit lasts longer than it said.
+      const to=x.to&&K().members(t).filter(m=>x.to.includes(m.id));if(to&&!to.length){t.later=t.later.filter(y=>y!==x);T().persist(t);continue}
       if(t.mode==='team'&&!t.cwd&&!K().home()){if(!x.told){x.told=true;toast('"'+oneLine(x.text,40)+'" waits: choose a project folder in the chat "'+oneLine(t.name,40)+'" first.')}continue}
       t.later=t.later.filter(y=>y!==x);T().persist(t);
       if(late.get(x)){toast('"'+oneLine(x.text,40)+'" was not sent: its time passed while Tandem was closed.');continue}
-      K().send(t,x.text)}
+      K().send(t,x.text,undefined,to&&to.length<K().members(t).length?to:undefined)}
   }
 
   // ---------- pick a model for me ----------

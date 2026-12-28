@@ -1,6 +1,8 @@
 {
-  "for": "1.8.24",
+  "for": "1.8.25",
   "items": [
+    "After a usage limit only the work that is left goes on: nothing is done twice, Stop counts, and only the model that ran out is asked again.",
+    "Autopilot tells you which setting lets it run tests alone.",
     "Stop ends Autopilot for real, also while it waits for your yes, and an old goal does not start again after a restart.",
     "Autopilot only says that the goal is reached when this work is done, not because of an earlier job.",
     "/loop keeps your goal when you answer its question.",

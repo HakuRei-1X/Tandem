@@ -131,7 +131,7 @@ export function cleanChat(c) {
     ...(Array.isArray(c.folders) && c.folders.length ? { folders: c.folders.filter(f => f && typeof f.path === 'string').slice(0, 5).map(f => ({ path: f.path.slice(0, 400), edit: f.edit === true })) } : {}),
     ...(Array.isArray(c.rules) && c.rules.length ? { rules: c.rules.filter(x => typeof x === 'string' && x).slice(0, 20).map(x => x.slice(0, 1000)) } : {}),
     ...(Array.isArray(c.todos) && c.todos.length ? { todos: c.todos.filter(x => x && typeof x.text === 'string').slice(0, 100).map(x => ({ id: str(x.id, 40), text: x.text.slice(0, 300), done: x.done === true })) } : {}),
-    ...(Array.isArray(c.later) && c.later.length ? { later: c.later.filter(x => x && typeof x.text === 'string' && +x.at > 0).slice(0, 20).map(x => ({ at: +x.at, text: x.text.slice(0, 20000), ...(x.why ? { why: str(x.why, 20) } : {}) })) } : {}),
+    ...(Array.isArray(c.later) && c.later.length ? { later: c.later.filter(x => x && typeof x.text === 'string' && +x.at > 0).slice(0, 20).map(x => ({ at: +x.at, text: x.text.slice(0, 20000), ...(x.why ? { why: str(x.why, 20) } : {}), ...(x.p ? { p: str(x.p, 20) } : {}), ...(Array.isArray(x.to) ? { to: x.to.filter(i => typeof i === 'string').slice(0, 12).map(i => i.slice(0, 260)) } : {}) })) } : {}),
     ...(c.arena && FID.test(String(c.arena.id)) ? { arena: { id: c.arena.id, from: str(c.arena.from, 400) || '', chat: str(c.arena.chat, 40) || '', task: str(c.arena.task, 8000) || '', at: +c.arena.at || 0, ...(c.arena.won === true ? { won: true } : {}) } } : {}),
     ...(c.saver && typeof c.saver.first === 'string' ? { saver: { on: c.saver.on === true, first: str(c.saver.first, 260), then: str(c.saver.then, 260) || '' } } : {}),
     ...(c.flow ? { flow: flowRun(c.flow) } : {}),

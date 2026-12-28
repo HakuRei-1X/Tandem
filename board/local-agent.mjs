@@ -9,7 +9,7 @@ export function nextRun(time,now){
   if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))throw Error('Choose a daily time.');
   const d=new Date(now),[h,m]=time.split(':').map(Number);
   d.setHours(h,m,0,0);
-  if(+d<=now)d.setDate(d.getDate()+1);
+  if(+d<=now){d.setDate(d.getDate()+1);d.setHours(h,m,0,0)} // The clock change may have moved the hour.
   return +d;
 }
 function profile(b){
@@ -106,7 +106,7 @@ export function createAgent(file,run=complete,clock=Date.now){
           update(job.id,{enabled:!job.enabled,next:nextRun(job.time,clock())});
         }else if(b.action==='delete')save({...db,jobs:db.jobs.filter(j=>j!==job)});
         else if(b.action!=='stop')throw Error('Unknown action.');
-        if(['delete','stop','toggle'].includes(b.action)&&active?.id===job.id){
+        if((['delete','stop'].includes(b.action)||b.action==='toggle'&&job.enabled)&&active?.id===job.id){
           active.stream.destroy();active=null;
         }
       }

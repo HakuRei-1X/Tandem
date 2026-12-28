@@ -92,7 +92,7 @@
   const tries=new Map(),// The last line that says it counts. "GOAL DONE is what I will write" is only talk.
     // One in code marks is an example, unless there is no other.
     lines=x=>[...x.matchAll(/^([^\w>\n]{0,4})GOAL (?:(DONE)\b(?![ \t]+[a-z0-9])|(BLOCKED)\b)/gm)].map(m=>({code:m[1].includes('`'),is:m[2]||m[3]})),
-    marks=x=>{x=String(x||'');return (lines(x.replace(/^[ \t]*(```|~~~)[^]*?^[ \t]*\1/gm,'')).filter(m=>!m.code).at(-1)||lines(x).at(-1))?.is},
+    marks=x=>{x=String(x||'');return (lines(x.replace(/^[ \t]*(`{3,}|~{3,})[^\n]*\n[^]*?^[ \t]*\1[`~]*[ \t]*$/gm,'')).filter(m=>!m.code).at(-1)||lines(x).at(-1))?.is},
     halted=new WeakMap(),asked=t=>t.msgs.findLast(m=>m.who==='you')?.id;
   const say=(t,x)=>{toast(t.name+': '+x);if(!document.hasFocus())P.tell(t.name,x)};
   // Why it ended stays in the chat: a short toast is easy to miss.
@@ -100,7 +100,7 @@
   const quit=t=>{if(t.auto?.free)calm(t,false);delete t.auto};
   // Stop means stop: no next round, and no tests that start new work.
   const halt=(t,on=true)=>{if(!on)return halted.delete(t);halted.set(t,asked(t)||'');if(t.auto){quit(t);T().persist(t)}};
-  const over=(t,why)=>{const n=t.auto?.skipped;if(n)why+=' '+(n===1?'One question was skipped':n+' questions were skipped')+', because nobody answered.';quit(t);t.msgs.push({id:'m'+crypto.randomUUID().replace(/-/g,'').slice(0,12),time:Date.now(),who:'tandem',label:'Tandem',provider:'local',model:'',text:'Autopilot: '+why});T().persist(t);K().repaint();say(t,'autopilot: '+why)};
+  const over=(t,why)=>{const n=t.auto?.skipped;if(n)why+=' '+(n===1?'One question was skipped':n+' questions were skipped')+', because nobody answered.'+(t.auto.free||/goal is reached/.test(why)?'':' To let it run tests and other ordinary commands alone, tick "Run ordinary commands without asking" when you start it.');quit(t);t.msgs.push({id:'m'+crypto.randomUUID().replace(/-/g,'').slice(0,12),time:Date.now(),who:'tandem',label:'Tandem',provider:'local',model:'',text:'Autopilot: '+why});T().persist(t);K().repaint();say(t,'autopilot: '+why)};
   function ended(t,m){
     if(m.event||t.id.startsWith('side'))return;const wait=setInterval(()=>{if(!T().find(t.id))return clearInterval(wait);if(K().runs.has(t.id))return;clearInterval(wait);if(t.ending)return;t.ending=true;after(t).finally(()=>{t.ending=false})},400);
   }
