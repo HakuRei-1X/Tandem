@@ -22,6 +22,9 @@ export function cliEnv(source = process.env) {
     'CODEX_APP_TOOLS_PIPE_PATH','CODEX_INTERNAL_ORIGINATOR_OVERRIDE','CODEX_MCP_PARENT_BINDING',
     'CODEX_MCP_PARENT_PID','CODEX_SESSION_ID','CODEX_THREAD_ID','CODEX_TOOL_CALL_ID',
     'CODEX_POWERSHELL_PATH','CODEX_WINDOWS_REGISTERED_CORE','CODEX_TASK_WORKSPACE_VERIFYING_IDENTITY']) delete env[k];
+  // Windows puts a "python" that only opens the Store in its WindowsApps folder, often before the real one. Last, it hides nothing.
+  const at=Object.keys(env).find(k=>k.toUpperCase()==='PATH');
+  if(at){const all=String(env[at]).split(';'),store=d=>/[\\/]Microsoft[\\/]WindowsApps[\\/]?"?$/i.test(d.trim());if(all.some(store))env[at]=[...all.filter(d=>d&&!store(d)),...all.filter(store)].join(';')}
   return env;
 }
 

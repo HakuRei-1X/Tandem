@@ -10,4 +10,6 @@ r=all(['mv a.txt b.txt','cp a.txt docs/','cp a.txt docs','mv a.txt n.txt && mv b
 r=all(['cp a.txt ../n.txt','cp ../outside/x.txt n.txt','cp a.txt link/n.txt','cp link/x.txt n.txt','cp a.txt C:/Windows/n.txt','cp a.txt //server/n.txt','cp a.txt "$TMPDIR/../n.txt"','cp a.txt $HOME/n.txt','cp a.txt ~/n.txt','cp .env n.txt','cp auth.json n.txt','cp a.txt .git/hooks','mv CLAUDE.md n.md','cp a.txt n.txt:x','cp docs n','cp a.txt /tmp/n.txt','cp a.txt /n.txt','cp a.txt "docs /n.txt"','cp a.txt docs./n.txt','mkdir ../n'],false);ok(!r.length,'outside, private and hidden ones still ask',r);
 ok(['mv a.txt new.txt','mkdir out'].every(x=>!c(x,false)&&!c(x,null))&&!c('cp a.txt "$TMPDIR/x"',{})&&!a.covers(P,'docs','mv a.txt new.txt',undefined,{temp:S}),'somebody who may not change files is asked');
 ok(fs.readdirSync(P).length===9&&!fs.existsSync(path.join(P,'out')),'deciding changes nothing',fs.readdirSync(P));
+const {cliEnv}=await import(pathToFileURL(path.join(from,'board','runtime.mjs')).href),W='C:\\Users\\x\\AppData\\Local\\Microsoft\\WindowsApps';
+ok(cliEnv({Path:['C:\\a',W,'D:\\py',W+'\\'].join(';')}).Path===['C:\\a','D:\\py',W,W+'\\'].join(';')&&cliEnv({PATH:'C:\\a;D:\\b'}).PATH==='C:\\a;D:\\b'&&!('PATH' in cliEnv({A:'1'})),'the real Python comes before the one that opens the Store');
 console.log(n+' passed, '+bad+' failed');process.exit(bad?1:0);
