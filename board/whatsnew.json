@@ -1,6 +1,8 @@
 {
-  "for": "1.8.28",
+  "for": "1.8.29",
   "items": [
+    "A permission card says which chat it comes from, and can open that chat.",
+    "Unread marks stay after a restart.",
     "Split view keeps what you typed when you change or take out a model.",
     "A file that is open in Files shows what a model changed in it.",
     "A message without a name reaches everybody who is selected, also who is idle while others work.",

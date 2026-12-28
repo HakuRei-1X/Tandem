@@ -391,7 +391,7 @@
     if((t.msgs.length||hasDraft(t))&&!await askUser('Delete "'+t.name+'"? Its messages are removed from this PC.'))return;
     drop(id);
   }
-  function drop(id){
+  function drop(id){window.dropAsks?.(id);
     const t=tab(id);if(!t)return;
     setHot(t,'');runs.get(id)?.stop(true);T.tabs.splice(T.tabs.indexOf(t),1);dirty.delete(id);
     drafts.delete(id);reading.delete(id);clips.delete(id);failedSaves.delete(id);
@@ -431,7 +431,7 @@
   const saveProjects=()=>{localStorage.tandemProjects=JSON.stringify(projects.slice(0,200))};
   const projectName=cwd=>projects.find(x=>placeOf(x.cwd)===placeOf(cwd))?.name||(cwd?folderName(cwd):'No folder');
   let look={show:'all',sort:'recent'};try{look={...look,...JSON.parse(localStorage.tandemLook||'{}')}}catch{}
-  const waiting=t=>!!runs.get(t.id)?.gate||t.msgs.some(m=>m.asks?.length);
+  const waiting=t=>!!runs.get(t.id)?.gate||t.msgs.some(m=>m.asks?.length)||approvals.list().some(x=>x.source!=='discord'&&agentChat(x.agent)===t);
   const waitingChats=()=>[...runs.keys()].filter(id=>{const t=tab(id);return t&&waiting(t)}).join('|');
   let waitingIds='';
   // A filter for this session's pending work should not start the next session with an empty list.
@@ -439,7 +439,8 @@
   const LOOKS={all:['All chats',()=>true],busy:['Working or waiting',t=>runs.has(t.id)||unread.has(t.id)],
     waiting:['Needs approval',waiting],unread:['Unread',t=>unread.has(t.id)],draft:['Drafts',hasDraft],
     agents:['With agents or online models',t=>spaceOf(t)==='agents'],local:['Only local models',t=>spaceOf(t)==='local']};
-  const wide=new Set(),unread=new Set(),FEW=5;
+  const wide=new Set(),unread=new Set(),FEW=5;let unreadWas=localStorage.tandemUnread||'[]';try{for(const id of JSON.parse(unreadWas))unread.add(id)}catch{}
+  const keepUnread=()=>{const s=JSON.stringify([...unread].filter(id=>tab(id)&&!tab(id).temp));if(s!==unreadWas)localStorage.tandemUnread=unreadWas=s}; // A restart keeps the marks.
   const age=x=>{const m=Math.floor((Date.now()-x)/60000);return m<1?'now':m<60?m+'m':m<1440?Math.floor(m/60)+'h':m<10080?Math.floor(m/1440)+'d':m<525600?Math.floor(m/10080)+'w':Math.floor(m/525600)+'y'};
   setInterval(()=>{for(const el of $$('.cxItem time',side)){const t=tab(el.closest('.cxItem').dataset.id);if(t)el.textContent=age(t.updated)}},60000);
   async function addProject(anchor){
@@ -545,7 +546,7 @@
     }
   }
   function paintSide(){
-    paintSaved();
+    paintSaved();keepUnread();approvals.paint();
     if($('.cxRename',side)===document.activeElement&&document.activeElement)return; // A name is being typed.
     if(look.show==='waiting')waitingIds=waitingChats();
     const q=search.value.trim().toLowerCase();
@@ -605,7 +606,7 @@
     if(e.target.closest('[data-newprofile]'))return editProfileOf(null);
     const pr=e.target.closest('[data-profile]');
     if(pr){const x=P.get('p:'+pr.dataset.profile);if(!x)return;if(e.target.closest('.cxPEdit'))return editProfileOf(x);const m=profileMember(x);
-      const empty=T.tabs.find(t=>!t.temp&&!hasDraft(t)&&!t.msgs.length&&!t.closed&&t.type==='model'&&t.member.id===m.id);return empty?open(empty.id):create({type:'model',member:m,name:'New chat',mode:'together'})}
+      const empty=T.tabs.find(t=>!t.temp&&!hasDraft(t)&&!t.msgs.length&&!t.closed&&t.type==='model'&&t.member.id===m.id&&placeOf(t.cwd)===placeOf(placeNow()));return empty?open(empty.id):create({type:'model',member:m,name:'New chat',mode:'together'})}
     if(f){folded.has(f)?folded.delete(f):folded.add(f);localStorage.cxFolded=JSON.stringify([...folded]);return paintSide()}
     const el=e.target.closest('.cxItem');if(!el)return;
     if(e.target.closest('.cxDots'))return chatMenu(el.dataset.id,e.target.closest('.cxDots'));
@@ -1694,7 +1695,9 @@
     try{const d=await(await post('/allowrules',{job:{chat:t.id,on},confirmed:on})).json();if(d.error)throw Error(d.error);return true}catch(e){if(on)toast(e.message||'Cannot reach Tandem.');return false}
   }
   async function allowJob(t){if(!t||!runs.has(t.id))return;if(!keepFree(t,true))return toast('Could not save this choice. Commands will still ask.');if(await freeJob(t,true))toast('Every command runs without asking until this is done.');else keepFree(t,false)}
-  const allowAgentJob=k=>allowJob([...runs.keys()].map(tab).find(t=>t?.msgs.some(m=>m.streaming&&memberOf(t,m)?.kind==='agent'&&memberOf(t,m).provider===k)));
+  // The chat that Claude or Codex itself works for right now. Another chat can be waiting for its turn with it: that one does not hold it yet.
+  const agentChat=k=>tab(holds[k]);
+  const allowAgentJob=k=>allowJob(agentChat(k));
   const JOB_TIP='Every command in this chat, also deleting and pushing, until this work is done. Then it asks again. Private files stay closed.';
   function newRun(t){
     learning.get(t.id)?.abort();window.tandemPlus?.project?.halt(t,false);
@@ -2552,7 +2555,7 @@
     const always=a.kind==='command'&&a.always,progs=always?.programs,g=document.createElement('div');g.className='cxGate cxAsk';g.setAttribute('role','group');
     const add=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;g.append(e);return e};
     const button=(text,tip,fn,go)=>{const b=add('button',text);b.type='button';if(tip)b.title=tip;if(go)b.className='go';b.onclick=fn;return b};
-    const say=s=>async()=>{const bs=$$('button',g);bs.forEach(b=>b.disabled=true);const d=await(await post('/harness',{action:'answer',run:a.run,id:a.id,say:s})).json().catch(()=>({error:'Tandem did not answer.'}));if(d.error){toast(d.error);bs.forEach(b=>b.disabled=false)}else if(s==='session'&&tab==='perms')window.tandemPermits.load()};
+    const say=s=>async()=>{const bs=$$('button',g);bs.forEach(b=>b.disabled=true);const d=await post('/harness',{action:'answer',run:a.run,id:a.id,say:s}).then(r=>r.json()).catch(()=>({error:'Tandem did not answer.'}));if(d.error){toast(d.error);bs.forEach(b=>b.disabled=false)}else if(s==='session'&&tab==='perms')window.tandemPermits.load()};
     if(a.kind==='tokens'){
       g.setAttribute('aria-label','Token limit');add('b',m.label+' has used '+short(a.used)+' tokens on this reply');add('span','You set a limit of '+short(a.limit)+', so it is waiting. Finish now: it answers with what it has.');
       button('Finish now','',say('no'));button('Turn the limit off','For every reply, also the ones running now. Change it in Permissions.',()=>window.tandemPermits.setLimit('0'));button('Keep going','',say('once'),true);return g;
@@ -2711,13 +2714,13 @@
     const cell=(label,u)=>'<div class="meter"><div class="row"><span>'+label+'</span><b>'+(u.about?'about ':'')+big(u.in+u.out)+' tokens</b></div><div class="sub">'+(u.n?big(u.in)+' read · '+big(u.out)+' written':'No replies yet')+'</div></div>';
     return cell('THIS CHAT',t.msgs.reduce((n,m)=>m.who===mem.id?addUse(n,m):n,noUse()))+cell('TODAY',usedToday(mem.model));
   }
-  const locks={},held=new Set(),aborted=()=>new DOMException('Stopped','AbortError');
+  const locks={},holds={},held=new Set(),aborted=()=>new DOMException('Stopped','AbortError');
   async function withAgent(k,m,ctl,fn){
     const prev=locks[k]||Promise.resolve();let free;const mine=new Promise(r=>free=r);locks[k]=prev.then(()=>mine);
     try{
       if(held.has(k)){m.note='Waiting for '+NAMES[k]+' to finish in another chat…';draw(m)}
       await Promise.race([prev,new Promise((_,no)=>{if(ctl.signal.aborted)no(aborted());ctl.signal.addEventListener('abort',()=>no(aborted()),{once:true})})]);
-      held.add(k);try{return await fn()}finally{held.delete(k)}
+      held.add(k);try{return await fn()}finally{held.delete(k);delete holds[k]}
     }finally{free()}
   }
   // Open this chat's own session. Returns false when it starts fresh and needs the whole conversation.
@@ -2751,7 +2754,7 @@
       :t.type==='group'?'[Tandem group chat "'+t.name+'" with the user, '+t.members.filter(x=>x.id!==mem.id).map(x=>tagged(t,x)).join(', ')+'. '+(last<0?'You are joining now. ':'')+'New messages since your last turn:]\n\n'+fresh+'\n\n[Reply to the group as '+mem.label+'. Speak only as yourself. Keep it brief unless the user asked for work. '+AT+']'
       :!kept&&prior.length>1?'[Conversation so far]\n'+fresh+'\n[End. Answer the latest message.]':(last>=0&&prior.slice(last+1).some(x=>isSaid(x)||x.event==='who')?'[Since your last message]\n'+prior.slice(last+1).filter(x=>x.who!=='you').map(x=>x.label+': '+x.text.slice(0,6000)).join('\n\n')+'\n\n':'')+m.prompt;
     if(!sent&&mem.max>=0&&S.agents[k]?.autoCompact!==mem.max)await post('/autocompact',{agent:k,tokens:mem.max}).catch(()=>{});
-    const since=sent?.since||Date.now();if(!sent&&m.live){m.live.sent={since,old,kept:!!kept,once:m.go?'':crypto.randomUUID()};saveLive()}
+    holds[k]=t.id;const since=sent?.since||Date.now();if(!sent&&m.live){m.live.sent={since,old,kept:!!kept,once:m.go?'':crypto.randomUUID()};saveLive()}
     // Until the server says it has the message, it is sent again after a reload. The server takes each one only once.
     const mine=m.live?.sent,got=sent&&(sent.got||!sent.once);
     const d=got?{ok:true}:m.go?await m.go():await(await post('/send',{once:mine?.once||undefined,...recalls(t,m),plugs:m.plugs,text:persona(mem,pins(t,m)+(m.kit||'')+(m.role==='builder'?'':roster(t,mem))+text),images:m.pics?.map(p=>p.src),thumbs:m.pics?.map(p=>p.thumb),about:!kept||undefined,folders:t.folders,target:k,guide:m.role==='planner'||m.role==='auditor'||undefined,team:!!m.role||undefined})).json().catch(e=>{if(e instanceof TypeError)throw e;return {}});
@@ -3694,7 +3697,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     target.stick=false;e.scrollIntoView({block:'center',inline:'nearest'});e.classList.add('cxFound');setTimeout(()=>e.classList.remove('cxFound'),2500);
   };
   const recalled=d=>{const t=tab(d.chat),m=t?.msgs.find(x=>x.id===d.msg);if(!m)return;m.recall=d.from.join(', ').slice(0,200);draw(m)};
-  window.tandemTabs={hotSwap,recalled,allowAgentJob,kit:{asks,home,room:roomFor,mode:toolMode,send,turn,newRun,runs,stopOne,doing,edit:workEdit,repaint:paintPage,past:goOn,members,openMenu,choices,plain,haiku,takeFiles,jumpTo,setFolder,agentMember,feed,jump,addText,unread,mark:id=>{if(tab(id)){unread.add(id);paintSide()}},side:paintSide,closeChat,reopenChat,hasDraft,waiting,addProject,reuseSetup,drop,redraw:()=>{rememberDraft();els.clear();paneEls.clear();col.replaceChildren();paintPage()}},hue,doing,permits,attach,computer,box,showPanel:()=>{if(panelOff('cxLog'))setPanel('cxLog',true)},working:k=>[...runs.keys()].some(id=>tab(id)&&members(tab(id)).some(m=>m.provider===k&&m.kind==='agent')),get cwd(){return cur()?.cwd||''},get waiting(){return [...clips.values()].some(a=>a.pics.length||a.files.length||a.texts.length||a.wait)},has:k=>!!cur()&&members(cur()).some(m=>m.kind==='agent'&&m.provider===k),invite:k=>{const t=cur();if(t&&!busyChat(t))addModel(t,agentMember(k))},newChat,setMembers,persist,paint:paintPage,uses:paintUses,get unified(){return cxView()==='unified'},find:tab,open,enter,older,get active(){return showing()?T.active:''},tabs:()=>T.tabs,create,combine,flush,markdown};
+  window.tandemTabs={hotSwap,recalled,allowAgentJob,agentChat,kit:{asks,home,room:roomFor,mode:toolMode,send,turn,newRun,runs,stopOne,doing,edit:workEdit,repaint:paintPage,past:goOn,members,openMenu,choices,plain,haiku,takeFiles,jumpTo,setFolder,agentMember,feed,jump,addText,unread,mark:id=>{if(tab(id)){unread.add(id);paintSide()}},side:paintSide,closeChat,reopenChat,hasDraft,waiting,addProject,reuseSetup,drop,redraw:()=>{rememberDraft();els.clear();paneEls.clear();col.replaceChildren();paintPage()}},hue,doing,permits,attach,computer,box,showPanel:()=>{if(panelOff('cxLog'))setPanel('cxLog',true)},working:k=>[...runs.keys()].some(id=>tab(id)&&members(tab(id)).some(m=>m.provider===k&&m.kind==='agent')),get cwd(){return cur()?.cwd||''},get waiting(){return [...clips.values()].some(a=>a.pics.length||a.files.length||a.texts.length||a.wait)},has:k=>!!cur()&&members(cur()).some(m=>m.kind==='agent'&&m.provider===k),invite:k=>{const t=cur();if(t&&!busyChat(t))addModel(t,agentMember(k))},newChat,setMembers,persist,paint:paintPage,uses:paintUses,get unified(){return cxView()==='unified'},find:tab,open,enter,older,get active(){return showing()?T.active:''},tabs:()=>T.tabs,create,combine,flush,markdown};
 
   // Opens the chat used last (or a new one). Never closes the main menu if that is showing.
   const begin=()=>{const id=[T.active,saved.active].find(x=>x&&tab(x))||sorted().find(t=>!t.closed)?.id;if(id)open(id);else newChat()};
@@ -3723,5 +3726,5 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
   }
   ready().then(loadChats);
   paintSide();
-  open(tab(saved.active)?saved.active:'');
+  {const id=tab(saved.active)?saved.active:'',mark=unread.has(id);open(id);if(mark){unread.add(id);paintSide()}} // Only you opening it takes the mark away.
 })();

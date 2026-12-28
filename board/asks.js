@@ -6,7 +6,9 @@
   // The card on show sits above the message box.
   const bar=$('#tabPage .cxComposer');
   function dock(){
-    const group=[...cards.values()];
+    // A local model's question belongs to its chat, and waits there.
+    const here=c=>!c.sendReply||!c.chat||c.chat===window.tandemTabs?.active,group=[...cards.values()].filter(here);
+    for(const c of cards.values())if(!here(c))c.hidden=true;
     if(group.length){
       const r=bar.getBoundingClientRect();
       const [c,...rest]=group;
@@ -22,6 +24,7 @@
   size.observe(bar);
   addEventListener('resize',dock);
   window.redockAsks=dock;
+  window.dropAsks=chat=>{for(const [key,c] of cards)if(c.sendReply&&c.chat===chat)remove(key)}; // The chat was deleted.
   async function answer(key,body){
     const card=cards.get(key);
     if(!card||card.inert)return;
@@ -40,7 +43,7 @@
   function addAsk(v){
     if(cards.has(v.key))return;
     const c=document.createElement('section');c.className='askCard '+v.kind;c.dataset.agent=v.agent;c.dataset.key=v.key;cards.set(v.key,c);
-    c.sendReply=v.send;c.chat=v.chat;
+    c.sendReply=v.send;c.chat=v.chat;c.by=v.model;
     const who=`<span class="askWho">${esc(v.model||NAMES[v.agent]||v.agent)}</span>`;
     if(v.kind==='plan'){
       c.innerHTML=`<header>${who}<b>${esc(v.title)}</b><small>wants approval before changing anything</small></header>
@@ -92,7 +95,7 @@
   }
   window.askLocalQuestion=({text,model,send,chat=''})=>{
     if(!send||!model)return;
-    for(const [key,c] of cards)if(c.sendReply&&c.chat===chat)remove(key); // Another chat's question stays.
+    for(const [key,c] of cards)if(c.sendReply&&c.chat===chat&&c.by===model)remove(key); // Another model's or another chat's question stays.
     const match=String(text).trim().match(/^Question: *([^\r\n]{1,400})\s+(Choices|Select many): *([^\r\n]{1,600})$/i);
     if(!match)return;
     const labels=match[3].split('|').map(x=>x.trim());

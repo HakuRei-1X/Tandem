@@ -21,6 +21,7 @@ const pass=()=>'VERDICT: PASS\n\nEverything matches the goal.',fix=()=>'VERDICT:
 async function turn(prompt,{canEdit,model,t,tool,askPermission}){
   const {role,s,flag}=scene(prompt,canEdit);
   if(flag('SLOW'))await sleep(5000);
+  if(flag('LONGWAIT'))await sleep(14000);
   let ill='';try{ill=JSON.parse(fs.readFileSync(path.join(STATE,'sick.json'),'utf8'))[model]||''}catch{}
   if(ill==='delay')await sleep(4000);
   if(ill==='half'||ill==='crash'){await t('First I will look at the file.');await tool('Read',{file_path:path.join(cwd,'readme.txt')},true);if(ill==='crash')process.exit(3);throw Error('You have hit your usage limit. Try again at 6:59 AM.')}
