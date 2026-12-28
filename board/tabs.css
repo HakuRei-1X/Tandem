@@ -814,3 +814,8 @@ html:not(.still) .cxGate .go{animation:fbCall .5s ease-out .2s 2}
 #tabPage .cxComposer.actsUp :is(textarea,.cxHi>div){padding-right:176px}#tabPage .cxComposer.actsUp .tabHint{right:124px}
 #tabPage.expands.expands .cxComposer .garnish button{right:92px}
 @container (max-width:600px){#tabPage .cxComposer.actsUp :is(textarea,.cxHi>div){padding-right:130px}}
+
+/* Quotes, also the message you reply to. */
+.md blockquote{margin:0 0 8px;padding:2px 0 2px 10px;border-left:2px solid color-mix(in srgb,var(--cx-text) 35%,transparent);color:var(--cx-dim)}
+.md blockquote>:last-child{margin-bottom:0}
+.cxMsg.you .md blockquote{max-height:110px;overflow:auto}

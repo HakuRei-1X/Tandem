@@ -671,6 +671,7 @@ function md(text,format=inline) {
       while (i < lines.length && /^\s*([-*]|\d+[.)])\s+/.test(lines[i])) { let it = lines[i++].replace(/^\s*([-*]|\d+[.)])\s+/, ''); while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !/^\s*([-*]|\d+[.)])\s+/.test(lines[i])) it += ' ' + lines[i++].trim(); items += `<li>${format(it)}</li>`; }
       out += ordered ? `<ol>${items}</ol>` : `<ul>${items}</ul>`; continue;
     }
+    if (/^\s{0,3}>(\s|$)/.test(l)) { const q = []; while (i < lines.length && /^\s{0,3}>/.test(lines[i])) q.push(lines[i++].replace(/^\s{0,3}>\s?/, '')); out += `<blockquote>${md(q.join('\n'), format)}</blockquote>`; continue; }
     if (!l.trim()) { i++; continue; }
     if (window.tandemDraw && /^\s*(\$\$|\\\[)/.test(l)) {
       const end = /^\s*\$\$/.test(l) ? '$$' : '\\]', body = []; let j = i, x = l.trim().slice(2);
@@ -678,7 +679,7 @@ function md(text,format=inline) {
       const eq = body.length && tandemDraw.math(body.join(' '), true); if (eq) { out += '<div class="tdMath">' + eq + '</div>'; i = j + 1; continue; }
     }
     let para = [l]; i++;
-    while (i < lines.length && lines[i].trim() && !/^\s*(```|#{1,4}\s|[-*]\s|\d+[.)]\s|\||\$\$|\\\[)/.test(lines[i])) para.push(lines[i++]);
+    while (i < lines.length && lines[i].trim() && !/^\s*(```|#{1,4}\s|[-*]\s|\d+[.)]\s|>(?:\s|$)|\||\$\$|\\\[)/.test(lines[i])) para.push(lines[i++]);
     out += `<p>${para.map(format).join('<br>')}</p>`;
   }
   return out;

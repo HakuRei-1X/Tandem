@@ -105,7 +105,7 @@
     if(m.event||t.id.startsWith('side'))return;const wait=setInterval(()=>{if(!T().find(t.id))return clearInterval(wait);if(K().runs.has(t.id))return;clearInterval(wait);if(t.ending)return;t.ending=true;after(t).finally(()=>{t.ending=false})},400);
   }
   async function after(t){
-    const at=t.msgs.findLastIndex(m=>m.who==='you'),turn=t.msgs.slice(at+1).filter(m=>!m.event),last=turn.at(-1);if(!last||t.queue?.length||halted.has(t)&&halted.get(t)===asked(t))return;
+    const at=t.msgs.findLastIndex(m=>m.who==='you'&&!m.join),turn=t.msgs.slice(at+1).filter(m=>!m.event&&m.who!=='you'),last=turn.at(-1);if(!last||t.queue?.length||halted.has(t)&&halted.get(t)===asked(t))return;
     if(!turn.some(m=>m.error))await P.proof?.(t,turn);if(K().runs.has(t.id))return;
     if(turn.some(m=>m.error)){
       if(!t.auto)return;const e=turn.findLast(m=>m.error)?.error||'';if(turn.some(m=>m.error==='Stopped')){quit(t);T().persist(t);return}

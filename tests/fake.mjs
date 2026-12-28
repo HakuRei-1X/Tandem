@@ -63,7 +63,7 @@ async function turn(prompt,{canEdit,model,t,tool,askPermission}){
     else if(/\bLAZY\b/.test(prompt)&&!/Your last try changed no files/.test(prompt))text='Done, I created it.';
     else if(fs.existsSync(file)){const old=fs.readFileSync(file,'utf8');await tool('Read',{file_path:file},true);fs.appendFileSync(file,'another line\n');await tool('Edit',{file_path:file,old_string:old.split('\n')[0],new_string:old.split('\n')[0]+'\nanother line'},true);text='Edited '+name+'.'}
     else{await tool('Glob',{pattern:'*.txt'},true);fs.writeFileSync(file,'line one\nline two\n');await tool('Write',{file_path:file,content:'line one\nline two'},true);text='Created '+name+'.'+(/TALKJOB/.test(s)?' FIRSTWORDS '+'and so on '.repeat(700)+'LASTWORDS of '+name:'')}
-  }else text=(model||who)+' says: '+s.replace(/^\[(?:Your turn|Latest message from the user)\]\s*/,'').trim().split('\n').filter(Boolean).pop()?.slice(0,300);
+  }else text=(model||who)+' says: '+s.replace(/^\[(?:Your turn|Latest message from the user)\]\s*/,'').trim().split('\n').filter(Boolean).pop()?.slice(0,300).replace(/^.*\bNAME(\w+).*$/,(w,n)=>'@'+n[0]+(n==='GPT'?'PT':n.slice(1).toLowerCase())+' hi');
   for(const w of text.match(/[\s\S]{1,24}/g)||[]){await t(w);await sleep(12)}
   return text;
 }

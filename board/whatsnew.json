@@ -1,6 +1,9 @@
 {
-  "for": "1.8.25",
+  "for": "1.8.26",
   "items": [
+    "Name somebody who is idle and they start at once, also while others still work.",
+    "Reply on every message: your next message says which one it is about.",
+    "Ask to see a PDF, picture, note or 3D file and that file opens in Display.",
     "After a usage limit only the work that is left goes on: nothing is done twice, Stop counts, and only the model that ran out is asked again.",
     "Autopilot tells you which setting lets it run tests alone.",
     "Stop ends Autopilot for real, also while it waits for your yes, and an old goal does not start again after a restart.",

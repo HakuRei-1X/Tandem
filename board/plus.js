@@ -138,7 +138,7 @@
   const waits=new Map();let line=Promise.resolve(); // Chat and account: the models whose question is open. One question at a time.
   // Goes on only with what is really left: after the work has ended, when nobody took over, you did not stop it and wrote nothing new.
   function limitHit(t,m){
-    const until=resetOf(m);if(!until)return;const run=K().runs.get(t.id),said=()=>t.msgs.findLast(x=>x.who==='you')?.id,was=said();
+    const until=resetOf(m);if(!until)return;const run=K().runs.get(t.id),said=()=>t.msgs.findLast(x=>x.who==='you'&&(!x.to||x.to.includes(m.who)))?.id,was=said();
     const wait=setInterval(()=>{
       const now=T().find(t.id);if(now&&run&&K().runs.get(t.id)===run)return;clearInterval(wait);
       if(!now||run?.stopped||said()!==was||!m.error||!t.msgs.includes(m)||t.mode==='team'&&(t.team?.flow?.on?t.flow:t.pipe)?.stage==='done')return;
