@@ -10,8 +10,8 @@ export function createCare({here,spawn,ckpt,chatLog,every,flush=()=>{},wallInUse
   const run=(exe,args)=>new Promise(ok=>{let err='',p;try{p=spawn(exe,args,{windowsHide:true})}catch(e){return ok({code:-1,err:e.message})}p.stderr?.on('data',d=>err=(err+d).slice(-400));p.on('error',e=>ok({code:-1,err:e.message}));p.on('close',code=>ok({code,err}))});
   // Before a risky command runs without a question, the project's files are saved so it can be undone.
   async function guard(cwd,command,who=''){
-    if(every()!=='all'||!RISKY.test(command))return;let t;
-    const hash=await Promise.race([ckpt.snapshot(cwd,'before a risky command'),new Promise(r=>{t=setTimeout(()=>r(''),30000)})]);clearTimeout(t);
+    if(every()!=='all'||!RISKY.test(command))return;
+    const hash=await ckpt.before(cwd,'before a risky command',120000);
     const l=readJson(file,[]);l.unshift({id:randomBytes(5).toString('hex'),time:Date.now(),cwd,command:String(command).slice(0,500),who:String(who).slice(0,60),hash:hash||''});
     try{fs.writeFileSync(file,JSON.stringify(l.slice(0,100)))}catch{}
   }
@@ -27,7 +27,7 @@ export function createCare({here,spawn,ckpt,chatLog,every,flush=()=>{},wallInUse
   const errors=()=>{try{const f=path.join(here,'server-error.txt'),s=fs.readFileSync(f,'utf8').slice(-6000);return {time:fs.statSync(f).mtimeMs,text:scrub(s.split(/\n\n+/).filter(Boolean).slice(-3).join('\n\n')).slice(-3000)}}catch{return null}};
   const act={
     safety:()=>({list:readJson(file,[])}),
-    async undo(b){const x=readJson(file,[]).find(x=>x.id===b.id);if(!x?.hash)return {error:'There is no saved copy for that one.'};const r=await ckpt.restore(x.cwd,x.hash);return r.ok?{ok:true,undo:r.undo,cwd:x.cwd}:{error:r.error}},
+    async undo(b){const x=readJson(file,[]).find(x=>x.id===b.id);if(!x?.hash)return {error:'There is no saved copy for that one.'};const r=await ckpt.restore(x.cwd,x.hash);return r.ok?{ok:true,undo:r.undo,cwd:x.cwd}:{error:r.error,...(r.undo?{undo:r.undo,cwd:x.cwd}:{})}},
     async redo(b){const x=readJson(file,[]).find(x=>x.cwd===b.cwd);if(!x)return {error:'Unknown folder.'};const r=await ckpt.restore(x.cwd,b.hash);return r.ok?{ok:true}:{error:r.error}},
     async backup(b){
       flush();const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'tandem-backup-'));
@@ -50,7 +50,7 @@ export function createCare({here,spawn,ckpt,chatLog,every,flush=()=>{},wallInUse
       try{
         const r=await run(path.join(process.env.SystemRoot||'C:/Windows','System32','tar.exe'),['-x','-f',path.join(store,b.name),'-C',tmp]);if(r.code!==0)return {error:'That backup cannot be opened.'};
         const have=new Map(chatLog.list().map(c=>[c.id,c.updated]));let n=0,left=0;const dir=path.join(tmp,'chats');
-        for(const f of fs.existsSync(dir)?fs.readdirSync(dir):[]){const at=path.join(dir,f);if(!f.endsWith('.json')||!fs.lstatSync(at).isFile())continue;const c=readJson(at,null);if(c&&(!have.has(c.id)||have.get(c.id)<c.updated))chatLog.handle({action:'save',chat:c}).ok?n++:left++}
+        for(const f of fs.existsSync(dir)?fs.readdirSync(dir):[]){const at=path.join(dir,f);if(!f.endsWith('.json')||!fs.lstatSync(at).isFile())continue;const c=readJson(at,null);if(c&&(!have.has(c.id)||have.get(c.id)<c.updated))chatLog.handle({action:'save',back:true,chat:c}).ok?n++:left++}
         return {ok:true,chats:n,left,settings:readJson(path.join(tmp,'settings.json'),{})};
       }finally{fs.rmSync(tmp,{recursive:true,force:true})}
     },

@@ -247,7 +247,7 @@ export async function pagePicture(f,o={}){
   }finally{p.close()}
 }
 export async function pageFilm(f,o={}){
-  f=here(f,PAGE,'a web page (.html)');if(!ffmpeg())stop(NEED.ffmpeg);const {openPage}=await import('./page-film.mjs'),z=sizeOf(o,1920,1080),out=target(f,o.to,'film','.mp4',{...o,exts:['.gif']}),gif=/\.gif$/i.test(out),fps=o.fps===undefined?(gif?20:30):Math.round(+o.fps);if(!(fps>=5&&fps<=60))stop('Frames per second: 5 to 60.');if(o.sound)here(o.sound,{test:x=>SOUND.test(x)||VIDEO.test(x)},'a sound file');
+  f=here(f,PAGE,'a web page (.html)');if(!ffmpeg())stop(NEED.ffmpeg);const {openPage}=await import('./page-film.mjs'),z=sizeOf(o,1920,1080),out=target(f,o.to,'film','.mp4',{...o,exts:['.gif']}),gif=/\.gif$/i.test(out),fps=o.fps===undefined?(gif?20:30):Math.round(+o.fps);if(!(fps>=5&&fps<=60))stop('Frames per second: 5 to 60.');if(o.sound)here(o.sound,{test:x=>SOUND.test(x)||VIDEO.test(x)},'a sound file');if(o.sound&&path.resolve(o.sound).toLowerCase()===out.toLowerCase())stop('Give the film another name. The sound file stays as it is.');
   const dir=fs.mkdtempSync(path.join(temp(),'film-')),open=()=>openPage(f,{root:o.root||process.cwd(),...z,signal:o.signal}),first=await open(),all=[first];let done=0;
   try{
     const long=await lasts(first,o),n=Math.max(1,Math.round(long*fps)),team=n<60?1:Math.min(4,Math.max(1,Math.floor(os.cpus().length/4)));const more=await Promise.allSettled(Array.from({length:team-1},open));for(const x of more)if(x.value)all.push(x.value);const no=more.find(x=>x.reason);if(no)throw no.reason;

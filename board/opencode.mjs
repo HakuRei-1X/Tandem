@@ -53,8 +53,8 @@ export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,sp
     // The project's own OpenCode settings are left out: a folder must not be able to loosen the rules.
     Object.assign(e,{OPENCODE_DISABLE_PROJECT_CONFIG:'1',OPENCODE_CONFIG_CONTENT:JSON.stringify({share:'disabled',autoupdate:false,...(trim()?{compaction:{prune:true}}:{}),permission,default_agent:'tandem',agent:{tandem:{mode:'primary',description:'Works in Tandem',permission}}})});
     const keys=keyFile();if(keys)e.OPENCODE_CONFIG=keys.f;
-    let p;try{p=spawn(exe(),['acp'],{cwd,env:e,windowsHide:true})}catch(x){keys?.done();throw x}p.once('close',()=>keys?.done());const waits=new Map(),on={};let n=0;
-    const put=o=>{if(p.stdin.writable)p.stdin.write(JSON.stringify({jsonrpc:'2.0',...o})+'\n')},fail=m=>{for(const [,no] of waits.values())no(Error(m));waits.clear();on.end?.(m)};
+    let p;try{p=spawn(exe(),['acp'],{cwd,env:e,windowsHide:true})}catch(x){keys?.done();throw x}p.once('close',()=>keys?.done());const waits=new Map(),on={};let n=0,dead='';
+    const put=o=>{if(p.stdin.writable)p.stdin.write(JSON.stringify({jsonrpc:'2.0',...o})+'\n')},fail=m=>{dead||=m;for(const [,no] of waits.values())no(Error(m));waits.clear();on.end?.(m)};
     p.stdin.on('error',()=>{});p.stderr.resume();p.on('error',()=>fail('Could not start OpenCode.'));p.on('close',()=>fail('OpenCode stopped early.'));
     readline.createInterface({input:p.stdout}).on('line',l=>{
       let o;try{o=JSON.parse(l)}catch{return}
@@ -64,7 +64,7 @@ export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,sp
       if(o.method==='session/request_permission'&&on.ask)return on.ask(o.params||{}).catch(()=>false).then(yes=>{const c=o.params?.options?.find(x=>x.kind===(yes?'allow_once':'reject_once'));put({id:o.id,result:{outcome:c?{outcome:'selected',optionId:c.optionId}:{outcome:'cancelled'}}})});
       put({id:o.id,error:{code:-32601,message:'Not available.'}});
     });
-    return {p,on,started(){keys?.done()},call:(method,params)=>new Promise((ok,no)=>{waits.set(++n,[ok,no]);put({id:n,method,params})}),
+    return {p,on,started(){keys?.done()},call:(method,params)=>new Promise((ok,no)=>{if(dead)return no(Error(dead));waits.set(++n,[ok,no]);put({id:n,method,params})}),
       hello(){return this.call('initialize',{protocolVersion:1,clientCapabilities:{fs:{readTextFile:false,writeTextFile:false},terminal:false},clientInfo:{name:'tandem',version:'1'}})}};
   }
   const modelsOf=r=>(r?.configOptions?.find(x=>x.id==='model')?.options||[]).map(x=>x.value).filter(x=>typeof x==='string'&&x.length<=200).slice(0,1500);
@@ -81,7 +81,8 @@ export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,sp
     if(!b.kid&&[...runs.values()].filter(r=>!r.kid).length>=4)return json({error:'Too many models are working at once.'},429);
     const talk=mode==='chat',model=String(b.model||'').replace(/^opencode:/,'');let c;try{c=open(cwd,mode,b.more,!!b.pcUse)}catch{return json({error:'Could not start OpenCode.'},500)}
     res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
-    const reach=['edit','ask','check'].includes(mode),link=reach||b.kids?await share.bridge?.(cwd,{kids:b.kids,links:reach}):null,servers=link?[{name:'connectors',command:link.command,args:link.args,env:Object.entries(link.env).map(([name,value])=>({name,value}))}]:[];
+    const reach=['edit','ask','check'].includes(mode);let link=null;if(reach||b.kids)try{link=await share.bridge?.(cwd,{kids:b.kids,links:reach})||null}catch{kill(c.p);const m='The connectors could not start. Try again.';if(!res.destroyed){res.write('data: '+JSON.stringify(talk?{error:{message:m}}:{error:m})+'\n\n');res.end()}return}
+    const servers=link?[{name:'connectors',command:link.command,args:link.args,env:Object.entries(link.env).map(([name,value])=>({name,value}))}]:[];
     if(b.pcUse)servers.push({name:PC,command:b.pcUse.server.command,args:b.pcUse.server.args,env:Object.entries(b.pcUse.server.env).map(([name,value])=>({name,value}))});
     const key=randomBytes(24).toString('hex'),raw=o=>{if(!res.writableEnded&&!res.destroyed)res.write('data: '+(typeof o==='string'?o:JSON.stringify(o))+'\n\n')};
     // Plain chat uses the same form as every connected service.
@@ -136,7 +137,7 @@ export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,sp
       if(set?.configOptions?.find(x=>x.id==='model')?.currentValue!==model)throw Error('OpenCode does not have '+model+' any more. Choose another model.');c.started();
       send({session:sid});quiet=false;const first=await ask(words);
       // Until nothing new came in during the last wait, or a message sent right at the end is lost.
-      do{while(more.length)await more.shift();while(late.length){part();await ask(late.shift());while(more.length)await more.shift()}await new Promise(r=>setTimeout(r,60))}while(more.length||late.length);part();if(said.trim()&&first?.stopReason==='max_tokens')send({delta:'\n\nThe answer reached its length limit here. Say "continue" to get the rest.'});if(!said.trim())send({delta:'Done.'});end({done:true});
+      do{while(more.length)await more.shift();while(late.length){part();await ask(late.shift());while(more.length)await more.shift()}await new Promise(r=>setTimeout(r,60))}while(more.length||late.length);part();if(said.trim()&&first?.stopReason==='max_tokens')send({delta:'\n\nThe answer reached its length limit here. Say "continue" to get the rest.'});if(!said.trim()&&first?.stopReason==='refusal')throw Error('The model refused this request.');if(!said.trim())send({delta:'Done.'});end({done:true});
     }catch(e){end({error:e.message})}
   }
   return {turn,look,row,manage};

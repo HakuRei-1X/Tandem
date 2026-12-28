@@ -72,9 +72,9 @@ export function createSkills(dir){
   // Keyword search: whole words shared with the skill's name (2 points) or description (1), top 3 from 3 points.
   // Words that fit any request say nothing about which skill belongs to it.
   const COMMON=new Set('about add after all also and any app are ask before build but button can change check code create does each edit file fix for from get give have how into its itself just let like list look make model more must need new not one only other output page per project report result run same see set should show skill some task test text than that the their them then there these they this three tool two under use user was what when where which will with work write you your'.split(' '));
-  const words=x=>new Set(String(x).toLowerCase().split(/[^a-z0-9]+/).map(w=>w.length>4?w.replace(/(?:ing|ed|es|s)$/,''):w).filter(w=>w.length>2&&!COMMON.has(w)));
+  const words=x=>new Set(String(x).toLowerCase().split(/[^\p{L}\p{N}]+/u).map(w=>w.length>4?w.replace(/(?:ing|ed|es|s)$/,''):w).filter(w=>w.length>2&&!COMMON.has(w)));
   function search(q){
-    const asked=words(q||''),said=' '+String(q||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ');if(!asked.size)return [];
+    const asked=words(q||''),said=' '+String(q||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ');if(!said.trim())return [];
     const hits=[];
     for(const s of list()){
       const name=words(s.name),about=words(s.description);let score=0;

@@ -47,8 +47,10 @@ export function createWork({run,gh,folder,save,home=os.homedir()}){
   const git=(cwd,...a)=>run('git',['-c','core.quotepath=false','-c','core.longpaths=true',...a],cwd);
   const need=async(cwd,...a)=>{const r=await git(cwd,...a);if(r.code!==0)throw Error(r.code===-1?'Git is not installed. Get it from git-scm.com, then try again.':line(r.err||r.out)||'Git could not do that.');return r.out};
   const who=async cwd=>{const [n,e]=await Promise.all([git(cwd,'config','user.name'),git(cwd,'config','user.email')]);return n.out&&e.out?[]:['-c','user.name=Tandem','-c','user.email=tandem@localhost']};
-  const top=async cwd=>{const r=await git(cwd,'rev-parse','--show-toplevel');if(r.code)throw Error('This project has no versions yet. Press Versions at the top of the chat and turn them on.');return path.resolve(r.out)};
+  const top=async cwd=>{const r=await git(cwd,'rev-parse','--show-toplevel');if(r.code===-1)throw Error('Git is not installed. Get it from git-scm.com, then try again.');if(r.code)throw Error('This project has no versions yet. Press Versions at the top of the chat and turn them on.');return path.resolve(r.out)};
   const dirty=async cwd=>(await need(cwd,'status','--porcelain','--untracked-files=all')).split('\n').filter(Boolean).length;
+  // Files that versions leave out, without what can be made again.
+  const hidden=async cwd=>(await need(cwd,'ls-files','-o','-i','--exclude-standard','--directory')).split('\n').filter(f=>f&&!/(^|\/)(node_modules|\.?venv|__pycache__|\.next|\.nuxt|\.svelte-kit|\.cache|\.vite|\.turbo|\.gradle|\.pytest_cache|\.mypy_cache)\/|\.(log|tmp|pyc)$|(^|\/)(Thumbs\.db|desktop\.ini)$/i.test(f)).length;
   // Saves everything except files that look like secrets.
   async function commit(cwd,msg){
     if(!await dirty(cwd))return false;await need(cwd,'add','-A');const staged=(await need(cwd,'diff','--cached','--name-only','--diff-filter=ACMR')).split('\n').filter(f=>f&&SECRETS.test(f)&&!/\.env\.example$/i.test(f));
@@ -96,8 +98,8 @@ export function createWork({run,gh,folder,save,home=os.homedir()}){
       return {ok:true,left:Array.isArray(left)?left:undefined};
     },
     async remove(cwd,b){
-      const x=await mine(cwd,b.dir),root=x.main.dir,[d,a]=await Promise.all([dirty(x.dir),git(root,'rev-list','--count','HEAD..'+x.branch)]);
-      if((d||+a.out)&&b.sure!==true)return {ask:true,dirty:d,ahead:+a.out||0};
+      const x=await mine(cwd,b.dir),root=x.main.dir,[d,a,h]=await Promise.all([dirty(x.dir),git(root,'rev-list','--count','HEAD..'+x.branch),hidden(x.dir)]);
+      if((d||h||+a.out)&&b.sure!==true)return {ask:true,dirty:d,ahead:+a.out||0,hidden:h};
       await need(root,'worktree','remove',...(b.sure===true?['--force']:[]),x.dir);await git(root,'branch',b.sure===true?'-D':'-d',x.branch);try{fs.rmdirSync(path.dirname(x.dir))}catch{}return {ok:true};
     }
   };

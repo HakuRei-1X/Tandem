@@ -23,7 +23,7 @@ export function createLearned(file,clock=Date.now){
   }
   // Once: older notes hold the same fact many times. The file as it was stays next to it.
   function tidyOld(){
-    const was=items;let next=[];for(const x of was){if(flat(x.text)==='a short sentence')continue;if(x.by!=='you')next=next.filter(y=>y.by==='you'||y.folder!==x.folder&&y.folder&&x.folder||!same(y.text,x.text));next.push(x)}
+    const was=items;let next=[];for(const x of was){if(flat(x.text)==='a short sentence')continue;if(x.by!=='you')next=next.filter(y=>y.by==='you'||y.folder!==x.folder||!same(y.text,x.text));next.push(x)}
     try{fs.copyFileSync(file,file.replace(/\.json$/,'')+'.before-tidy.json',fs.constants.COPYFILE_EXCL)}catch(e){if(e.code!=='EEXIST')return}
     items=next;try{fs.writeFileSync(file+'.tmp',JSON.stringify({v:2,items:next}),{mode:0o600});fs.renameSync(file+'.tmp',file)}catch{items=was}
   }
@@ -31,7 +31,9 @@ export function createLearned(file,clock=Date.now){
   function put(list,text,folder,by,kind){
     text=clean(text);if(text.length<4||text.length>LEN||SECRET.test(text))return list;
     if(flat(text)==='a short sentence')return list;
-    const twin=list.filter(x=>(x.folder===folder||!x.folder||!folder)&&same(x.text,text));
+    // Only a note of the same place is replaced: what counts in one project must not take away what counts everywhere.
+    if(by!=='you'&&list.some(x=>!x.folder&&flat(x.text)===flat(text)))return list;
+    const twin=list.filter(x=>x.folder===folder&&same(x.text,text));
     if(twin.some(x=>flat(x.text)===flat(text)&&x.folder===folder)||by!=='you'&&twin.some(x=>x.by==='you'))return list; // What you wrote yourself always stands.
     const pin=twin.some(x=>x.pin&&x.by!=='you');list=list.filter(x=>!twin.includes(x)||x.by==='you'); // The newer wording replaces the older one.
     let id;do id=randomBytes(3).toString('hex');while(list.some(x=>x.id===id));
@@ -45,7 +47,8 @@ export function createLearned(file,clock=Date.now){
   // A chat keeps the notes it started with, so the start of its prompt stays the same and is not paid for again.
   const given=new Map();
   // A note about a file that is not there any more would only mislead.
-  const gone=(folder,text)=>[...text.matchAll(/(?<![\w./\\:-])[\w-]+(?:[\\/][\w.-]+)+\.\w{1,5}\b/g)].some(m=>{try{return !fs.existsSync(path.join(path.resolve(folder),m[0]))}catch{return false}});
+  // With spaces in a name its start is not certain ("My Assets/logo.png"), so such a note stays.
+  const gone=(folder,text)=>[...text.matchAll(/(?<![\p{L}\p{N}_./\\:-])[\p{L}\p{N}_-]+(?:[\\/][\p{L}\p{N}_.-]+)+\.\w{1,5}\b/gu)].some(m=>{try{const d=path.resolve(folder),first=m[0].split(/[\\/]/)[0].toLowerCase();return !fs.existsSync(path.join(d,m[0]))&&!fs.readdirSync(d).some(n=>n.toLowerCase().endsWith(' '+first))}catch{return false}});
   function note(folder,room=1600,{query='',chat=''}={}){
     const all=here(folder).filter(x=>!x.folder||!gone(folder,x.text)),key=chat&&chat+'|'+spot(folder)+'|'+room,q=new Set(words(query)),fit=x=>{let n=0;for(const w of new Set(words(x.text)))if(q.has(w))n++;return n};
     const had=key&&given.get(key),rank=x=>(x.pin?1e3:0)+Math.min(9,fit(x))*10+(x.by==='you'?5:0);
@@ -72,6 +75,8 @@ export function createLearned(file,clock=Date.now){
   function learn(folder,reply){
     let d;try{d=JSON.parse(String(reply).match(/\{[\s\S]*\}/)?.[0])}catch{return 0}
     const seen=new Set(here(folder).filter(x=>x.by!=='you').map(x=>x.id)),gone=new Set((Array.isArray(d?.remove)?d.remove:[]).slice(0,5).filter(x=>seen.has(x)));
+    // A correction that cannot be kept must not cost the note it was meant to replace.
+    if((Array.isArray(d?.add)?d.add:[]).slice(0,3).some(x=>{const t=clean(x?.text);return t.length<4||t.length>LEN||SECRET.test(t)}))gone.clear();
     const kept=items.filter(x=>!gone.has(x.id));let next=kept;
     for(const x of (Array.isArray(d?.add)?d.add:[]).slice(0,3)){const lesson=x?.about==='lesson',f=x?.about==='project'||lesson?spot(folder):'';if(!lesson||f)next=put(next,x?.text,f,'ai',lesson?'lesson':'')}
     if(next.length===kept.length&&next.every((x,i)=>x===kept[i])&&!gone.size)return 0;

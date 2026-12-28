@@ -148,7 +148,7 @@ export function cleanChat(c) {
 
 export function createChatLog(dir) {
   fs.mkdirSync(dir, { recursive: true });
-  const file = id => path.join(dir, id + '.json'), newest = new Map(); // id -> the time of its newest save
+  const file = id => path.join(dir, id + '.json'), newest = new Map(), gone = new Map(); // id -> the time of its newest save, and when it was deleted
   function list() {
     const out = [];
     for (const f of fs.readdirSync(dir)) {
@@ -162,6 +162,7 @@ export function createChatLog(dir) {
     if (b.action === 'save') {
       const c = cleanChat(b.chat); if (!c) return { error: 'Bad chat.' };
       if (!fs.existsSync(file(c.id)) && fs.readdirSync(dir).length >= MAX_CHATS) return { error: 'Too many saved chats. Delete some first.' };
+      if (gone.get(c.id) >= c.updated && b.back !== true) return { ok: true, older: true }; // Another window still had it open.
       // Two windows can save one chat. The one that is behind does not win (a time in the future is a changed clock).
       let at = newest.get(c.id);
       if (at === undefined) { // After a restart the saved file knows.
@@ -169,12 +170,13 @@ export function createChatLog(dir) {
         try { at = +JSON.parse(s).updated || 0; } catch {}
       }
       if (at > c.updated && at <= Date.now() + 60000 && fs.existsSync(file(c.id))) return { ok: true, older: true };
-      const tmp = file(c.id) + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(c)); fs.renameSync(tmp, file(c.id)); newest.set(c.id, c.updated);
+      const tmp = file(c.id) + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(c)); fs.renameSync(tmp, file(c.id)); newest.set(c.id, c.updated); gone.delete(c.id);
       return { ok: true };
     }
     if (b.action === 'delete') {
       if (!ID.test(String(b.id))) return { error: 'Bad chat.' };
-      fs.rmSync(file(b.id), { force: true }); return { ok: true };
+      let had = false; try { had = JSON.parse(fs.readFileSync(file(b.id), 'utf8')).msgs?.length > 0; } catch {}
+      fs.rmSync(file(b.id), { force: true }); if (had) gone.set(String(b.id), Date.now()); return { ok: true };
     }
     return { error: 'Unknown action.' };
   }

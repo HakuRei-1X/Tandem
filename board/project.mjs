@@ -10,7 +10,7 @@ export function createProject({here,spawn,run,ckpt,nda,tools=()=>({}),docs=path.
   const go=(exe,args,cwd,ms,env)=>new Promise(ok=>{
     let out='',p,late=false;try{p=spawn(exe,args,{cwd,windowsHide:true,env:env||process.env})}catch(e){return ok({code:-1,out:e.message})}
     const t=setTimeout(()=>{late=true;try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}},ms);
-    for(const s of [p.stdout,p.stderr])s?.on('data',d=>{out=(out+d).slice(-60000)});p.stdin?.on('error',()=>{});p.stdin?.end();
+    for(const s of [p.stdout,p.stderr])s?.setEncoding('utf8').on('data',d=>{out=(out+d).slice(-60000)});p.stdin?.on('error',()=>{});p.stdin?.end();
     p.on('error',e=>{clearTimeout(t);ok({code:-1,out:e.message})});p.on('close',code=>{clearTimeout(t);ok({code,out,late})});
   });
   const browser=()=>[process.env['ProgramFiles(x86)'],process.env.ProgramFiles].filter(Boolean).flatMap(r=>[path.join(r,'Microsoft/Edge/Application/msedge.exe'),path.join(r,'Google/Chrome/Application/chrome.exe')]).find(f=>fs.existsSync(f));
@@ -63,7 +63,7 @@ export function createProject({here,spawn,run,ckpt,nda,tools=()=>({}),docs=path.
       const cwd=folder(b.cwd);open(cwd,'sharing');const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'tandem-share-')),to=path.join(tmp,'app');let size=0,n=0;const left=[];
       const copy=(from,at)=>{fs.mkdirSync(at,{recursive:true});for(const e of fs.readdirSync(from,{withFileTypes:true})){const f=path.join(from,e.name),rel=path.relative(cwd,f);if(e.isSymbolicLink()||LEAVE.test(e.name)||SECRET.test(e.name)||/(^|\\)(\.docker\\config\.json|\.kube\\config)$/i.test(rel)){left.push(rel);continue}if(e.isDirectory())copy(f,path.join(at,e.name));else if(e.isFile()){size+=fs.statSync(f).size;n++;if(size>200e6||n>20000)throw Error('This project is too large to share this way (200 MB at most).');fs.copyFileSync(f,path.join(at,e.name))}}};
       try{copy(cwd,to);if(!n)throw Error('This folder is empty.');const dir=place(docs,'Tandem shared'),d=new Date(),name=path.basename(cwd).replace(/[^\w .-]+/g,'-')+' '+d.toISOString().slice(0,10)+' '+randomBytes(2).toString('hex')+'.zip';fs.mkdirSync(dir,{recursive:true});
-        const r=await go(TAR,['-a','-c','-f',path.join(dir,name),'-C',to,...fs.readdirSync(to)],tmp,120000);if(r.code!==0)throw Error('Could not make the zip.');return {path:path.join(dir,name),folder:dir,files:n,size:fs.statSync(path.join(dir,name)).size,left:left.slice(0,30)}}finally{fs.rmSync(tmp,{recursive:true,force:true})}
+        const r=await go(TAR,['-a','-c','-f',path.join(dir,name),'-C',to,'.'],tmp,120000);if(r.code!==0)throw Error('Could not make the zip.');return {path:path.join(dir,name),folder:dir,files:n,size:fs.statSync(path.join(dir,name)).size,left:left.slice(0,30)}}finally{fs.rmSync(tmp,{recursive:true,force:true})}
     },
     newApp(b){const name=one(b.name,50).replace(/[<>:"/\\|?*]/g,'').replace(/[. ]+$/,'');if(!name||/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(name))throw Error('Give the app a name.');const dir=path.join(place(docs,'Tandem apps'),name);if(fs.existsSync(dir))throw Error('You already have an app with that name.');fs.mkdirSync(dir,{recursive:true});return {cwd:dir}},
     async partner(b){

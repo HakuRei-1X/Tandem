@@ -10,8 +10,8 @@ export function createAntigravity({guardRisky=async()=>{},exe,env,spawn,kill,abo
   const {runs,allow,inside,hidden,chatAll}=share;let known={at:0,models:[],names:{},signedIn:null},asking=null,left={at:0,lines:[]},measuring=null;
   const clean=()=>Object.fromEntries(Object.entries(env()).filter(([k])=>!/^(TANDEM_|HARNESS_|CLAUDE)|_API_KEY$|_TOKEN$/i.test(k)));
   function open(cwd,dirs=[]){
-    const p=spawn(exe(),['acp',...dirs.flatMap(d=>['--add-dir',d])],{cwd,env:clean(),windowsHide:true}),waits=new Map(),on={};let n=0;
-    const put=o=>{if(p.stdin.writable)p.stdin.write(JSON.stringify({jsonrpc:'2.0',...o})+'\n')},fail=m=>{for(const [,no] of waits.values())no(Error(m));waits.clear();on.end?.(m)};
+    const p=spawn(exe(),['acp',...dirs.flatMap(d=>['--add-dir',d])],{cwd,env:clean(),windowsHide:true}),waits=new Map(),on={};let n=0,dead='';
+    const put=o=>{if(p.stdin.writable)p.stdin.write(JSON.stringify({jsonrpc:'2.0',...o})+'\n')},fail=m=>{dead||=m;for(const [,no] of waits.values())no(Error(m));waits.clear();on.end?.(m)};
     p.stdin.on('error',()=>{});p.stderr.resume();p.on('error',()=>fail('Could not start Antigravity.'));p.on('close',()=>fail('Antigravity stopped early.'));
     readline.createInterface({input:p.stdout}).on('line',l=>{
       let o;try{o=JSON.parse(l)}catch{return}
@@ -21,7 +21,7 @@ export function createAntigravity({guardRisky=async()=>{},exe,env,spawn,kill,abo
       if(o.method==='session/request_permission'&&on.ask)return on.ask(o.params||{}).catch(()=>false).then(yes=>{const c=o.params?.options?.find(x=>x.kind===(yes?'allow_once':'reject_once'));put({id:o.id,result:{outcome:c?{outcome:'selected',optionId:c.optionId}:{outcome:'cancelled'}}})});
       put({id:o.id,error:{code:-32601,message:'Not available.'}});
     });
-    return {p,on,call:(method,params)=>new Promise((ok,no)=>{waits.set(++n,[ok,no]);put({id:n,method,params})}),
+    return {p,on,call:(method,params)=>new Promise((ok,no)=>{if(dead)return no(Error(dead));waits.set(++n,[ok,no]);put({id:n,method,params})}),
       hello(){return this.call('initialize',{protocolVersion:1,clientCapabilities:{fs:{readTextFile:false,writeTextFile:false},terminal:false},clientInfo:{name:'tandem',version:'1'}})}};
   }
   // Pickers can be a flat list or a list of groups.
@@ -59,7 +59,8 @@ export function createAntigravity({guardRisky=async()=>{},exe,env,spawn,kill,abo
     if([cwd,...(b.more||[]).map(f=>f.path)].some(d=>BRINGS.some(n=>fs.existsSync(path.join(d,'.agents',n)))))return json({error:'This project has its own Antigravity hooks or servers (.agents folder). They start programs without asking, so Tandem does not open it with Antigravity.'},409);
     const more=b.more||[],model=String(b.model||'').replace(/^antigravity:/,'');let c;try{c=open(cwd,more.map(f=>f.path))}catch{return json({error:'Could not start Antigravity.'},500)}
     res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
-    const reach=mode!=='read',link=reach||b.kids?await share.bridge?.(cwd,{kids:b.kids,links:reach}):null,server=(name,s)=>({name,command:s.command,args:s.args,env:Object.entries(s.env).map(([name,value])=>({name,value}))}),servers=[...(link?[server('connectors',link)]:[]),...(b.pcUse?[server(PC,b.pcUse.server)]:[])];
+    const reach=mode!=='read';let link=null;if(reach||b.kids)try{link=await share.bridge?.(cwd,{kids:b.kids,links:reach})||null}catch{kill(c.p);const m='The connectors could not start. Try again.';if(!res.destroyed){res.write('data: '+JSON.stringify({error:m})+'\n\n');res.end()}return}
+    const server=(name,s)=>({name,command:s.command,args:s.args,env:Object.entries(s.env).map(([name,value])=>({name,value}))}),servers=[...(link?[server('connectors',link)]:[]),...(b.pcUse?[server(PC,b.pcUse.server)]:[])];
     const key=randomBytes(24).toString('hex'),send=o=>{if(!res.writableEnded&&!res.destroyed)res.write('data: '+JSON.stringify(o)+'\n\n')};
     let heard=Date.now();const slow=setInterval(()=>{if(Date.now()-heard>40000&&!b.kids?.busy()&&![...run.gates.values()].some(g=>!g.value)){heard=Date.now();send({note:'Still waiting for Antigravity.'})}},5000);slow.unref();
     const run={kid:!!b.kid,id:randomBytes(8).toString('hex'),chat:String(b.chat||''),mode,cwd,gates:new Map(),over:false,send};link?.gated(run);b.kids?.wire({send});runs.set(key,run);send({run:run.id,...(b.before?{before:b.before}:{})});

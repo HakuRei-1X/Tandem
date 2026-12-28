@@ -1,6 +1,10 @@
 {
-  "for": "1.8.21",
+  "for": "1.8.22",
   "items": [
+    "Checking a page for bugs never deletes anything on the page’s own server.",
+    "Going back to an older version also saves files your project now leaves out, so Undo brings everything back.",
+    "Removing a project copy asks first when it holds files that Versions leaves out.",
+    "Memory: a note for one project no longer removes one that counts everywhere.",
     "AIs find the Python that is installed, not the one that only opens the Microsoft Store.",
     "The Stop button ends PC control at once, also in the middle of typing.",
     "An AI that may change files makes folders, copies and renames without asking, as long as nothing is replaced.",

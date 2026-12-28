@@ -28,16 +28,17 @@ const HASH = /^[0-9a-f]{40}$/;
 const dirFor = cwd => path.join(STORE, crypto.createHash('sha1').update(path.resolve(cwd).toLowerCase()).digest('hex').slice(0, 16) + '.git');
 function git(cwd, args, timeout = 60000) {
   return new Promise(res => {
-    let out = '', err = '', p;
+    let out = '', err = '', p; const list = args.includes('-z');
     try {
       p = spawn('git', ['--git-dir', dirFor(cwd), '--work-tree', cwd, '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', '-c', 'core.longpaths=true',
         '-c', 'core.quotepath=false', '-c', 'user.name=Tandem', '-c', 'user.email=tandem@localhost', '-c', 'commit.gpgsign=false', ...args], { cwd, windowsHide: true });
     } catch (e) { return res({ code: -1, out: '', err: e.message }); }
     const t = setTimeout(() => { err += ' timed out'; p.kill(); }, timeout);
+    p.stdout.setEncoding('utf8'); p.stderr.setEncoding('utf8'); // A letter with an accent can arrive in two pieces.
     p.stdout.on('data', d => { if (out.length < 64 << 20) out += d; });
     p.stderr.on('data', d => { if (err.length < 20000) err += d; });
     p.on('error', e => { clearTimeout(t); res({ code: -1, out: '', err: e.message }); });
-    p.on('close', code => { clearTimeout(t); res({ code: err.endsWith('timed out') ? -1 : code, out: out.trim(), err: err.trim() }); });
+    p.on('close', code => { clearTimeout(t); res({ code: err.endsWith('timed out') ? -1 : code, out: list ? out : out.trim(), err: err.trim() }); });
   });
 }
 // One git job at a time per folder.
@@ -106,6 +107,22 @@ export const copies = cwd => big.list(idOf(cwd));
 export const putBack = (cwd, id) => queued(cwd, async () => { await big.keep(idOf(cwd), path.resolve(cwd), '').catch(() => {}); return big.put(idOf(cwd), path.resolve(cwd), String(id)); });
 export const keepNow = cwd => on ? queued(cwd, () => ready(cwd) ? big.keep(idOf(cwd), path.resolve(cwd), '') : { error: 'Choose a project folder, not a whole drive.' }) : { error: 'Rewind checkpoints are off. Turn them on in Permissions > All models.' };
 
+async function alsoSave(cwd, hash, undo) {
+  const names = async h => { const r = await git(cwd, ['ls-tree', '-r', '-z', '--name-only', h], 120000); if (r.code !== 0) throw Error(r.err); return r.out.split('\0').filter(Boolean); };
+  const [then, now] = await Promise.all([names(hash), names(undo)]), have = new Set(now.map(f => f.toLowerCase()));
+  // The file itself, or a file that sits where one of its folders has to be.
+  const at = new Map(), kind = p => { if (!at.has(p)) at.set(p, fs.lstatSync(path.join(cwd, p), { throwIfNoEntry: false })); return at.get(p); };
+  const lost = [...new Set(then.flatMap(f => {
+    if (have.has(f.toLowerCase())) return [];
+    const parts = f.split('/'); for (let i = 1; i < parts.length; i++) { const p = parts.slice(0, i).join('/'), s = kind(p); if (!s) return []; if (!s.isDirectory()) return have.has(p.toLowerCase()) ? [] : [p]; }
+    return kind(f) ? [f] : [];
+  }))];
+  if (!lost.length) return undo;
+  for (let i = 0; i < lost.length; i += 50) { const r = await git(cwd, ['--literal-pathspecs', 'add', '-f', '--', ...lost.slice(i, i + 50)], 120000); if (r.code !== 0) throw Error(r.err); }
+  if ((await git(cwd, ['commit', '-q', '--allow-empty', '--no-verify', '-m', 'before rewind'])).code !== 0) throw Error('commit');
+  const h = (await git(cwd, ['rev-parse', 'HEAD'])).out; if (!HASH.test(h)) throw Error('commit'); return h;
+}
+
 // Put every file back as it was at `hash`. Files created after it are deleted; excluded folders are left alone.
 // Resolves to {ok, undo, error}; undo is a snapshot taken just before, so the rewind itself can be undone.
 export const restore = (cwd, hash) => queued(cwd, async () => {
@@ -113,6 +130,8 @@ export const restore = (cwd, hash) => queued(cwd, async () => {
   if (!ready(cwd)) return { ok: false, error: 'Checkpoints are off for this folder (' + (skip.get(cwd) || 'missing') + ').' };
   if ((await git(cwd, ['cat-file', '-e', hash + '^{commit}'])).code !== 0) return { ok: false, error: 'That checkpoint no longer exists.' };
   let undo; try { undo = await commit(cwd, 'before rewind', true); } catch (e) { return { ok: false, error: 'A file could not be saved first, so nothing was changed. Close the program that uses it, then try again. ' + e.message.slice(0, 200) }; }
+  // Files the project leaves out now, but that were part of it at `hash`, would be written over: save them too.
+  if (undo) try { undo = await alsoSave(cwd, hash, undo); } catch { return { ok: false, error: 'A file that would be written over could not be saved first, so nothing was changed.' }; }
   await big.keep(idOf(cwd), path.resolve(cwd), undo).catch(() => {});
   if (!undo) return { ok: false, error: 'Could not save the current files first, so nothing was changed.' };
   const r = await git(cwd, ['reset', '-q', '--hard', hash], 120000);

@@ -30,17 +30,21 @@ export function createMcp({file,dpapi,spawn,kill,env,tmp=path.join(os.tmpdir(),'
       const id=note?0:++n;
       const r=await fetch(x.url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(ms),headers:{'content-type':'application/json',accept:'application/json, text/event-stream','mcp-protocol-version':'2025-06-18',...(session?{'mcp-session-id':session}:{}),...keysOf(x)},body:JSON.stringify({jsonrpc:'2.0',...(note?{}:{id}),method,params})}).catch(e=>{throw Error(e.name==='TimeoutError'?'It did not answer in time.':'Could not reach that address.')});
       if(r.status===401||r.status===403)throw Error('It wants a key. Add one named Authorization, with the value Bearer and then your key.');if(!r.ok)throw Error('It answered '+r.status+'.');session=r.headers.get('mcp-session-id')||session;if(note){await r.body?.cancel();return}
-      const s=await r.text(),l=/event-stream/.test(r.headers.get('content-type')||'')?s.split('\n').filter(l=>l.startsWith('data:')).map(l=>l.slice(5)):[s];for(const j of l){let o;try{o=JSON.parse(j)}catch{continue}if(o.id===id){if(o.error)throw Error(line(o.error.message));return o.result}}throw Error('It sent an unexpected answer.')};
+      const mine=j=>{let o;try{o=JSON.parse(j)}catch{return}if(o?.id!==id)return;if(o.error)throw Error(line(o.error.message));return {is:o.result}};
+      if(!/event-stream/.test(r.headers.get('content-type')||'')){const o=mine(await r.text());if(o)return o.is;throw Error('It sent an unexpected answer.')}
+      // Some keep the stream open after the answer, so it is read as it comes.
+      const from=r.body.getReader(),say=new TextDecoder();let s='';
+      try{for(;;){const {done,value}=await from.read().catch(()=>{throw Error('It did not answer in time.')});s+=done?say.decode()+'\n':say.decode(value,{stream:true});let i;while((i=s.indexOf('\n'))>=0){const l=s.slice(0,i);s=s.slice(i+1);if(l.startsWith('data:')){const o=mine(l.slice(5));if(o)return o.is}}if(done)throw Error('It sent an unexpected answer.')}}finally{from.cancel().catch(()=>{})}};
     await call('initialize',hello,30000);await call('notifications/initialized',undefined,30000,true);return {call,dead:'',close(){}};
   }
   const connect=x=>x.url?overHttp(x):overStdio(x);
   const toolsOf=async x=>{const c=await connect(x);try{const r=await c.call('tools/list',{});return (r?.tools||[]).filter(t=>/^[\w.-]{1,64}$/.test(t?.name||'')).slice(0,60).map(t=>({name:t.name,about:line(t.description,600),input:JSON.stringify(t.inputSchema||{}).length<20000&&t.inputSchema?.type==='object'?t.inputSchema:{type:'object',properties:{}}}))}finally{c.close()}};
   // Kept open for a few minutes, so the next call does not start the program again.
-  const open=new Map(),shut=n=>{const c=open.get(n);if(!c)return;open.delete(n);clearTimeout(c.t);c.at.then(c=>c.close(),()=>{})};
+  const open=new Map(),shut=(n,only)=>{const c=open.get(n);if(!c||only&&c!==only)return;open.delete(n);clearTimeout(c.t);c.at.then(c=>c.close(),()=>{})};
   async function use(name,tool,args,cwd){
     const x=live().find(x=>x.name===name);if(!x||!x.tools?.some(t=>t.name===tool))throw Error('That connector is not available.');
-    let c=open.get(name);if(c&&(await c.at.catch(()=>({dead:'x'}))).dead){shut(name);c=null}if(!c){c={at:connect(x)};open.set(name,c);c.at.catch(()=>open.delete(name))}
-    clearTimeout(c.t);c.t=setTimeout(()=>shut(name),300000);c.t.unref?.();const r=await(await c.at).call('tools/call',{name:tool,arguments:own(x)?{...args,project:cwd}:args||{}},180000);
+    let c=open.get(name);if(c&&(await c.at.catch(()=>({dead:'x'}))).dead){shut(name);c=null}if(!c){const fresh=c={at:connect(x)};open.set(name,c);c.at.catch(()=>{clearTimeout(fresh.t);if(open.get(name)===fresh)open.delete(name)})}
+    const held=c;clearTimeout(c.t);c.t=setTimeout(()=>shut(name,held),300000);c.t.unref?.();const r=await(await c.at).call('tools/call',{name:tool,arguments:own(x)?{...args,project:cwd}:args||{}},180000);
     const s=(r?.content||[]).map(p=>p.type==='text'?p.text:p.type==='resource'?p.resource?.text||p.resource?.uri||'':'['+p.type+']').join('\n')||JSON.stringify(r?.structuredContent??'');return {text:(r?.isError?'Error: ':'')+(s.length>40000?s.slice(0,40000)+'\n[The rest was left out]':s)};
   }
   const find=n=>{const x=list.find(x=>x.name===n);if(!x)throw Error('That connector is gone.');return x};

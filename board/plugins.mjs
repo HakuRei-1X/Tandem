@@ -30,8 +30,8 @@ export function createPlugins({spawn,kill,cfg,env,cwd}){
   // How much of the limits is used. Free: Codex asks its own server, no model runs.
   const limits=()=>queue(()=>codex(c=>c('account/rateLimits/read'),20000));
   async function look(){
-    const rows=[],fails=[];offers.clear();
-    const add=x=>{offers.set(x.agents[0]+':'+x.id,x);const {at,...show}=x;rows.push(show)};
+    const rows=[],fails=[],found=new Map();
+    const add=x=>{found.set(x.agents[0]+':'+x.id,x);const {at,...show}=x;rows.push(show)};
     await Promise.all([queue(()=>codex(c=>c('plugin/list',{marketplaceKinds:['local']}),20000)).then(async r=>{for(const m of r.marketplaces||[])for(const p of m.plugins||[]){
       if(p.installed||p.installPolicy!=='AVAILABLE'||p.availability!=='AVAILABLE'||!ID.test(p.id))continue;const u=p.interface||{},root=p.source?.path;
       add({id:p.id,agents:['codex'],name:clean(p.name,120),title:clean(u.displayName,80)||nice(clean(p.name,80)),description:clean(u.shortDescription||u.longDescription,240),long:clean(u.longDescription,900),publisher:clean(u.developerName,80),category:clean(u.category,40),image:(root&&await fileArt(root,u.logo||u.composerIcon))||webArt(u.logoUrlDark||u.logoUrl),from:clean(m.interface?.displayName,80)||clean(m.name,80),at:{marketplacePath:m.path||undefined,remoteMarketplaceName:m.path?undefined:m.name,pluginName:p.name}});
@@ -41,7 +41,9 @@ export function createPlugins({spawn,kill,cfg,env,cwd}){
       const all=(j.available||[]).filter(p=>ID.test(p.pluginId)&&!have.has(p.name)).sort((a,b)=>(b.installCount||0)-(a.installCount||0)),own=p=>p.marketplaceName==='claude-plugins-official',names=new Set();
       for(const p of [...all.filter(own),...all.filter(p=>!own(p)).slice(0,700)]){if(names.has(p.name))continue;names.add(p.name);const src=p.source?.url||p.source?.repo||'';add({id:p.pluginId,agents:['claude'],name:clean(p.name,120),title:clean(p.displayName,80)||nice(clean(p.name,80)),description:clean(p.description,240),long:p.description?.length>240?clean(p.description,900):undefined,publisher:clean(p.author?.name,80),category:clean(p.category,40),installs:p.installCount||0,from:own(p)?'Claude official':'Claude directory',source:/^https:\/\//.test(src)?clean(src,200):''})}
     }).catch(e=>fails.push('Claude Code: '+why(e)))]);
-    if(rows.length){more={list:rows,fails};moreAt=Date.now()}return {list:rows,fails};
+    // Without an answer the last list stays, and what is in it can still be added.
+    for(const [a,name] of [['codex','Codex: '],['claude','Claude Code: ']])if(fails.some(f=>f.startsWith(name)))for(const [k,v] of offers)if(k.startsWith(a+':')){found.set(k,v);const {at,...show}=v;rows.push(show)}
+    if(rows.length){offers.clear();for(const [k,v] of found)offers.set(k,v);more={list:rows,fails};moreAt=Date.now()}return {list:rows,fails};
   }
   async function act(b){
     if(b.action==='known'){await known();return {ok:true}}
@@ -52,7 +54,7 @@ export function createPlugins({spawn,kill,cfg,env,cwd}){
       const x=offers.get(agent+':'+id);if(!x)throw Error('Look for plugins again, then add it.');
       if(agent==='codex'){const r=await queue(()=>codex(c=>c('plugin/install',x.at),120000));open=(r.appsNeedingAuth||[]).filter(a=>/^https:\/\/(chatgpt\.com|[\w.-]+\.openai\.com)\//.test(a.installUrl||'')).map(a=>({name:clean(a.name,80),url:a.installUrl}))}
       else await queue(()=>claude(['install',id,'--scope','user'],180000));
-      more&&(more.list=more.list.filter(y=>!(y.id===id&&y.agents[0]===agent)));
+      offers.delete(agent+':'+id);more&&(more.list=more.list.filter(y=>!(y.id===id&&y.agents[0]===agent)));
     }else{
       const has=(await catalog()).find(i=>i.kind==='Plugin'&&i.ids?.[agent]===id);if(!has)throw Error('That plugin is not installed any more.');
       if(agent==='claude'&&has.account)throw Error('This one comes from your Claude account. Change it at claude.ai.');
