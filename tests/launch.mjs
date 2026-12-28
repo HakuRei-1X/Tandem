@@ -33,7 +33,7 @@ export async function start({port=48821,from=process.env.TFROM||PAD,ui='',files=
   const child=spawn(process.execPath,['--import',pathToFileURL(path.join(HERE,'quiet.mjs')).href,path.join(root,'board','server.mjs'),'--no-window'],{cwd:root,env,stdio:['ignore',log,log],windowsHide:true});
   const base='http://127.0.0.1:'+port,headers={'content-type':'application/json','x-board':'board','x-tandem-desktop':'desktop','x-tandem-session':session};
   const readLog=()=>fs.readFileSync(path.join(run,'server.log'),'utf8');
-  const raw=(url,body,opt={})=>fetch(base+url,{method:'POST',headers,body:JSON.stringify(body||{}),...opt});
+  const raw=(url,body,opt={})=>fetch(base+url,{method:'POST',headers,body:JSON.stringify(body||{}),...opt}).catch(e=>{throw e.cause?Error(e.message+': '+url+' '+(e.cause.code||e.cause.message)+' | server ended: '+child.exitCode+' | '+readLog().slice(-300)):e});
   const post=async(url,body)=>{const r=await raw(url,body);return {status:r.status,...await r.json().catch(()=>({}))}};
   const sse=async(url,body)=>{const r=await raw(url,body);if(!r.headers.get('content-type')?.includes('event-stream'))return {status:r.status,...await r.json().catch(()=>({})),events:[]};
     const events=(await r.text()).split('\n\n').filter(Boolean).map(x=>JSON.parse(x.replace(/^data:\s*/,'')));return {status:r.status,events}};

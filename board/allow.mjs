@@ -92,12 +92,12 @@ const away=where=>where.startsWith('..')||path.isAbsolute(where);
 export function createAllow(file){
   let all={};try{const v=JSON.parse(fs.readFileSync(file,'utf8'));if(v&&typeof v==='object')all=v}catch{}
   const key=cwd=>path.resolve(cwd).toLowerCase(),word=(where,text)=>where+'\n'+text;
-  const save=()=>{try{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify(all,null,1));fs.renameSync(file+'.tmp',file)}catch{}};
+  const save=off=>{try{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify(all,null,1));fs.renameSync(file+'.tmp',file)}catch(e){if(off)throw Error('It is off now, but Windows did not let Tandem save that, so it could come back after a restart. Try again. ('+(e.code||e.message)+')')}};
   const jobs=new Set(); // Chats whose running work may use every command until it is done. Never saved here.
   const of=cwd=>Object.hasOwn(all,key(cwd))?all[key(cwd)]:{programs:[],exact:[]};
   return {
     // false: ask. true: only risky ones ask. 'all': nothing asks.
-    every(on){if(typeof on==='boolean'||on==='all'){if(on)all['*']={every:on};else delete all['*'];save()}const v=all['*']?.every;return v==='all'?v:v===true},
+    every(on){if(typeof on==='boolean'||on==='all'){if(on)all['*']={every:on};else delete all['*'];save(!on)}const v=all['*']?.every;return v==='all'?v:v===true},
     job(chat,on){if(!chat)return false;if(on===true)jobs.add(chat);else if(on===false)jobs.delete(chat);return jobs.has(chat)},
     jobs(off){if(off)jobs.clear();return jobs.size>0},
     // Nothing asks: you chose that for everything, or for the work in this chat.
@@ -108,7 +108,7 @@ export function createAllow(file){
     add(cwd,where,text){const o=this.offer(cwd,text,where);if(!o)return false;const r=structuredClone(of(cwd));if(o.programs)r.programs=[...new Set([...r.programs,...o.programs])].slice(-60);else r.exact=[...new Set([...r.exact,word(where,text)])].slice(-60);all[key(cwd)]=r;save();return true},
     list(cwd,remove){
       if(!cwd)return [];const r=of(cwd);
-      if(typeof remove==='string'&&Object.hasOwn(all,key(cwd))){r.programs=r.programs.filter(p=>'p:'+p!==remove);r.exact=r.exact.filter(e=>'e:'+e!==remove);if(!r.programs.length&&!r.exact.length)delete all[key(cwd)];save()}
+      if(typeof remove==='string'){r.programs=r.programs.filter(p=>'p:'+p!==remove);r.exact=r.exact.filter(e=>'e:'+e!==remove);if(!r.programs.length&&!r.exact.length)delete all[key(cwd)];save(true)} // Also when it is gone here already: the last try may not have been saved.
       return [...r.programs.map(p=>({id:'p:'+p,text:p,where:'',program:true})),...r.exact.map(e=>{const [where,...t]=e.split('\n');return {id:'e:'+e,where,text:t.join('\n')}})];
     }
   };

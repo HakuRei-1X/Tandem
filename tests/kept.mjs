@@ -20,7 +20,7 @@ try{
   const back=await E("({w:localStorage.wallpaper,v:localStorage.wallVisibility,s:"+style+",l:localStorage.cxLayout})");
   ok(back.w==='workshop/123'&&back.v==='70'&&back.s.font==='Georgia'&&back.s.accent==='#ff8800'&&back.l==='split','after losing everything, all choices are back',back);
   ok(/Georgia/.test(await E("getComputedStyle(document.body).fontFamily")),'and in use right away',await E("getComputedStyle(document.body).fontFamily"));
-  const again=await E(picture);ok(again&&JSON.stringify(again)===JSON.stringify(pic),'your picture is back too, unchanged',[pic,again]);
+  const again=await E(picture);ok(again&&JSON.stringify(again)===JSON.stringify(pic),'your picture is back too, unchanged',[pic,again,fs.existsSync(path.join(t.root,'board/kept-pictures/profileImages.json')),again?'':await new Promise(r=>setTimeout(r,3000)).then(()=>E(picture))]);
   await sl(5500);await E("localStorage.clear()");ok(await (async()=>{for(let k=0;k<40;k++){if(await E("localStorage.wallpaper==='workshop/123'"))return true;await sl(200)}return false})(),'emptied while open: put back');ok(read().items.wallpaper==='workshop/123','and the copy stays good');
   await E("localStorage.removeItem('wallpaper');localStorage.cxLayout='unified'");await until(()=>!read().items.wallpaper);await p.reload();await ready();await wipe();
   ok(await E("!localStorage.wallpaper&&localStorage.cxLayout==='unified'"),'what you removed yourself stays removed',await E("[localStorage.wallpaper,localStorage.cxLayout]"));

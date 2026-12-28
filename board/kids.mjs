@@ -53,6 +53,6 @@ export function createKids({name,start,show,most=3}){
       if(!calls.has(id)){const c={v:null};c.p=api.run(input).then(v=>c.v=v,e=>c.v='Error: '+e.message);calls.set(id,c)}
       const c=calls.get(id);let t;if(c.v===null)await Promise.race([c.p,new Promise(r=>t=setTimeout(r,20000))]);clearTimeout(t);if(c.v===null)return {wait:true};calls.delete(id);return {text:c.v};
     },
-    knows:id=>calls.has(id),stop(){if(over)return;for(const k of [...open.values()])k.stop('stopped');over=true;line.length=0}};
+    knows:id=>calls.has(id),stop(){if(over)return;over=true;line.length=0;for(const k of [...open.values()])k.stop('stopped')}};
   return api;
 }

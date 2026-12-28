@@ -47,11 +47,15 @@
       const details=Array.isArray(x.details)?x.details.map(str).filter(Boolean).join('\n'):str(x.details)||str(x.description)||str(x.instructions);
       const title=str(x.title)||str(x.name)||str(x.task)||cap(details,80);
       const files=(Array.isArray(x.files)?x.files:typeof x.files==='string'?x.files.split(','):[]).map(str).filter(Boolean).slice(0,30);
-      const after=(Array.isArray(x.after)?x.after:x.after==null?[]:[x.after]).map(Number).filter(n=>Number.isInteger(n)&&n>0&&n<=8);
+      const after=(Array.isArray(x.after)?x.after:x.after==null?[]:[x.after]).map(Number).filter(n=>Number.isInteger(n)&&n>0&&n<=12);
       const worker=str(x.worker)||str(x.builder);return title?{title:cap(title,200),details,files,...(after.length?{after}:{}),...(worker?{worker:worker.slice(0,80)}:{})}:null;
     }).filter(Boolean).slice(0,12);
+    // Two tasks that wait for each other would never start: the later one of such a pair stops waiting.
+    list.forEach((x,i)=>{if(!x.after)return;x.after=x.after.filter(n=>n-1!==i&&n<=list.length);for(const n of [...x.after])if(n-1>i&&needs(list,n-1,i))x.after=x.after.filter(y=>y!==n);if(!x.after.length)delete x.after});
     return list.length?list:null;
   }
+  // Does task a wait for task b, also by way of others?
+  function needs(tasks,a,b,seen=new Set()){if(seen.has(a))return false;seen.add(a);return (tasks[a]?.after||[]).some(n=>n-1===b||needs(tasks,n-1,b,seen))}
   // A tasks fence, or a plain JSON fence whose items look like tasks.
   const isTasks=f=>f.lang==='tasks'||(f.lang==='json'||!f.lang)&&/^\s*[\[{]/.test(f.body.join('\n'))&&/"(?:title|tasks)"\s*:/.test(f.body.join('\n'));
   function parseTasks(text){
@@ -59,26 +63,28 @@
     return [];
   }
   // Which tasks can run together: no shared files, nothing they depend on still open. A task without files runs alone.
-  const norm=f=>f.toLowerCase().replace(/\\/g,'/').replace(/^\.\//,'').replace(/\/+$/,'');
-  const clash=(a,b)=>!a.files.length||!b.files.length||a.files.some(x=>b.files.some(y=>{x=norm(x);y=norm(y);return x===y||x.startsWith(y+'/')||y.startsWith(x+'/')}));
+  const norm=f=>{const l=[];for(const x of f.toLowerCase().replace(/\\/g,'/').split('/'))if(x==='..'&&l.length&&l.at(-1)!=='..')l.pop();else if(x&&x!=='.')l.push(x);return l.join('/')};
+  const clash=(a,b)=>!a.files.length||!b.files.length||a.files.some(x=>b.files.some(y=>{x=norm(x);y=norm(y);return !x||!y||x===y||x.startsWith(y+'/')||y.startsWith(x+'/')}));
   // crew: workers; one full agent takes one task at a time, chat models take several.
   // task.give: the member the user chose. held: stopped tasks waiting for the user; what depends on them waits too.
   function wave(tasks,open,crew,turn=0,max=4,held=[]){
-    const pick=[],used=new Set(),left=[...open,...held];
+    const pick=[],used=new Set(),left=[...open,...held],waits=i=>(tasks[i].after||[]).some(n=>left.includes(n-1));
     for(const i of open){
       if(pick.length>=max)break;
       const x=tasks[i],before=left.filter(j=>j<i);
-      if((x.after||[]).some(n=>n-1<i&&left.includes(n-1))||before.some(j=>clash(tasks[j],x)))continue;
+      // An earlier task on the same files goes first, but not while it waits for others itself.
+      if(waits(i)||before.some(j=>clash(tasks[j],x)&&(held.includes(j)||!waits(j))&&!needs(tasks,j,i)))continue;
       if(x.give&&x.give.kind==='agent'&&used.has(x.give.id))continue;
       let who=x.give||null;for(let k=0;k<crew.length&&!who;k++){const c=crew[(turn+pick.length+k)%crew.length];if(c.kind!=='agent'||!used.has(c.id))who=c}
       if(!who)continue;used.add(who.id);pick.push({i,who});
     }
     return pick;
   }
-  const VERDICT=/^[\s>*_#-]*VERDICT[\s*_]*:[\s*_]*(PASS|FIX|FAIL|REJECT|NEEDS?[ _-]FIX)(?:ED|ES|S|URE)?\b[*_]*/i;
+  const VERDICT=/^[\s*_#-]*VERDICT[\s*_]*:[\s*_]*(PASS|FIX|FAIL|REJECT|NEEDS?[ _-]FIX)(?:ED|ES|S|URE)?\b[*_]*/i;
   function verdict(text){
-    let v='';for(const line of String(text??'').split('\n')){const m=line.match(VERDICT);if(m)v=/^pass$/i.test(m[1])?'pass':'fix'}
-    return v;
+    // A quoted or pasted verdict is not the verdict, unless there is no other.
+    let v='',other='',code=false;for(const line of String(text??'').split('\n')){if(/^\s*(```|~~~)/.test(line)){code=!code;continue}const quoted=/^\s*>/.test(line),m=line.replace(/^[\s>]+/,'').match(VERDICT);if(!m)continue;const is=/^pass$/i.test(m[1])?'pass':'fix';if(quoted||code)other=is;else v=is}
+    return v||other;
   }
   // done: the reply has ended, so a cut-off list is shown as far as it goes.
   function pretty(text,done){
@@ -359,9 +365,9 @@
   function why(x,p,tasks,i){
     if(p.stage==='wait')return 'Waiting for your OK on the plan';
     if(['stopped','failed'].includes(p.stage))return 'Not started';
-    const open=j=>['todo','now','held'].includes(tasks[j]?.state),need=(x.after||[]).filter(n=>n-1<i&&open(n-1));
+    const open=j=>['todo','now','held'].includes(tasks[j]?.state),need=(x.after||[]).filter(n=>open(n-1));
     if(need.length)return 'Starts after '+one(tasks[need[0]-1].title);
-    const j=tasks.findIndex((y,k)=>k<i&&open(k)&&clash({files:y.files||[]},{files:x.files||[]}));
+    const j=tasks.findIndex((y,k)=>k<i&&open(k)&&!needs(tasks,k,i)&&!(y.after||[]).some(n=>open(n-1))&&clash({files:y.files||[]},{files:x.files||[]}));
     if(j>=0)return (x.files||[]).length&&(tasks[j].files||[]).length?'Shares files with '+one(tasks[j].title):'Starts after '+one(tasks[j].title);
     return 'Waiting for a free worker';
   }

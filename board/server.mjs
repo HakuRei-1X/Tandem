@@ -2430,10 +2430,10 @@ const answerTo = async (req, res) => {
       }
       if(typeof b.trim==='boolean'){trimOn=b.trim;flushState()}
       if(typeof b.checkpoints==='boolean'){ckptOn=b.checkpoints;ckpt.setOn(ckptOn);flushState()}
-      if(b.clear){allowRules={};try{fs.writeFileSync(RULES_FILE,'{}');}catch{}}
+      if(b.clear){try{fs.writeFileSync(RULES_FILE,'{}');}catch(e){return json({error:'Could not save: '+e.message},500)}allowRules={}}
       else if(b.remove&&Object.hasOwn(allowRules,String(b.remove.key))){
-        const k=String(b.remove.key),left=allowRules[k].filter(x=>x!==b.remove.id);if(left.length)allowRules[k]=left;else delete allowRules[k];
-        try{fs.writeFileSync(RULES_FILE,JSON.stringify(allowRules,null,1));}catch(e){return json({error:'Could not save: '+e.message},500)}
+        const k=String(b.remove.key),next={...allowRules},left=next[k].filter(x=>x!==b.remove.id);if(left.length)next[k]=left;else delete next[k];
+        try{fs.writeFileSync(RULES_FILE,JSON.stringify(next,null,1));allowRules=next;}catch(e){return json({error:'Could not save: '+e.message},500)}
       }
       if(b.sessionOff){harness.session(true);for(const a of Object.values(agents)){if(a.run)a.run.every=false;a.everyIn=null;emitAgent(a)}}
       return json({rules:allowRules,trim:trimOn,checkpoints:ckptOn,every:harness.every(),session:anyEvery()});

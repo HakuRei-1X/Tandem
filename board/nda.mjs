@@ -6,9 +6,11 @@ const real=p=>{let q=path.resolve(p);const rest=[];for(;;){try{return path.join(
 const inside=(root,p)=>{const a=root.toLowerCase(),b=p.toLowerCase();return a===b||b.startsWith(a.endsWith(path.sep)?a:a+path.sep)};
 export function createNda(file=FILE){
   let list=[],broken=false,at=-1;
-  function load(){let t=0;try{t=fs.statSync(file).mtimeMs}catch{list=[];broken=false;at=-1;return}if(t===at)return;at=t;try{const v=JSON.parse(fs.readFileSync(file,'utf8'));if(!Array.isArray(v))throw 0;list=v.filter(x=>typeof x?.cwd==='string'&&path.isAbsolute(x.cwd)).map(x=>({cwd:x.cwd,ok:(Array.isArray(x.ok)?x.ok:[]).filter(k=>typeof k==='string')}));broken=false}catch{broken=true}}
+  // A file that is there but cannot be read still protects.
+  function load(){let t=0;try{t=fs.statSync(file).mtimeMs}catch(e){at=-1;if(e.code==='ENOENT'){list=[];broken=false}else broken=true;return}if(t===at)return;at=t;try{const v=JSON.parse(fs.readFileSync(file,'utf8'));if(!Array.isArray(v))throw 0;list=v.filter(x=>typeof x?.cwd==='string'&&path.isAbsolute(x.cwd)).map(x=>({cwd:x.cwd,ok:(Array.isArray(x.ok)?x.ok:[]).filter(k=>typeof k==='string')}));broken=false}catch{broken=true}}
   const save=l=>{fs.writeFileSync(file+'.tmp',JSON.stringify(l));fs.renameSync(file+'.tmp',file);at=-1};
-  const find=cwd=>{load();if(!cwd||typeof cwd!=='string'||!path.isAbsolute(cwd))return null;if(broken)return {cwd,ok:[],broken:true};const spots=[path.resolve(cwd),real(cwd)];return list.find(x=>[path.resolve(x.cwd),real(x.cwd)].some(r=>spots.some(s=>inside(r,s))))||null};
+  const find=cwd=>{load();if(!cwd||typeof cwd!=='string'||!path.isAbsolute(cwd))return null;if(broken)return {cwd,ok:[],broken:true};const spots=[path.resolve(cwd),real(cwd)];// The folder closest to this one decides.
+    return list.filter(x=>[path.resolve(x.cwd),real(x.cwd)].some(r=>spots.some(s=>inside(r,s)))).sort((a,b)=>real(b.cwd).length-real(a.cwd).length)[0]||null};
   // who: 'local', 'claude', 'codex', or a connected service such as 'openrouter'. '' when it may go on.
   function refuse(cwd,who,model=''){
     const x=find(cwd);if(!x)return '';

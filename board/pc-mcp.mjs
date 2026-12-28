@@ -22,7 +22,8 @@ const BLOCKED = /^(\w*tandem\w*|\w*orbitry|agentboard|consent|credentialuibroker
 let helper, ready, screen = { w: 1, h: 1 }, pending = [], buf = '', killed = false;
 function startHelper() {
   helper = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(HERE, 'pc-helper.ps1')], { windowsHide: true });
-  helper.on('error', () => {}); helper.stdin.on('error', () => {}); // Its end is handled below.
+  const mine = helper, over = () => { if (helper !== mine) return; helper = null; buf = ''; for (const p of pending.splice(0)) p.rej(new Error('Computer-use helper stopped.')); };
+  helper.on('error', over); helper.stdin?.on('error', () => {}); // It may never have started.
   ready = new Promise((res, rej) => {
     pending.push({ res: r => { screen = { w: r.w, h: r.h }; res(); }, rej });
   });
@@ -41,11 +42,12 @@ function startHelper() {
       const p = pending.shift(); if (p) p.res(r);
     }
   });
-  helper.on('exit', () => { for (const p of pending.splice(0)) p.rej(new Error('Computer-use helper stopped.')); helper = null; });
+  helper.on('exit', over);
+  ready.catch(() => {}); // Whoever asked hears it.
 }
 function call(cmd) {
   if (!helper) startHelper();
-  return ready.then(() => new Promise((res, rej) => { pending.push({ res, rej }); helper.stdin.write(JSON.stringify(cmd) + '\n'); }));
+  return ready.then(() => new Promise((res, rej) => { if (!helper) return rej(new Error('Computer-use helper stopped.')); pending.push({ res, rej }); helper.stdin.write(JSON.stringify(cmd) + '\n'); }));
 }
 
 // Glow: a pulsing border in the Tandem wallpaper color while the agent is acting (like Claude's own computer use).
@@ -220,7 +222,8 @@ async function run(name, a) {
     case 'move': await act(name, { op: 'move', x: X(a.x), y: Y(a.y) }, `move ${a.x},${a.y}`); break;
     case 'drag': await act(name, { op: 'drag', x: X(a.x), y: Y(a.y), x2: X(a.x2), y2: Y(a.y2) }, `drag ${a.x},${a.y} -> ${a.x2},${a.y2}`); break;
     case 'scroll': await act(name, { op: 'scroll', x: X(a.x), y: Y(a.y), clicks: Math.max(-30, Math.min(30, Math.round(a.clicks))), horizontal: !!a.horizontal }, `scroll ${a.clicks} at ${a.x},${a.y}`); break;
-    case 'type': { const t = String(a.text || '').slice(0, 2000); await act(name, { op: 'type', text: t }, `type ${t.length} chars`); break; }
+    case 'type': { const all = [...String(a.text || '')]; if (all.length > 20000) throw new Error('That is too long to type: at most 20,000 characters at once. Nothing was typed.');
+      for (let i = 0; i === 0 || i < all.length; i += 1500) { const t = all.slice(i, i + 1500).join(''); await act(name, { op: 'type', text: t }, `type ${t.length} chars`); } break; }
     case 'key': { const k = String(a.keys || '').slice(0, 40); await act(name, { op: 'key', keys: k }, `key ${k}`); break; }
     default: throw new Error('Unknown tool ' + name);
   }
@@ -229,7 +232,7 @@ async function run(name, a) {
 
 // Minimal MCP (JSON-RPC over stdio, newline-delimited).
 const out = m => process.stdout.write(JSON.stringify(m) + '\n');
-let inbuf = '';
+let inbuf = '', line1 = Promise.resolve(); // One at a time: two at once could mix up the monitors.
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', async d => {
   inbuf += d; let i;
@@ -243,8 +246,8 @@ process.stdin.on('data', async d => {
         instructions: 'Full control of the user\'s Windows PC. Take a screenshot first and after each step. Prefer find and click by name, use zoom for small text, and steps when you know the next few actions. Never enter passwords or payment details, never change security settings, and stop if the user presses Esc.' } });
       else if (m.method === 'tools/list') out({ jsonrpc: '2.0', id: m.id, result: { tools: TOOLS } });
       else if (m.method === 'tools/call') {
-        try { out({ jsonrpc: '2.0', id: m.id, result: { content: await run(m.params.name, m.params.arguments || {}) } }); }
-        catch (e) { out({ jsonrpc: '2.0', id: m.id, result: { isError: true, content: [{ type: 'text', text: String(e.message || e) }] } }); }
+        line1 = line1.then(async () => { try { out({ jsonrpc: '2.0', id: m.id, result: { content: await run(m.params.name, m.params.arguments || {}) } }); }
+        catch (e) { out({ jsonrpc: '2.0', id: m.id, result: { isError: true, content: [{ type: 'text', text: String(e.message || e) }] } }); } });
       }
       else if (m.method === 'ping') out({ jsonrpc: '2.0', id: m.id, result: {} });
       else out({ jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'Method not found' } });

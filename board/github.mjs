@@ -30,8 +30,9 @@ export function makeGitHub({root,board,run,get=fetch,tmp=os.tmpdir(),working=()=
     throw Object.assign(Error('GitHub allows only a few checks an hour, and they are used up. Try again '+(t?'after '+String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0'):'later')+'.'),{limited:true});
   }
   // The newest version by the address GitHub forwards to. This has no hourly limit, so it is asked first.
+  // A connection that does not come through is tried once more after 5 seconds, because the second one mostly does.
   async function newestTag(){
-    const r=await get(web+'/latest',{redirect:'manual',headers:{'user-agent':'Tandem'},signal:AbortSignal.timeout(15000)});await r.body?.cancel().catch(()=>{});
+    const once=()=>get(web+'/latest',{redirect:'manual',headers:{'user-agent':'Tandem'},signal:AbortSignal.timeout(5000)}),r=await once().catch(once);await r.body?.cancel().catch(()=>{});
     const t=/\/releases\/tag\/([^/?#]+)$/.exec(r.headers.get('location')||'')?.[1]||'';return VERSION.test(t)?t.replace(/^v/,''):'';
   }
   // Who published it, by the public feed. Good enough to show a note; installing always needs the full answer.

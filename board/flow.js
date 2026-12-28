@@ -7,8 +7,10 @@
   // A line that leads back to an earlier role is a loop: it only counts when a check asks for fixes.
   function graph(f){
     const nodes=f.nodes,has=new Set(nodes.map(n=>n.id)),links=f.links.filter(l=>has.has(l.a)&&has.has(l.b)&&l.a!==l.b).map(l=>({...l,back:false})),out=id=>links.filter(l=>l.a===id),state={};
-    const walk=id=>{state[id]=1;for(const l of out(id)){if(state[l.b]===1)l.back=true;else if(!state[l.b])walk(l.b)}state[id]=2};
-    for(const n of nodes)if(!links.some(l=>l.b===n.id))walk(n.id);for(const n of nodes)if(!state[n.id])walk(n.id);
+    const walk=id=>{state[id]=1;for(const l of out(id)){if(l.when==='fix')continue;if(state[l.b]===1)l.back=true;else if(!state[l.b])walk(l.b)}state[id]=2};
+    for(const n of nodes)if(!links.some(l=>l.b===n.id&&l.when!=='fix'))walk(n.id);for(const n of nodes)if(!state[n.id])walk(n.id);
+    // A "needs fixes" line leads back when its end comes before the check. The order of the roles must not matter for that.
+    const sure=links.filter(l=>l.when!=='fix'),leads=(a,b,seen=new Set())=>a===b||!seen.has(a)&&!!seen.add(a)&&sure.some(l=>l.a===a&&!l.back&&leads(l.b,b,seen));for(const l of links)if(l.when==='fix'){l.back=leads(l.b,l.a);sure.push(l)}
     const ins=id=>links.filter(l=>l.b===id&&!l.back),next=id=>links.filter(l=>l.a===id&&!l.back);
     const after=id=>{const s=new Set(),go=i=>{for(const l of next(i))if(!s.has(l.b)){s.add(l.b);go(l.b)}};go(id);return s};
     const level={},deep=id=>level[id]??=(level[id]=0,Math.max(0,...ins(id).map(l=>deep(l.a)+1)));nodes.forEach(n=>deep(n.id));

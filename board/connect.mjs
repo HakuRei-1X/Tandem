@@ -163,7 +163,7 @@ export function createConnect(file,dpapi){
       const name=existing?.name||String(b.name||'').trim().slice(0,60)||'Custom endpoint';
       let addr=existing?.base||'';
       if(!existing){
-        try{const u=new URL(String(b.base||'').trim());if(u.protocol!=='http:'&&u.protocol!=='https:')throw Error();addr=u.href.replace(/\/+$/,'')}
+        try{const u=new URL(String(b.base||'').trim());if(u.protocol!=='http:'&&u.protocol!=='https:')throw Error();if(u.username||u.password||u.search||u.hash)return {error:'Leave out what comes after ? and any name or password in the address. Put the key in the key field, where it is encrypted.'};addr=u.href.replace(/\/+$/,'')}
         catch{return {error:'Enter the full http(s) address of the server, like http://localhost:1234/v1'}}
         if(addr.length>300)return {error:'That address is too long.'};
       }
@@ -171,6 +171,7 @@ export function createConnect(file,dpapi){
       if(typed.length>500||/[^\x21-\x7e]/.test(typed))return {error:'That does not look like an API key.'};
       const key=typed||(existing?.enc?keyOf(id):'');
       const got=await models({id,name,base:addr,custom:true},'',key);
+      if(existing&&saved[id]!==existing)return {error:'This connection was changed or removed meanwhile. Look at it again.'};
       const manual=String(b.model||'').trim();
       if(manual.length>200||/[\x00-\x1f\x7f]/.test(manual))return {error:'That model name does not look right.'};
       const unlisted=got.noList||[404,405].includes(got.code); // The server answered; it just cannot list models.
@@ -180,7 +181,7 @@ export function createConnect(file,dpapi){
       let enc=existing?.enc||'';
       if(typed){enc=dpapi('protect',typed);if(!enc)return {error:'Windows could not encrypt the key, so it was not saved.'}}
       let nid=id;
-      if(!nid){nid='custom1';while(saved[nid])nid='custom'+(+nid.slice(6)+1)}
+      if(!nid){nid='custom'+Date.now();while(saved[nid])nid='custom'+(+nid.slice(6)+1)} // Never used twice: old chats must not reach another server.
       const set=Object.fromEntries(Object.entries(existing?.set||{}).filter(([m])=>list.includes(m)));
       saved[nid]={enc,name,base:addr,models:list,custom:true,info:got.info||existing?.info||{},set};
       if(typed)cache.set(nid,{enc,key:typed});
@@ -203,7 +204,7 @@ export function createConnect(file,dpapi){
       if(!key)return {error:'Paste your '+p.name+' key first.'};
       if(key.length>500||/[^\x21-\x7e]/.test(key))return {error:'That does not look like an API key.'};
       const region=p.regions?(p.regions.find(r=>r[0]===b.region)||p.regions[0])[0]:'';
-      const got=await models(p,region,key);if(got.error)return got;
+      const was=saved[p.id],got=await models(p,region,key);if(got.error)return got;if(saved[p.id]!==was)return {error:'This connection was changed or removed meanwhile. Look at it again.'};
       const enc=typed?dpapi('protect',key):saved[p.id].enc;if(!enc)return {error:'Windows could not encrypt the key, so it was not saved.'};
       saved[p.id]={enc,region,models:got.models,info:got.info||{},set:saved[p.id]?.set||{}};if(typed)cache.set(p.id,{enc,key});credits.delete(p.id);write();
       return {ok:true,providers:view()};
@@ -274,8 +275,8 @@ export function createConnect(file,dpapi){
   async function refresh(){
     let changed=false;
     await Promise.all(Object.keys(saved).map(async id=>{
-      const p=find(id);if(!p||p.fixed)return;const key=keyOf(id);if(!key&&!p.custom)return;
-      const got=await models(p,saved[id]?.region,key).catch(()=>({}));if(!got.models?.length||!saved[id])return;
+      const p=find(id),mine=saved[id];if(!p||p.fixed)return;const key=keyOf(id);if(!key&&!p.custom)return;
+      const got=await models(p,saved[id]?.region,key).catch(()=>({}));if(!got.models?.length||saved[id]!==mine)return; // Another key or account by now.
       const info={...saved[id].info,...got.info};if(JSON.stringify([saved[id].models,saved[id].info||{}])===JSON.stringify([got.models,info]))return;
       saved[id].models=got.models;saved[id].info=info;changed=true;
     }));

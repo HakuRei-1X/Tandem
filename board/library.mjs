@@ -38,7 +38,7 @@ async function scan(home){
   function add(info,agent){
     const id=info.kind+':'+info.name.toLowerCase();if(!info.name||entries.size>=600)return;
     if(!entries.has(id))entries.set(id,{...info,agents:[]});
-    const item=entries.get(id);if(!item.agents.includes(agent))item.agents.push(agent);
+    const item=entries.get(id);if(!item.agents.includes(agent))item.agents.push(agent);if(info.kind==='Skill')(item.from||={})[agent]??={folder:info.folder,plugin:info.plugin};
     for(const k of ['image','description','version','publisher','long','category','site'])if(!item[k])item[k]=info[k];if(info.ids)item.ids={...info.ids,...item.ids};if(info.off)item.off=[...new Set([...(item.off||[]),...info.off])];if(info.account)item.account=true;if(info.try?.length&&!item.try?.length)item.try=info.try;
     if(info.commands?.length>(item.commands?.length||0))item.commands=info.commands;if(info.tools?.length>(item.tools?.length||0))item.tools=info.tools;
   }
@@ -82,9 +82,9 @@ function dress(list){for(const x of extra||[]){const i=list.find(i=>i.ids?.codex
 // The line that really switches a plugin or skill on for one message, in the words of the program that has it.
 export async function pickNote(keys,agent,home){
   const all=await catalog(home),hit=[...new Set(Array.isArray(keys)?keys.slice(0,8):[])].map(k=>all.find(i=>i.kind+':'+i.name===k)).filter(i=>i?.agents.includes(agent)&&!i.off?.includes(agent));if(!hit.length)return '';
-  const t=x=>String(x).replace(/[\[\]()\r\n]/g,' ').trim(),full=s=>(s.plugin?s.plugin+':':'')+s.name;
-  if(agent==='codex')return '[The user picked these for this message: '+hit.map(i=>i.kind==='Plugin'?'[@'+t(i.title)+'](plugin://'+i.ids.codex+')':'[$'+t(full(i))+']('+path.join(i.folder,'SKILL.md').replaceAll('\\','/')+')').join(' ')+']\n\n';
-  return '[The user picked these for this message. Use them with your Skill tool: '+hit.map(i=>i.kind==='Plugin'?'the plugin '+t(i.title)+' ('+[...all.filter(s=>s.kind==='Skill'&&s.plugin===i.name).map(full),...i.commands.map(c=>i.name+':'+c.name)].slice(0,30).join(', ')+')':'the skill '+t(full(i))).join('; ')+']\n\n';
+  const t=x=>String(x).replace(/[\[\]()\r\n]/g,' ').trim(),own=s=>s.from?.[agent]||s,full=s=>(own(s).plugin?own(s).plugin+':':'')+s.name;
+  if(agent==='codex')return '[The user picked these for this message: '+hit.map(i=>i.kind==='Plugin'?'[@'+t(i.title)+'](plugin://'+i.ids.codex+')':'[$'+t(full(i))+']('+path.join(own(i).folder,'SKILL.md').replaceAll('\\','/')+')').join(' ')+']\n\n';
+  return '[The user picked these for this message. Use them with your Skill tool: '+hit.map(i=>i.kind==='Plugin'?'the plugin '+t(i.title)+' ('+[...all.filter(s=>s.kind==='Skill'&&s.agents.includes(agent)&&own(s).plugin===i.name).map(full),...i.commands.map(c=>i.name+':'+c.name)].slice(0,30).join(', ')+')':'the skill '+t(full(i))).join('; ')+']\n\n';
 }
 // Answers from what is known and looks again in the background when that is more than half a minute old.
 export async function catalog(home=os.homedir(),force=false){

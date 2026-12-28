@@ -148,7 +148,7 @@
       if(term.id&&term.home!==(t.cwd||'')){await ask('/shell',{action:'close',id:term.id});term.id='';term.last=null;term.out?.replaceChildren()}
       // After a cd in the terminal, a command of a reply still runs in the project.
       const flat=p=>String(p||'').replace(/[\\/]+/g,'/').replace(/\/$/,'').toLowerCase(),away=term.id&&!term.busy&&t.cwd&&term.cwd&&flat(term.cwd)!==flat(t.cwd);
-      await terminal(t,(away?"Set-Location -LiteralPath '"+t.cwd.replace(/'/g,"''")+"'\n":'')+code);
+      await terminal(t,(away?"Set-Location -LiteralPath '"+t.cwd.replace(/'/g,"''")+"' -ErrorAction Stop\n":'')+code);
     }finally{b.disabled=false}
   });
   const room=()=>{const f=K().feed;f.style.paddingBottom=term.box?term.box.offsetHeight+12+'px':'';f.scrollTop=f.scrollHeight};

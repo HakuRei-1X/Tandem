@@ -15,7 +15,7 @@ const css=()=>{for(const a of document.getAnimations()){if(a.timeline!==document
 addEventListener('animationend',e=>{if(e.isTrusted)e.stopImmediatePropagation()},true); // Said once, by the clock above.
 window.__film={async to(t){let guard=0;for(;;){let next=null;for(const [i,x] of timers)if(x.at<=t&&(!next||x.at<next[1].at))next=[i,x];if(!next||++guard>20000)break;const [i,x]=next;now=Math.max(now,x.at);if(x.every)x.at=now+x.every;else timers.delete(i);run(x.f,x.a);await null}
 now=t;const l=frames;frames=new Map();for(const f of l.values())run(f,[now]);await null;css();if(typeof window.seek==='function')await window.seek(t/1000);
-for(const v of document.querySelectorAll('video'))if(v.duration){const to=v.loop?t/1000%v.duration:Math.min(t/1000,v.duration);if(Math.abs(v.currentTime-to)>.001)await new Promise(ok=>{v.pause();v.onseeked=ok;v.currentTime=to})}},
+for(const v of document.querySelectorAll('video'))if(v.duration){const to=v.loop?t/1000%v.duration:Math.min(t/1000,v.duration);if(Math.abs(v.currentTime-to)>.001)await new Promise(ok=>{v.pause();v.addEventListener('seeked',ok,{once:true});v.currentTime=to})}},
 long(){let ms=0;for(const a of document.getAnimations()){const e=a.effect?.getComputedTiming().endTime;if(e!==Infinity)ms=Math.max(ms,+e||0)}return {said:+(window.duration||document.documentElement.dataset.duration||document.body?.dataset.duration)||0,css:ms/1000}}}})()`;
 const KEYS={Space:32,Enter:13,Escape:27,Tab:9,Backspace:8,Shift:16,ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40};
 // "0.5:Space,1:ArrowRight+0.8,2:click=Play,3:click=400x300,3:type=Rei" as steps in time. +0.8 holds the key that long.

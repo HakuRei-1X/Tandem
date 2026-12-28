@@ -24,5 +24,5 @@ fs.writeFileSync(path.join(c.cwd,'a.txt'),'from the copy');const main=g('branch'
 g('switch','-qc','side');W('b.txt','side');g('commit','-qam','side');g('switch','-q',main);W('b.txt','main');g('commit','-qam','main');g('merge','side');W('b.txt','my half finished merge');
 const r=await post({action:'back',dir:c.cwd});ok(!!r.error&&/middle of a merge/.test(r.error)&&R('b.txt')==='my half finished merge'&&g('rev-parse','-q','--verify','MERGE_HEAD').status===0,'a merge you are doing is left alone',[r,R('b.txt')]);
 g('add','-A');g('commit','-qm','merged');const r2=await post({action:'back',dir:c.cwd});ok(r2.ok&&R('a.txt')==='from the copy','and the copy comes back after it',r2);
-}catch(e){ok(false,'ran to the end',e.message)}
+}catch(e){ok(false,'ran to the end',e.message+' '+(e.cause?.code||e.cause?.message||'')+' '+String(e.stack).slice(0,300))}
 const real=p.errors.filter(e=>!/^Canceled: Canceled/.test(e));ok(!real.length,'no page errors',real);await p.close();await t.stop();console.log(n+' passed, '+bad+' failed');process.exit(bad?1:0);

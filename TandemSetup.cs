@@ -86,7 +86,7 @@ class Setup {
  static bool ClearOurs(string dir,string keep,System.Collections.Generic.HashSet<string> ours){
   bool yours=false;
   foreach(var d in Directory.GetDirectories(dir)){
-   if(!ours.Contains(Path.GetFileName(d))&&!IsLink(d)&&Directory.EnumerateFiles(d,"*",SearchOption.AllDirectories).Any()){ yours=true; continue; }
+   if(!ours.Contains(Path.GetFileName(dir)+"\\"+Path.GetFileName(d))&&!IsLink(d)&&Directory.EnumerateFiles(d,"*",SearchOption.AllDirectories).Any()){ yours=true; continue; }
    try { if(!IsLink(d)) Clear(d,keep); Directory.Delete(d); } catch {}
   }
   foreach(var f in Directory.GetFiles(dir)) if(!f.Equals(keep,StringComparison.OrdinalIgnoreCase)) try { if(!IsLink(f)) File.SetAttributes(f,FileAttributes.Normal); File.Delete(f); } catch {}
@@ -231,8 +231,9 @@ class Setup {
     }finally{
      // Files that were in the way in a folder without Tandem are yours, so they are kept.
      bool yours=whole&&!known&&Directory.Exists(old)&&Directory.EnumerateFiles(old,"*",SearchOption.AllDirectories).Any();
-     if(yours) Try("Keeping your files",()=>Directory.Move(old,Path.Combine(dir,"files-before-tandem-"+DateTime.Now.ToString("yyyyMMdd-HHmmss"))));
-     if(Directory.Exists(stage)&&(!Directory.Exists(old)||whole||!Directory.EnumerateFiles(old,"*",SearchOption.AllDirectories).Any())) try { Clear(stage,""); Directory.Delete(stage); } catch {}
+     bool safe=!yours||Try("Keeping your files",()=>Patient(()=>Directory.Move(old,Path.Combine(dir,"files-before-tandem-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")))));
+     if(!safe) Record("Your files from before are in "+old);
+     if(safe&&Directory.Exists(stage)&&(!Directory.Exists(old)||whole||!Directory.EnumerateFiles(old,"*",SearchOption.AllDirectories).Any())) try { Clear(stage,""); Directory.Delete(stage); } catch {}
     }
    }else{
     string temp=dir+".install-"+Guid.NewGuid().ToString("N");
@@ -289,8 +290,9 @@ class Setup {
    // Only what Tandem brought or made. Before 1.8.9 a first chat could work in this folder, so there may be projects of yours.
    string listed=Path.Combine(dir,Manifest);
    var mine=new System.Collections.Generic.HashSet<string>(new[]{"board","core","tandem-sync","orbitry-sync","board.cfg","session.txt","codex-thread.txt","commands.log","notes.txt","status.txt",Manifest,"Tandem.exe","Orbitry.exe","node.exe","orbitry-scene.dll"},StringComparer.OrdinalIgnoreCase);
-   var inside=new System.Collections.Generic.HashSet<string>(Data,StringComparer.OrdinalIgnoreCase);inside.Add("target");
-   if(File.Exists(listed)) foreach(var rel in File.ReadAllLines(listed)){ var p=rel.Split('\\'); mine.Add(p[0]); if(p.Length>2) inside.Add(p[1]); }
+   // The names count only in the folder they belong to: a project of yours in core\memory is not board\memory.
+   var inside=new System.Collections.Generic.HashSet<string>(Data.Select(x=>"board\\"+x),StringComparer.OrdinalIgnoreCase);
+   if(File.Exists(listed)) foreach(var rel in File.ReadAllLines(listed)){ var p=rel.Split('\\'); mine.Add(p[0]); if(p.Length>2) inside.Add(p[0]+"\\"+p[1]); }
    foreach(var d in Directory.GetDirectories(dir)) if(mine.Contains(Path.GetFileName(d))) try { if(!IsLink(d)&&ClearOurs(d,self,inside)){ left=true; continue; } Directory.Delete(d); } catch {}
    foreach(var f in Directory.GetFiles(dir)) if(mine.Contains(Path.GetFileName(f))&&!f.Equals(self,StringComparison.OrdinalIgnoreCase)) try { if(!IsLink(f)) File.SetAttributes(f,FileAttributes.Normal); File.Delete(f); } catch {}
    left|=Directory.EnumerateFileSystemEntries(dir).Any(x=>!x.Equals(self,StringComparison.OrdinalIgnoreCase)&&!mine.Contains(Path.GetFileName(x)));

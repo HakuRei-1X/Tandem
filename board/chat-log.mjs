@@ -163,9 +163,13 @@ export function createChatLog(dir) {
       const c = cleanChat(b.chat); if (!c) return { error: 'Bad chat.' };
       if (!fs.existsSync(file(c.id)) && fs.readdirSync(dir).length >= MAX_CHATS) return { error: 'Too many saved chats. Delete some first.' };
       // Two windows can save one chat. The one that is behind does not win (a time in the future is a changed clock).
-      const at = newest.get(c.id); if (at > c.updated && at <= Date.now() + 60000 && fs.existsSync(file(c.id))) return { ok: true, older: true };
-      newest.set(c.id, c.updated);
-      const tmp = file(c.id) + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(c)); fs.renameSync(tmp, file(c.id));
+      let at = newest.get(c.id);
+      if (at === undefined) { // After a restart the saved file knows.
+        let s = ''; try { s = fs.readFileSync(file(c.id), 'utf8'); } catch (e) { if (e.code !== 'ENOENT') return { error: 'The saved chat could not be read, so it was not replaced.' }; }
+        try { at = +JSON.parse(s).updated || 0; } catch {}
+      }
+      if (at > c.updated && at <= Date.now() + 60000 && fs.existsSync(file(c.id))) return { ok: true, older: true };
+      const tmp = file(c.id) + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(c)); fs.renameSync(tmp, file(c.id)); newest.set(c.id, c.updated);
       return { ok: true };
     }
     if (b.action === 'delete') {

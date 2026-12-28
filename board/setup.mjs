@@ -131,7 +131,7 @@ export function createJobs(){
     run(0);return j.id;
   }
   const links=t=>[...new Set(t.match(/https:\/\/[^\s"'<>]+/g)||[])].map(x=>x.replace(/[.,)]+$/,''));
-  return {start,
+  return {start,running:key=>[...all.values()].some(j=>j.key===key&&!j.done),
     look(id){const j=all.get(String(id));if(!j)return {error:'That has already ended.'};const text=plain(j.raw).trim();return {text:text.slice(-20000),links:links(text),code:/\b[A-Z0-9]{4}-[A-Z0-9]{4,5}\b/.exec(text)?.[0]||'',done:j.done,ok:j.code===0,stopped:j.stopped}},
     answer(id,text){const j=all.get(String(id));if(!j||j.done)return {error:'That has already ended.'};j.p.stdin.write(String(text??'').slice(0,4000).replace(/[\r\n]+/g,'')+'\r\n');return {ok:true}},
     stop(id){const j=all.get(String(id));if(j&&!j.done){j.stopped=true;kill(j)}return {ok:true}},
@@ -191,7 +191,7 @@ export function createSetup({agy=async()=>({installed:false}),choice={get:()=>''
       const exe=b.id==='gh'?findTool('gh',env):tools()[b.id];
       if(b.id==='codex')makeHome();
       const codex=b.id==='codex'&&b.way;
-      if(codex==='key'){const key=String(b.key||'').trim();if(!/^[\x21-\x7e]{20,400}$/.test(key))return {error:'Paste the whole API key.'};return {ok:true,title:'Connect Codex with an API key',job:jobs.start('login codex key',[[exe,['login','--with-api-key']]],outside(),key)}}
+      if(codex==='key'){const key=String(b.key||'').trim();if(!/^[\x21-\x7e]{20,400}$/.test(key))return {error:'Paste the whole API key.'};if(jobs.running('login codex key'))return {error:'Another key is being saved right now. Wait a moment, then try again.'};return {ok:true,title:'Connect Codex with an API key',job:jobs.start('login codex key',[[exe,['login','--with-api-key']]],outside(),key)}}
       const line=codex==='code'?['login','--device-auth']:LOGIN[b.id];
       if(!b.window)return {ok:true,title:'Sign in to '+({agy:'Antigravity',opencode:'OpenCode',codex:'ChatGPT',claude:'Claude',gh:'GitHub'})[b.id],job:jobs.start('login '+b.id+(codex||''),[[exe,line],...(b.id==='gh'?[[exe,['auth','setup-git']]]:[])],outside())};
       await show('Sign in','& '+quote(exe)+' '+line.join(' ')+(b.id==='gh'?'; if($?){ & '+quote(exe)+' auth setup-git }':'')+stay);return {ok:true};

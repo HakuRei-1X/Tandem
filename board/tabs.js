@@ -2425,7 +2425,7 @@
     m.text=m.text.replace(/<think>[\s\S]*?<\/think>\s*/g,'').replace(/^[\s\S]*?<\/think>\s*/,'').trim();
     if(full&&!aside(m))m.text=(m.text+'\n\nThe answer reached its length limit here. Say "continue" to get the rest.').trim(); // Said, or it looks as if the model stopped for no reason.
     if(!cloud&&!t.temp&&m.text&&!aside(m)&&m.prompt!=='/status')post('/activity',{action:'record',msg:m.id,inputTokens:m.use.in,outputTokens:m.use.out,estimated:!use.known,effort:thinks(mem),duration:Date.now()-began,chat:t.id,model:cfg.model,length:m.prompt.length,output:m.text.length,tokens:use.in+use.out}).catch(()=>{});
-    if(!cloud&&!aside(m))window.askLocalQuestion?.({text:m.text,model:mem.label,send:a=>send(t,a,false,[mem])});
+    if(!cloud&&!aside(m))window.askLocalQuestion?.({text:m.text,chat:t.id,model:mem.label,send:a=>send(t,a,false,[mem])});
   }
   // Qwen on this PC can answer fast or think first. The choice is kept per model.
   // ---------- real tools for local and connected models (harness.mjs) ----------

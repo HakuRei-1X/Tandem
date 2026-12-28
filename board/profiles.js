@@ -56,6 +56,7 @@
     if(c)$('b',info).textContent=(c.name||'Character')+' · '+t.textContent.length.toLocaleString('en')+' characters, sent with every message';
   }
   async function call(body){const r=await post('/team',body),d=await r.json().catch(()=>({}));if(!r.ok||!d.profiles)throw Error(d.error||'Tandem did not answer.');list=d.profiles;loaded=true;return d}
+  let turn=0;
   const options=()=>{
     const out=getChoices().filter(c=>c.provider===provider);
     // Keep a model that is not running right now selectable.
@@ -65,7 +66,7 @@
   function paint(){
     for(const b of $$('.prSeg button',dlg)){b.setAttribute('aria-pressed',String(b.dataset.p===provider));b.hidden=b.dataset.p==='claude'&&claudeOff()&&provider!=='claude'}
     const all=options(),keep=sel.value;sel.replaceChildren(...all.map(c=>new Option(c.kind==='agent'?c.label+' agent · tools, files':c.label+(c.hint?' · '+c.hint:''),c.kind+'|'+c.model)));
-    const want=now?.provider===provider?now.kind+'|'+now.model:keep;sel.value=want;if(sel.selectedIndex<0)sel.selectedIndex=0;
+    const want=keep&&all.some(c=>c.kind+'|'+c.model===keep)?keep:now?.provider===provider?now.kind+'|'+now.model:'';sel.value=want;if(sel.selectedIndex<0)sel.selectedIndex=0;
     sel.disabled=!all.length;
     q('.prNote').textContent=!all.length&&provider==='cloud'?'Nothing is connected yet. Use Connect an AI at the bottom left.':provider==='cloud'?'Connected AIs can chat but cannot open files, so they cannot take a team role.':!all.length?'No local model is running. Turn one on in Local models, then come back.':provider==='local'&&all.length&&!all.some(c=>c.model.startsWith('local:'))?'These models can chat but cannot open files, so they cannot take a team role.':'';
   }
@@ -76,8 +77,9 @@
   q('.prCardFile').onchange=async e=>{
     const f=e.target.files?.[0];e.target.value='';if(!f)return;
     if(f.size>8e6)return err('That card file is too large.');
-    let card=null;
+    const my=++turn;let card=null;
     try{card=/\.png$/i.test(f.name)?await cardFromPng(await f.arrayBuffer()):cardFromJson(await f.text())}catch{}
+    if(my!==turn||!dlg.open)return; // Another profile is open by now.
     if(!card)return err('No character card found in that file.');
     err('');if(!q('.prName').value.trim()&&card.name)q('.prName').value=card.name.slice(0,40);
     setCard(card);
@@ -99,7 +101,7 @@
     get list(){return list},get loaded(){return loaded},get:id=>list.find(p=>'p:'+p.id===id),cardText,
     set onchange(f){changed=f},
     load:()=>call({action:'profiles'}).then(()=>changed(''),()=>{}),
-    edit(p,choices){now=p||null;getChoices=choices;provider=p?.provider||(claudeOff()?'codex':'claude');err('');
+    edit(p,choices){turn++;now=p||null;getChoices=choices;provider=p?.provider||(claudeOff()?'codex':'claude');err('');
       q('h2').textContent=p?'Edit model profile':'New model profile';q('.prName').value=p?.name||'';q('.prText').value=p?.instructions||'';setCard(p?.card||null);q('.prDel').hidden=!p;sel.replaceChildren();paint();dlg.showModal();q('.prName').focus()},
     refresh:()=>dlg.open&&paint()
   };

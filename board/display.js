@@ -32,11 +32,13 @@ const Display = (() => {
   const titleOf = (src, name) => name || (isUrl(src) ? (() => { try { return new URL(src).host.replace(/^www\./, '') || src; } catch { return src; } })() : parts(src).pop() || src);
   const typeOf = t => isWeb(t.src) && !kindOf(t.src) ? 'web' : kindOf(t.name || t.src) || (t.dir ? 'dir' : 'file');
   function normalize(t) { t = t.trim().replace(/^"|"$/g, ''); if (/^[a-z]+:\/\//i.test(t) || /^(blob|data):/i.test(t)) return t; if (/^[A-Za-z]:[\\/]|^\\\\/.test(t)) return t; if (/^localhost(:\d+)?|^127\.|^[\w-]+(\.[\w-]+)+(:\d+)?(\/|$)/.test(t)) return (/^(localhost|127\.)/.test(t) ? 'http://' : 'https://') + t; return t; }
-  function releaseFiles(urls) { for (const url of new Set(urls)) if (isBlob(url) && !tabs.some(t => t.hist.includes(url))) URL.revokeObjectURL(url); }
+  const names = new Map(); // What a picked file is called, for going back to it.
+  function releaseFiles(urls) { for (const url of new Set(urls)) if (isBlob(url) && !tabs.some(t => t.hist.includes(url))) { URL.revokeObjectURL(url); names.delete(url); } }
   const same = (a, b) => a.replace(/\\/g, '/').replace(/\/$/, '').toLowerCase() === b.replace(/\\/g, '/').replace(/\/$/, '').toLowerCase();
   function open(target, opts = {}) {
     const src = normalize(String(target)); if (!src) return;
     let t = opts.newTab === false ? current() : null; const had = !t && !isWeb(src) && tabs.find(x => same(x.src, src));
+    if (opts.name) names.set(src, opts.name);
     if (had) t = had; // A file that is already open is shown again, not opened twice.
     else if (!t) { t = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), src, name: opts.name, hist: [src], hi: 0 }; tabs.push(t); }
     else { const dropped = t.hist.splice(t.hi + 1); t.hist.push(src); if (t.hist.length > 30) dropped.push(...t.hist.splice(0, t.hist.length - 30)); releaseFiles(dropped); t.hi = t.hist.length - 1; t.src = src; t.name = opts.name; t.dir = t.code = false; }
@@ -304,7 +306,7 @@ const Display = (() => {
     known ? open(value, { newTab: !current() }) : open(window.searchAddress(text), { newTab: !current() || window.newSearchTab() });
   });
   function paintNav() { const t = current(); $('#dback').disabled = !t || !t.hasBack && t.hi <= 0; $('#dfwd').disabled = !t || !t.hasForward && t.hi >= t.hist.length - 1; $('#dreload').disabled = !t; }
-  function step(n) { const t = current(); if (!t || !t.hist[t.hi + n]) return; t.hi += n; t.src = t.hist[t.hi]; t.name = undefined; t.dir = t.code = false; save(); render(); }
+  function step(n) { const t = current(); if (!t || !t.hist[t.hi + n]) return; t.hi += n; t.src = t.hist[t.hi]; t.name = names.get(t.src); t.dir = t.code = false; save(); render(); }
   $('#dback').onclick = () => native?.hasBack ? hostPage('back') : step(-1);
   $('#dfwd').onclick = () => native?.hasForward ? hostPage('forward') : step(1);
   $('#dreload').onclick = () => native ? hostPage('refresh') : render();
@@ -353,7 +355,7 @@ const Display = (() => {
       const flip = on => () => { t.code = on; save(); render(); }, seg = kind === 'html' || kind === 'md' ? [[kind === 'md' ? 'Read' : 'Page', flip(false), { on: !t.code }], ['Code', flip(true), { on: !!t.code }]] : [];
       if (kind === 'html' && !t.code) { const at = await served(src); if (!live()) return; if (at) { v.innerHTML = '<iframe sandbox="allow-scripts allow-same-origin allow-forms" title="Page"></iframe>'; let fr = $('iframe', v); fr.src = at.url; watch.site = at.cwd;
         // The last page may hang and hold this one up. Then it starts once more, away from it.
-        const late = setTimeout(async () => { if (!live()) return; const b = await served(src, true); if (b && live()) { const x = fr.cloneNode(); x.src = b.url; fr.replaceWith(x); fr = x; } }, 8000); fr.onload = () => clearTimeout(late); return footer('Updates when its files change', seg); } const page = await whole(text, src); if (!live()) return; v.innerHTML = '<iframe sandbox="allow-scripts allow-forms" title="Page"></iframe>'; $('iframe', v).srcdoc = page; footer(isUrl(src) ? '' : 'Updates when the file changes', seg); }
+        const late = setTimeout(async () => { if (!live() || document.activeElement === fr) return; const b = await served(src, true); if (b && live() && document.activeElement !== fr) { const x = fr.cloneNode(); x.src = b.url; fr.replaceWith(x); fr = x; } }, 8000); fr.onload = () => clearTimeout(late); return footer('Updates when its files change', seg); } const page = await whole(text, src); if (!live()) return; v.innerHTML = '<iframe sandbox="allow-scripts allow-forms" title="Page"></iframe>'; $('iframe', v).srcdoc = page; footer(isUrl(src) ? '' : 'Updates when the file changes', seg); }
       else if (kind === 'md' && !t.code) { v.innerHTML = '<div class="dsScroll"><div class="mdv md">' + md(text) + '</div></div>'; footer(bytes(size || text.length), seg); }
       else code(v, text, extOf(t.name || src), size, seg);
       if (top && v.firstElementChild) v.firstElementChild.scrollTop = top;

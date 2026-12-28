@@ -71,19 +71,21 @@ function ready(cwd) {
   try { fs.rmSync(path.join(dir, 'index.lock'), { force: true }); } catch {}
   return true;
 }
-async function stage(cwd) {
+// all: every file has to be in it, because the files on disk are replaced next.
+async function stage(cwd, all) {
   const r = await git(cwd, ['add', '-A', '--ignore-errors', '.'], 120000);
   if (r.code === -1) { skip.set(cwd, 'folder too slow to snapshot'); return false; }
+  if (all && r.code !== 0) throw Error(r.err.split('\n').find(l => /^error/i.test(l)) || 'Git could not read every file.');
   return true;
 }
 function native(cwd, fields) {
   return core('/checkpoint', {repo:path.basename(dirFor(cwd),'.git'),cwd:path.resolve(cwd),...fields});
 }
-async function commit(cwd, label) {
+async function commit(cwd, label, all) {
   if (!ready(cwd)) return '';
   const r = await native(cwd,{label});
   if (r) return HASH.test(r.body.hash) ? r.body.hash : '';
-  if (!(await stage(cwd))) return '';
+  if (!(await stage(cwd, all))) return '';
   if ((await git(cwd, ['commit', '-q', '--allow-empty', '--no-verify', '-m', label])).code !== 0) return '';
   const h = (await git(cwd, ['rev-parse', 'HEAD'])).out;
   return HASH.test(h) ? h : '';
@@ -110,13 +112,14 @@ export const restore = (cwd, hash) => queued(cwd, async () => {
   if (!HASH.test(String(hash || ''))) return { ok: false, error: 'No checkpoint for that message.' };
   if (!ready(cwd)) return { ok: false, error: 'Checkpoints are off for this folder (' + (skip.get(cwd) || 'missing') + ').' };
   if ((await git(cwd, ['cat-file', '-e', hash + '^{commit}'])).code !== 0) return { ok: false, error: 'That checkpoint no longer exists.' };
-  const undo = await commit(cwd, 'before rewind');
+  let undo; try { undo = await commit(cwd, 'before rewind', true); } catch (e) { return { ok: false, error: 'A file could not be saved first, so nothing was changed. Close the program that uses it, then try again. ' + e.message.slice(0, 200) }; }
   await big.keep(idOf(cwd), path.resolve(cwd), undo).catch(() => {});
   if (!undo) return { ok: false, error: 'Could not save the current files first, so nothing was changed.' };
   const r = await git(cwd, ['reset', '-q', '--hard', hash], 120000);
   if (r.code !== 0) return { ok: false, undo, error: 'Some files could not be restored (in use?): ' + r.err.split('\n').slice(-2).join(' ') };
-  const b = await big.back(idOf(cwd), path.resolve(cwd), hash).catch(() => ({ back: [], failed: [] }));
-  if (b.failed.length) return { ok: false, undo, error: 'These files are open in another program or their copy is gone: ' + b.failed.slice(0, 4).join(', ') + '. The rest is back.' };
+  const b = await big.back(idOf(cwd), path.resolve(cwd), hash).catch(e => ({ error: e.message }));
+  if (b.error) return { ok: false, undo, error: 'The project files are back, but the large files could not be put back: ' + String(b.error).slice(0, 200) };
+  if (b.failed.length) return { ok: false, undo, error: 'These files are open in another program, their copy is gone, or there is no room to save them first: ' + b.failed.slice(0, 4).join(', ') + '. The rest is back.' };
   return { ok: true, undo, big: b.back };
 });
 
@@ -149,10 +152,13 @@ export async function changes(cwd, before, after, cap = 60000) {
 // The files as they were at a checkpoint, copied into an empty folder.
 export async function exportAt(cwd, hash, dir) {
   if (!HASH.test(String(hash || ''))) return { error: 'No checkpoint for that turn.' };
-  const tar = path.join(dir, '..', path.basename(dir) + '.tar'), a = await git(cwd, ['archive', '--format=tar', '-o', tar, hash]);
+  const tar = path.join(os.tmpdir(), 'tandem-' + crypto.randomUUID() + '.tar');
+  try {
+  const a = await git(cwd, ['archive', '--format=tar', '-o', tar, hash]);
   if (a.code !== 0) return { error: 'That checkpoint no longer exists.' };
   const r = await new Promise(ok => { const p = spawn(path.join(process.env.SystemRoot || 'C:/Windows', 'System32', 'tar.exe'), ['-x', '-f', tar, '-C', dir], { windowsHide: true, stdio: 'ignore' }); p.on('error', () => ok(-1)); p.on('close', ok); });
   return r === 0 ? { ok: true } : { error: 'Could not read that checkpoint.' };
+  } finally { fs.rmSync(tar, { force: true }); }
 }
 
 export const why = cwd => skip.get(cwd) || '';

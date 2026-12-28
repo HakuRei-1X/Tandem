@@ -1366,7 +1366,7 @@ document.addEventListener('contextmenu', e => {
   if (sel) items.push({ label: 'Copy', key: 'Ctrl+C', run: () => copy(sel) });
   if (ref) items.push({ label: img ? 'Open image' : 'Open', run: () => ref.click() }, ...(window.tandemRef?.(ref) || [{ label: 'Copy path', run: () => copy(ref.dataset.open) }]));
   if (items.length) items.push('-');
-  items.push({ label: 'Refresh Tandem', key: 'F5', run: reloadBoard }, { label: 'Minimize', run: () => winCmd('min') }, { label: 'Maximize or restore', run: () => winCmd('max') }, { label: 'Reset “Always allow” commands', run: async () => { const r = await (await post('/allowrules', {})).json(); const n = Object.values(r.rules || {}).flat().length; if (!n) return toast('No commands are always allowed.'); if (await askUser('Forget all ' + n + ' always-allowed commands? Codex and Claude will ask again.', 'Reset always allow', 'Reset')) { await post('/allowrules', { clear: true }); toast('Always-allow rules cleared.'); } } });
+  items.push({ label: 'Refresh Tandem', key: 'F5', run: reloadBoard }, { label: 'Minimize', run: () => winCmd('min') }, { label: 'Maximize or restore', run: () => winCmd('max') }, { label: 'Reset “Always allow” commands', run: async () => { const r = await (await post('/allowrules', {})).json(); const n = Object.values(r.rules || {}).flat().length; if (!n) return toast('No commands are always allowed.'); if (await askUser('Forget all ' + n + ' always-allowed commands? Codex and Claude will ask again.', 'Reset always allow', 'Reset')) { const d = await (await post('/allowrules', { clear: true })).json().catch(() => ({ error: 1 })); if (d.error || Object.values(d.rules || {}).flat().length) return toast('That did not work. The commands are still allowed. Try again.'); toast('Always-allow rules cleared.'); } } });
   appMenu(e.clientX, e.clientY, items,host);
 });
 
@@ -1389,7 +1389,7 @@ document.addEventListener('contextmenu', e => {
 // ---------- clickable references ----------
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-open]'); if (!el || el.closest('.dview')) return; e.preventDefault(); e.stopPropagation();
-  let t = el.dataset.open.replace(/:(\d+)$/, '');
+  let t = el.dataset.open; if (!/^https?:/i.test(t)) t = t.replace(/:(\d+)$/, ''); // A port is not a line number.
   if (!/^https?:|^[A-Za-z]:/.test(t)) {
     const k = (el.closest('[data-agent]') || {}).dataset?.agent || 'claude';
     try { const r = await (await post('/resolve', { name: t, cwd: (S.agents[k] || {}).cwd || '' })).json(); if (!r.path) return toast('Could not find ' + t); t = r.path; } catch { return; }
@@ -1399,47 +1399,49 @@ document.addEventListener('click', async e => {
 
 // ---------- shared memory ----------
 const Mem = (() => {
-  let base = '', mtime = 0, loaded = false; const ta = $('#memText'), st = $('#memSt'), save = $('#memSave');
+  let base = '', mtime = 0, loaded = false; const ta = $('#memText'), st = $('#memSt'), save = $('#memSave'); ta.disabled = true; // Until the first answer is here.
   const dirty = () => ta.value !== base;
   const paint = () => { save.disabled = !dirty(); st.textContent = dirty() ? 'Unsaved changes' : mtime ? 'Saved · ' + ago(mtime) : ''; };
   function set(m, fromAgent) {
     if (!m || m.error) { st.textContent = m && m.error ? m.error : 'Could not load'; return; }
     $('#memPath').textContent = m.path;
     if (dirty() && loaded) { if (m.mtime !== mtime) { st.textContent = 'Changed on disk while you were editing. Save overwrites it.'; mtime = m.mtime; } return; }
-    const changed = loaded && m.text !== base; base = m.text; ta.value = m.text; mtime = m.mtime; loaded = true; paint();
+    const changed = loaded && m.text !== base; base = m.text; ta.value = m.text; mtime = m.mtime; loaded = true; ta.disabled = false; paint();
     if (changed && fromAgent && tab !== 'memory') $('#membadge').hidden = false;
   }
   async function load() { try { set(await (await post('/memory', {})).json()); } catch {} }
   ta.oninput = paint;
   ta.onkeydown = e => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); save.click(); } };
-  save.onclick = async () => { const text = ta.value; try { const m = await (await post('/memory', { text })).json(); base = text; set(m); toast('Shared memory saved'); } catch { toast('Could not save'); } };
+  save.onclick = async () => { const text = ta.value; try { const m = await (await post('/memory', { text })).json(); if (m.error) throw 0; base = text; set(m); paint(); toast('Shared memory saved'); } catch { toast('Could not save'); } };
   setInterval(() => { if (!dirty()) paint(); }, 30000);
-  return { load, set, show() { $('#membadge').hidden = true; load(); window.tandemLearned?.load(); } };
+  return { load, set, dirty: () => loaded && dirty(), show() { $('#membadge').hidden = true; load(); window.tandemLearned?.load(); } };
 })();
 
 // ---------- skills ----------
 const Skills = (() => {
   const listEl = $('#skList'), st = $('#skSt'); let open = null;
   $('#skOpen').onclick=async()=>{try{const r=await(await post('/skills',{action:'folder'})).json();if(r.error)toast(r.error)}catch{toast('Could not open the folder.')}};
-  const hideEdit = () => { if (open) { open.remove(); open = null; } };
+  const hideEdit = () => { if (open) { open.remove(); open = null; } }, dirty = () => !!open?._dirty();
+  const leave = async () => !dirty() || await askUser('Your changes to the skill "' + open._name + '" are not saved. Throw them away?', 'Not saved yet', 'Throw away');
   function row(s) {
     const el = document.createElement('div'); el.className = 'skItem';
     el.innerHTML = '<b>' + esc(s.name) + '</b>' + (s.description ? '<div class="skDesc">' + esc(s.description) + '</div>' : '');
     el.onclick = () => edit(s.name);
     return el;
   }
+  let turn = 0;
   async function edit(name) {
-    hideEdit();
+    if (open?._name === name || !await leave()) return; hideEdit(); const my = ++turn;
     try {
-      const r = await (await post('/skills', { action: 'read', name })).json();
+      const r = await (await post('/skills', { action: 'read', name })).json(); if (my !== turn) return;
       if (r.error) { st.textContent = r.error; return; }
       const ed = document.createElement('div'); ed.className = 'skEdit';
       ed.innerHTML = '<textarea spellcheck="false"></textarea><div class="skRow"><button class="btn primary">Save</button><button class="btn">Delete</button><span class="sp"></span><button class="btn">Close</button></div>';
       const ta = $('textarea', ed), [save, del, close] = ed.querySelectorAll('.skRow .btn');
-      ta.value = r.text;
-      save.onclick = async () => { try { const res = await (await post('/skills', { action: 'save', name, text: ta.value })).json(); if (res.error) { st.textContent = res.error; return; } hideEdit(); toast('Skill saved'); load(); } catch { toast('Could not save'); } };
-      del.onclick = async () => { if (!await askUser('Delete the skill "' + name + '"? Other files in its folder stay.')) return; try { const res = await (await post('/skills', { action: 'delete', name })).json(); if (res.error) { st.textContent = res.error; return; } hideEdit(); toast('Skill deleted'); load(); } catch { toast('Could not delete'); } };
-      close.onclick = hideEdit;
+      ta.value = r.text; let was = ta.value; ed._name = name; ed._dirty = () => ta.value !== was;
+      save.onclick = async () => { const text = ta.value; try { const res = await (await post('/skills', { action: 'save', name, text })).json(); if (res.error) { st.textContent = res.error; return; } was = text; toast('Skill saved'); if (open === ed && !dirty()) { hideEdit(); load(); } } catch { toast('Could not save'); } };
+      del.onclick = async () => { if (!await askUser('Delete the skill "' + name + '"? Other files in its folder stay.')) return; try { const res = await (await post('/skills', { action: 'delete', name })).json(); if (res.error) { st.textContent = res.error; return; } if (open === ed) hideEdit(); toast('Skill deleted'); load(); } catch { toast('Could not delete'); } };
+      close.onclick = async () => { if (await leave()) hideEdit(); };
       open = ed; listEl.appendChild(ed); ta.focus();
     } catch { st.textContent = 'Could not load'; }
   }
@@ -1455,7 +1457,7 @@ const Skills = (() => {
     no.onclick = drop; return el;
   }
   async function load() {
-    hideEdit();
+    if (dirty()) return; hideEdit();
     try {
       const r = await (await post('/skills', { action: 'list' })).json();
       if (r.error) { st.textContent = r.error; listEl.replaceChildren(); return; }
@@ -1465,7 +1467,7 @@ const Skills = (() => {
       if(!listEl.childElementCount)listEl.textContent='No saved skills yet. Suggested skills will appear here for you to review.';
     } catch { st.textContent = 'Could not load'; }
   }
-  return { suggest, show() { $('#skbadge').hidden = true; load(); } };
+  return { dirty, suggest, show() { $('#skbadge').hidden = true; load(); } };
 })();
 
 // ---------- Discord ----------
@@ -1699,6 +1701,7 @@ function saveDrafts() { sessionStorage.drafts = JSON.stringify({ tab }); }
 function saveScroll() { const o = {}; $$('.pane').forEach((el, i) => { const id = el.id || (el.closest('[id]') || {}).id + ':' + i; o[id] = el.scrollHeight - el.scrollTop - el.clientHeight < 40 ? 'end' : el.scrollTop; }); sessionStorage.scroll = JSON.stringify(o); }
 function restoreScroll() { let o; try { o = JSON.parse(sessionStorage.scroll || '{}'); } catch { return; } $$('.pane').forEach((el, i) => { const id = el.id || (el.closest('[id]') || {}).id + ':' + i; if (id in o) el.scrollTop = o[id] === 'end' ? el.scrollHeight : o[id]; }); }
 async function reloadBoard() {
+  const left=[Mem.dirty()&&'the shared memory',Skills.dirty?.()&&'a skill'].filter(Boolean);if(left.length&&!await askUser('Your changes to '+left.join(' and ')+' are not saved. Reload and lose them?','Reload Tandem?','Reload'))return;
   if(window.tandemTabs?.waiting&&!await askUser('Reloading keeps draft text but removes unsent images and files. Reload anyway?', 'Reload Tandem?', 'Reload'))return;
   saveDrafts();saveScroll();location.reload();
 }
@@ -2500,7 +2503,7 @@ dlg.setAttribute('aria-label','Profile and settings');
      await picturesReady;if(ticket!==id)return;main.replaceChildren();
      if(!data.rows)throw Error();
      if(view==='projects')await projectView(data);else stats(data.rows,data.archive);
-   }catch{main.replaceChildren();el(main,'p','Could not load activity. Restart Tandem to load the updated backend.')}
+   }catch{if(ticket!==id)return;main.replaceChildren();el(main,'p','Could not load activity. Restart Tandem to load the updated backend.')}
  };
  dlg.onclose=()=>{releasePreview?.();releasePreview=null;if(unsaved)toast('Your profile changes are not saved yet. Open Picture and banner to save them.')};
  dlg.querySelector('[data-close]').onclick=()=>dlg.close();

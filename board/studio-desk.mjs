@@ -1,5 +1,6 @@
 // The server side of Tools > Video tools, Blender and Safe copies. One job at a time, so the PC stays usable.
 import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {randomBytes,createHash} from 'node:crypto';import {fileURLToPath} from 'node:url';
+import {pipeline} from 'node:stream/promises';
 import * as S from './studio.mjs';
 const SCRIPT=path.join(path.dirname(fileURLToPath(import.meta.url)),'studio.mjs'),sl=p=>p.replace(/\\/g,'/');
 export function createStudio({folder,ckpt,spawn}){
@@ -14,10 +15,10 @@ export function createStudio({folder,ckpt,spawn}){
   async function getSpeech(m,{signal,tell}){
     const dir=S.speechDir(),to=path.join(dir,m.file),part=to+'.part';fs.mkdirSync(dir,{recursive:true});
     const r=await fetch(m.url,{signal}).catch(e=>{throw Error(signal.aborted?'Stopped.':'Could not reach huggingface.co. Check your internet.')});if(!r.ok||!r.body)throw Error('The download did not start ('+r.status+').');
-    const h=createHash('sha256'),out=fs.createWriteStream(part);let n=0;
-    try{for await(const c of r.body){n+=c.length;if(n>m.size)throw Error('The file is not what was expected, so it was deleted.');h.update(c);if(!out.write(c))await new Promise(ok=>out.once('drain',ok));tell(n/m.size)}await new Promise((ok,no)=>out.end(e=>e?no(e):ok()));
+    const h=createHash('sha256');let n=0;
+    try{await pipeline(r.body,async function*(src){for await(const c of src){n+=c.length;if(n>m.size)throw Error('The file is not what was expected, so it was deleted.');h.update(c);yield c;tell(n/m.size)}},fs.createWriteStream(part),{signal});
       if(h.digest('hex')!==m.sha)throw Error('The file is not what was expected, so it was deleted.');fs.renameSync(part,to);return {name:m.name}}
-    catch(e){out.destroy();await new Promise(r=>setTimeout(r,50));try{fs.rmSync(part,{force:true})}catch{}throw Error(signal.aborted?'Stopped.':e.message)}
+    catch(e){await new Promise(r=>setTimeout(r,50));try{fs.rmSync(part,{force:true})}catch{}throw Error(signal.aborted?'Stopped.':e.code==='ENOSPC'?'The disk is full.':e.message)}
   }
   const status=()=>{const m=S.speech();return {ffmpeg:!!S.ffmpeg()&&!!S.ffprobe(),blender:!!S.blender(),speech:m&&{id:m.id,name:m.name},models:S.SPEECH.map(x=>({id:x.id,name:x.name,size:x.size})),cmd:'"'+sl(process.execPath)+'" "'+sl(SCRIPT)+'"'}};
   async function handle(b){

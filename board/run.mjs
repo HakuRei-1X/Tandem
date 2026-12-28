@@ -23,7 +23,7 @@ export function pythonHomes(env=process.env){
 const answers=async(n,ms)=>(await Promise.all(['127.0.0.1','[::1]'].map(h=>fetch('http://'+h+':'+n+'/',{signal:AbortSignal.timeout(ms)}).then(async r=>{await r.body?.cancel();return true},()=>false)))).includes(true);
 
 export function createRunner({root=path.join(process.env.LOCALAPPDATA||os.tmpdir(),'Temp','tandem-run'),homes=pythonHomes}={}){
-  const live=new Map();let ready=null;
+  const live=new Map();let ready=null,starting=0;
   const low=(file,dir)=>exec(path.join(process.env.SystemRoot||'C:/Windows','System32','icacls.exe'),[file,'/setintegritylevel',(dir?'(OI)(CI)':'')+'low'],{windowsHide:true});
   const envFor=(home,cwd)=>({SystemRoot:process.env.SystemRoot,windir:process.env.SystemRoot,PATH:path.join(process.env.SystemRoot,'System32'),PYTHONHOME:home,PYTHONUNBUFFERED:'1',PYTHONIOENCODING:'utf-8',PYTHONUTF8:'1',PYTHONDONTWRITEBYTECODE:'1',TEMP:cwd,TMP:cwd,USERPROFILE:cwd,HOME:cwd,LOCALAPPDATA:cwd,APPDATA:cwd});
   async function prepare(){
@@ -43,8 +43,11 @@ export function createRunner({root=path.join(process.env.LOCALAPPDATA||os.tmpdir
   }
   const stop=id=>{const x=live.get(id);if(!x)return false;x.stopped=true;try{spawnSync('taskkill',['/PID',String(x.p.pid),'/T','/F'],{windowsHide:true})}catch{}return true};
   async function start(b,res,json){
+    if(live.size+starting>=3)return json({error:'Three programs are already running. Stop one first.'},429);
+    starting++;try{return await begin(b,res,json)}finally{starting--}
+  }
+  async function begin(b,res,json){
     if(typeof b.text!=='string'||!b.text.trim()||b.text.length>500000)return json({error:'Nothing to run.'},400);
-    if(live.size>=3)return json({error:'Three programs are already running. Stop one first.'},429);
     let env;try{env=await(ready||=prepare())}catch(e){ready=null;return json({error:e.message},409)}
     if(res.destroyed)return;
     const id=crypto.randomUUID(),cwd=path.join(env.work,id);fs.mkdirSync(cwd);fs.writeFileSync(path.join(cwd,'main.py'),b.text);
@@ -57,7 +60,7 @@ export function createRunner({root=path.join(process.env.LOCALAPPDATA||os.tmpdir
     const page=async n=>{if(found||!n||n>65535)return;for(let i=0;i<40&&!done&&!found;i++){if(await answers(n,1500)){if(!done&&!found){found=true;send({url:'http://localhost:'+n+'/'})}return}await new Promise(r=>setTimeout(r,250))}};
     // Something else may already use that port; then the page is not this program's.
     if(port){if(taken&&!done)send({err:'Port '+port+' is already in use by another program.\n'});else page(port)}
-    const read=(s,k)=>{s.setEncoding('utf8');s.on('data',d=>{if(size>MAX)return;size+=d.length;send({[k]:size>MAX?d.slice(0,2000)+'\n[Too much output, the rest is hidden]\n':d});const m=d.match(/https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0):(\d{2,5})/);if(m)page(+m[1])})};
+    const read=(s,k)=>{s.setEncoding('utf8');s.on('data',d=>{if(size>MAX)return;size+=d.length;send({[k]:size>MAX?d.slice(0,2000)+'\n[Too much output, the rest is hidden]\n':d});const m=d.match(/https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0):(\d{2,5})/);if(m&&!(taken&&+m[1]===port))page(+m[1])})};
     read(p.stdout,'out');read(p.stderr,'err');p.stdin.on('error',()=>{});
     const end=o=>{if(done)return;done=true;live.delete(id);send(o);res.end();setTimeout(()=>fs.rm(cwd,{recursive:true,force:true,maxRetries:3},()=>{}),500).unref()};
     p.on('error',e=>end({exit:-1,error:e.message}));p.on('close',code=>end({exit:code,stopped:x.stopped}));

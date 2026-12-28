@@ -156,7 +156,7 @@
     const q=s=>p.querySelector(s),path=q('.tdPath input'),list=q('.tdList'),err=q('.tdErr'),use=q('.tdUse'),form=q('.tdNew'),upBtn=q('.tdUp'),add=q('.tdAdd');
     q('h3').textContent=title;q('.tdNone').textContent=none;q('.tdNone').hidden=!none;
     const say=x=>{err.textContent=x||'';err.hidden=!x;w.put()},typed=()=>path.value.trim();
-    const buttons=()=>{upBtn.disabled=!here;add.disabled=!here;use.disabled=!typed()};
+    const buttons=()=>{const other=typed()!==here;upBtn.disabled=!here;add.disabled=!here||other;if(other&&naming)name(false);use.disabled=!typed()};
     function row(name,icon,hint,go){const b=make('button','tdRow');b.innerHTML=icon+'<span></span><small></small>';b.children[1].textContent=name;b.children[2].textContent=hint||'';b.title=hint||name;b.onclick=go;return b}
     async function show(to,focus){
       const n=++turn,d=await ask({action:'folders',path:to});if(n!==turn||!p.isConnected)return false;
@@ -195,7 +195,7 @@
     const count=()=>{const n=got.size;upBtn.disabled=!here;use.disabled=!n;q('.tdCount').textContent=n>1?n+' files':n?[...got.values()][0].name:'';for(const b of list.querySelectorAll('[data-file]'))b.setAttribute('aria-pressed',String(got.has(b.dataset.file)))};
     function row(name,icon,hint,go){const b=make('button','tdRow');b.innerHTML=icon+'<span></span><small></small>';b.children[1].textContent=name;b.children[2].textContent=hint||'';b.title=name;b.onclick=go;return b}
     function choose(f,e){
-      const seen=all.filter(x=>x.path);
+      const s=find.value.trim().toLowerCase(),seen=all.filter(x=>x.path&&(!s||x.name.toLowerCase().includes(s)));
       if(!multiple)got.clear();
       if(multiple&&e.shiftKey&&last){const a=seen.indexOf(last),b=seen.indexOf(f);if(a>=0&&b>=0)for(const x of seen.slice(Math.min(a,b),Math.max(a,b)+1))got.set(x.path,x)}
       else if(got.has(f.path))got.delete(f.path);else got.set(f.path,f);
@@ -225,7 +225,7 @@
     upBtn.onclick=()=>show(up,true);q('.tdNo').onclick=()=>w.close(true);use.onclick=()=>finish([...got.values()]);
     list.onkeydown=e=>{const l=[...list.querySelectorAll('.tdRow')],i=l.indexOf(document.activeElement);
       if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();l[Math.max(0,Math.min(l.length-1,i+(e.key==='ArrowDown'?1:-1)))]?.focus()}
-      else if(e.key==='Enter'&&l[i]?.dataset.file){e.preventDefault();const f=all.find(x=>x.path===l[i].dataset.file);if(f&&!got.has(f.path))got.set(f.path,f);finish([...got.values()])}
+      else if(e.key==='Enter'&&l[i]?.dataset.file){e.preventDefault();const f=all.find(x=>x.path===l[i].dataset.file);if(f&&!multiple)return finish([f]);if(f&&!got.has(f.path))got.set(f.path,f);finish([...got.values()])}
       else if(e.key==='Backspace'&&here){e.preventDefault();show(up,true)}};
     count();w.put();(async()=>{if(!await show(localStorage.lastFiles||'')&&p.isConnected)await show('');if(p.isConnected)(list.querySelector('.tdRow')||path).focus({preventScroll:true})})();
   })}

@@ -35,8 +35,10 @@ export function createCare({here,spawn,ckpt,chatLog,every,flush=()=>{},wallInUse
         for(const f of FILES)if(fs.existsSync(path.join(here,f)))fs.copyFileSync(path.join(here,f),path.join(tmp,f));
         for(const d of DIRS)if(fs.existsSync(path.join(here,d)))fs.cpSync(path.join(here,d),path.join(tmp,d),{recursive:true});
         fs.writeFileSync(path.join(tmp,'settings.json'),JSON.stringify(Object.fromEntries(Object.entries(b.settings||{}).filter(([k,v])=>/^(tandem|cx)/.test(k)&&typeof v==='string'&&v.length<2e6))));
-        const d=new Date(),p=n=>String(n).padStart(2,'0'),name=`Tandem backup ${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}.zip`;
-        fs.mkdirSync(store,{recursive:true});const to=path.join(store,name),r=await run(path.join(process.env.SystemRoot||'C:/Windows','System32','tar.exe'),['-a','-c','-f',to,'-C',tmp,...fs.readdirSync(tmp)]);
+        const d=new Date(),p=n=>String(n).padStart(2,'0'),base=`Tandem backup ${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}`;let name,to;
+        // Two backups in one second get two files.
+        fs.mkdirSync(store,{recursive:true});for(let i=1;;i++){name=base+(i>1?'.'+i:'')+'.zip';to=path.join(store,name);try{fs.writeFileSync(to,'',{flag:'wx'});break}catch(e){if(e.code!=='EEXIST'||i>50)throw e}}
+        const r=await run(path.join(process.env.SystemRoot||'C:/Windows','System32','tar.exe'),['-a','-c','-f',to,'-C',tmp,...fs.readdirSync(tmp)]);
         if(r.code!==0){fs.rmSync(to,{force:true});return {error:'Could not make the backup. '+r.err.slice(0,200)}}
         return {ok:true,name,folder:store,size:fs.statSync(to).size};
       }finally{fs.rmSync(tmp,{recursive:true,force:true})}

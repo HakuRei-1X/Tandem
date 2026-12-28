@@ -84,6 +84,7 @@
   };
   function note(){const n=$('#updNote');if(going)return;if(!found?.newer||found.source||!n.hidden)return;n.hidden=false;n.textContent='Tandem '+found.latest+' is out · click to update';n.style.cursor='pointer';n.onclick=offer}
   window.tandemUpdate=async ask=>{
+    if(ask)toast('Checking for updates…');
     const r=await call({action:'check',force:!!ask});if(r.version)window.tandemVersion=r.version;
     if(r.error){if(ask)toast(r.error);return}
     found=r;if(r.ready)window.tandemApply(r.ready);note();if(!ask)return;if(going)return toast('Tandem '+going+' is ready and waits until your AIs finish.');

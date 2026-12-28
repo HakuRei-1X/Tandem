@@ -10,10 +10,10 @@ export function createRecall(dir,{secret=()=>false}={}){
     let names=[];try{names=(await fs.promises.readdir(dir)).filter(f=>f.endsWith('.json'))}catch{return []}
     const live=new Set(names);for(const k of seen.keys())if(!live.has(k))seen.delete(k);
     for(const f of names)try{
-      const p=path.join(dir,f),st=await fs.promises.stat(p),old=seen.get(f);if(old?.at===st.mtimeMs||st.size>2e7)continue;
+      const p=path.join(dir,f),st=await fs.promises.stat(p),old=seen.get(f);if(old?.at===st.mtimeMs)continue;seen.delete(f);if(st.size>2e7)continue;
       const c=JSON.parse(await fs.promises.readFile(p,'utf8')),used=new Set();
-      const said=(c.msgs||[]).filter(m=>m&&typeof m.text==='string'&&m.text&&!m.event).slice(-400).map(m=>{if(m.who!=='you')used.add(m.provider==='cloud'?String(m.model).split(/[:/|]/)[0]:m.provider);const text=m.text.slice(0,6000);return {who:m.who==='you'?'User':m.label||'AI',time:+m.time||0,text,set:new Set(words(text))}});
-      seen.set(f,{at:st.mtimeMs,id:c.id,name:String(c.name||'Chat'),cwd:c.cwd||'',used,said});
+      const said=(c.msgs||[]).filter(m=>m&&typeof m.text==='string'&&m.text&&!m.event).slice(-400).map(m=>{if(m.who!=='you')used.add(m.provider==='cloud'?String(m.model).split(/[:/|]/)[0]:m.provider);const text=m.text.slice(0,6000);return {who:m.who==='you'?'User':SECRET.test(m.label||'')?'AI':m.label||'AI',time:+m.time||0,text,set:new Set(words(text))}});
+      seen.set(f,{at:st.mtimeMs,id:c.id,name:SECRET.test(c.name||'')?'Chat':String(c.name||'Chat'),cwd:c.cwd||'',used,said});
     }catch{}
     return [...seen.values()];
   }

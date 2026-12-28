@@ -107,14 +107,14 @@ export function createWork({run,gh,folder,save,home=os.homedir()}){
   const strip=s=>String(s||'').replace(/\x1b\[[0-9;]*[A-Za-z]/g,'');
   const online=cwd=>{if(nda.find(cwd))throw Error('This project is under NDA, so nothing is sent to GitHub from here.')};
   const checksOf=l=>(Array.isArray(l)?l:[]).map(c=>{const s=String(c.conclusion||c.state||c.status||'').toUpperCase();return {name:line(c.name||c.context||'Check',100),url:/^https:\/\//.test(c.detailsUrl||c.targetUrl||'')?c.detailsUrl||c.targetUrl:'',state:/^(SUCCESS|NEUTRAL|SKIPPED)$/.test(s)?'ok':/^(FAILURE|ERROR|TIMED_OUT|CANCELLED|ACTION_REQUIRED|STARTUP_FAILURE)$/.test(s)?'bad':'run'}});
-  const FIELDS='number,title,state,url,isDraft,mergeable,reviewDecision,headRefName,baseRefName,statusCheckRollup';
+  const FIELDS='number,title,state,url,isDraft,mergeable,reviewDecision,headRefName,baseRefName,statusCheckRollup,headRepository,headRepositoryOwner';
   const prs={
     async status(cwd){
       online(cwd);await top(cwd);const [br,remote,d]=await Promise.all([git(cwd,'branch','--show-current'),git(cwd,'remote','get-url','origin'),dirty(cwd)]);
       if(remote.code||!/github\.com/i.test(remote.out))return {remote:false,branch:br.out,dirty:d};
       const [info,view]=await Promise.all([gh(['repo','view','--json','nameWithOwner,visibility,defaultBranchRef'],cwd),br.out?gh(['pr','view','--json',FIELDS],cwd):{code:1,out:''}]);
       if(info.code)throw Error(info.code===-1?'GitHub is not set up. Press GitHub at the top and connect it.':line(info.err||info.out)||'GitHub did not answer.');
-      const i=JSON.parse(info.out),base=i.defaultBranchRef?.name||'main',log=await git(cwd,'log','-20','--format=%s','origin/'+base+'..HEAD');let pr=null;if(!view.code)try{const v=JSON.parse(view.out);pr={number:v.number,title:line(v.title,200),state:v.state,url:v.url,draft:!!v.isDraft,mergeable:v.mergeable,review:v.reviewDecision||'',head:v.headRefName,base:v.baseRefName,checks:checksOf(v.statusCheckRollup)}}catch{}
+      const i=JSON.parse(info.out),base=i.defaultBranchRef?.name||'main',log=await git(cwd,'log','-20','--format=%s','origin/'+base+'..HEAD');let pr=null;if(!view.code)try{const v=JSON.parse(view.out);pr={number:v.number,title:line(v.title,200),state:v.state,url:v.url,draft:!!v.isDraft,mergeable:v.mergeable,review:v.reviewDecision||'',head:v.headRefName,from:v.headRepositoryOwner?.login&&v.headRepository?.name?v.headRepositoryOwner.login+'/'+v.headRepository.name:'',base:v.baseRefName,checks:checksOf(v.statusCheckRollup)}}catch{}
       return {remote:true,repo:i.nameWithOwner,open:i.visibility==='PUBLIC',base,branch:br.out,dirty:d,commits:log.code?[]:log.out.split('\n').filter(Boolean),pr:pr?.state==='OPEN'?pr:null,last:pr&&pr.state!=='OPEN'?pr:null};
     },
     // Only after the user pressed the button that says what goes where.
@@ -125,7 +125,12 @@ export function createWork({run,gh,folder,save,home=os.homedir()}){
       const left=await commit(cwd,title);if(!(+(await need(cwd,'rev-list','--count','origin/'+s.base+'..HEAD'))))throw Error('There is nothing new to put in a pull request.');
       await need(cwd,'push','-q','-u','origin','HEAD');const url=await hub(cwd,'pr','create','--title',title,'--body',String(b.body||'').slice(0,20000),'--base',s.base,'--head',branch,...(b.draft?['--draft']:[]));return {ok:true,url:line(url.split('\n').pop()),branch,left:Array.isArray(left)?left:undefined};
     },
-    async push(cwd,b){const s=await prs.status(cwd);if(!s.pr)throw Error('There is no open pull request for this branch.');if(s.repo!==b?.repo||s.pr.number!==b.number||s.pr.head!==b.head)throw Error('Another branch is open now. Look again, then send.');const left=await commit(cwd,'Update '+line(s.pr.title,80));await need(cwd,'push','-q');return {ok:true,left:Array.isArray(left)?left:undefined}},
+    async push(cwd,b){const s=await prs.status(cwd);if(!s.pr)throw Error('There is no open pull request for this branch.');if(s.repo!==b?.repo||s.pr.number!==b.number||s.pr.head!==b.head)throw Error('Another branch is open now. Look again, then send.');const left=await commit(cwd,'Update '+line(s.pr.title,80));
+      // To the branch of this pull request, whatever Git is set to push to.
+      let to='origin';if(s.pr.from){const l=(await need(cwd,'remote')).split('\n').filter(Boolean),urls=await Promise.all(l.map(r=>git(cwd,'remote','get-url','--push','--all',r))),want=s.pr.from.toLowerCase(),host=/^https:\/\/([^/]+)\//.exec(s.pr.url||'')?.[1].toLowerCase()||'github.com',
+        // The same place as the pull request. A name without a dot is a short name from your own SSH settings.
+        is=u=>{u=u.trim().replace(/\/$/,'').replace(/\.git$/,'').toLowerCase();if(!u.endsWith('/'+want)&&!u.endsWith(':'+want))return false;const h=u.slice(0,-want.length-1).replace(/:\d+$/,'').split(/[/@]/).at(-1);return h===host||h==='ssh.'+host||!!h&&!h.includes('.')&&/^([\w.-]+@)?[\w-]+:/.test(u)&&!u.includes('://')},fits=l.filter((r,i)=>urls[i].out&&urls[i].out.split('\n').every(is));if(!fits.length)throw Error('This pull request comes from '+s.pr.from+', which this project has no address for. Nothing was sent.');to=fits.includes('origin')?'origin':fits[0]}
+      await need(cwd,'push','-q',to,'HEAD:refs/heads/'+s.pr.head);return {ok:true,left:Array.isArray(left)?left:undefined}},
     // Why checks failed, shortened. This text comes from GitHub, so it goes to a model only as something to read.
     async failed(cwd){
       const s=await prs.status(cwd),bad=(s.pr?.checks||[]).filter(c=>c.state==='bad').slice(0,4);if(!bad.length)return {list:[]};

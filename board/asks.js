@@ -40,7 +40,7 @@
   function addAsk(v){
     if(cards.has(v.key))return;
     const c=document.createElement('section');c.className='askCard '+v.kind;c.dataset.agent=v.agent;c.dataset.key=v.key;cards.set(v.key,c);
-    c.sendReply=v.send;
+    c.sendReply=v.send;c.chat=v.chat;
     const who=`<span class="askWho">${esc(v.model||NAMES[v.agent]||v.agent)}</span>`;
     if(v.kind==='plan'){
       c.innerHTML=`<header>${who}<b>${esc(v.title)}</b><small>wants approval before changing anything</small></header>
@@ -90,15 +90,15 @@
     stack.append(c);dock();
     if(document.hidden)toast((NAMES[v.agent]||v.agent)+' is waiting for your answer.');
   }
-  window.askLocalQuestion=({text,model,send})=>{
+  window.askLocalQuestion=({text,model,send,chat=''})=>{
     if(!send||!model)return;
-    for(const [key,c] of cards)if(c.sendReply)remove(key);
+    for(const [key,c] of cards)if(c.sendReply&&c.chat===chat)remove(key); // Another chat's question stays.
     const match=String(text).trim().match(/^Question: *([^\r\n]{1,400})\s+(Choices|Select many): *([^\r\n]{1,600})$/i);
     if(!match)return;
     const labels=match[3].split('|').map(x=>x.trim());
     if(labels.length<2||labels.length>6||labels.some(x=>!x||x.length>100))return;
     const key='local-'+crypto.randomUUID();
-    addAsk({key,agent:'local',model,send,kind:'ask',questions:[{question:match[1],multi:/many/i.test(match[2]),options:labels.map(label=>({label}))}]});
+    addAsk({key,agent:'local',model,send,chat,kind:'ask',questions:[{question:match[1],multi:/many/i.test(match[2]),options:labels.map(label=>({label}))}]});
   };
   function drawTodos(){
     const keys=Object.keys(lists).filter(k=>lists[k]?.length);

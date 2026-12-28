@@ -28,10 +28,11 @@ export function createBig(root,{free=dir=>{const s=fs.statfsSync(dir);return s.b
     const enough=()=>{try{return have+need<=cap&&free(root)-need>=spare}catch{return false}};
     if(enough())return true;
     for(const id of all()){const x=load(id),last=new Map();for(const [k,c] of Object.entries(x.copies))if(!last.has(c.p)||last.get(c.p)[1]<c.at)last.set(c.p,[k,c.at]);for(const [k,c] of Object.entries(x.copies))if(last.get(c.p)[0]!==k)old.push({id,k,at:c.at,size:c.size})}
-    for(const o of old.sort((a,b)=>a.at-b.at)){if(enough())break;drop(o.id,[o.k]);have-=o.size}
+    for(const o of old.sort((a,b)=>a.at-b.at)){if(enough())break;if(drop(o.id,o.k))have-=o.size}
     return enough();
   }
-  function drop(id,keys){const x=load(id);for(const k of keys){try{fs.rmSync(path.join(dirOf(id),k),{force:true})}catch{}delete x.copies[k]}write(id,x)}
+  // A copy that Windows does not let go of still takes its space.
+  function drop(id,k){try{fs.rmSync(path.join(dirOf(id),k),{force:true})}catch{return false}const x=load(id);delete x.copies[k];write(id,x);return true}
   // Saves what is new since the last time and remembers which files belong to this checkpoint.
   async function keep(id,cwd,hash){
     const now=await scan(cwd);if(!now.length&&!fs.existsSync(dirOf(id)))return {files:0,missed:[]};
@@ -50,8 +51,9 @@ export function createBig(root,{free=dir=>{const s=fs.statfsSync(dir);return s.b
   async function put(id,cwd,k){
     const c=load(id).copies[k],from=path.join(dirOf(id),k),to=c&&path.join(cwd,c.p);if(!c||!fs.existsSync(from))return {error:'That copy is gone.'};
     const s=fs.statSync(to,{throwIfNoEntry:false});if(s&&s.size===c.size&&s.mtimeMs===c.mtime)return {ok:true,same:true};
-    await fs.promises.mkdir(path.dirname(to),{recursive:true});const tmp=to+'.tandem-back';
-    try{await fs.promises.copyFile(from,tmp);await fs.promises.utimes(tmp,new Date(),new Date(c.mtime));await fs.promises.rename(tmp,to);return {ok:true}}
+    if(s){const now=nameOf(c.p,s);if(!load(id).copies[now]||!fs.existsSync(path.join(dirOf(id),now)))return {error:path.basename(to)+' was not changed, because the version you have now could not be saved first. Free some space or allow more for large files, then try again.'}}
+    await fs.promises.mkdir(path.dirname(to),{recursive:true});const tmp=to+'.'+Math.random().toString(36).slice(2,10)+'.tandem-back';
+    try{await fs.promises.copyFile(from,tmp,fs.constants.COPYFILE_EXCL);await fs.promises.utimes(tmp,new Date(),new Date(c.mtime));await fs.promises.rename(tmp,to);return {ok:true}}
     catch{try{fs.rmSync(tmp,{force:true})}catch{}return {error:path.basename(to)+' is open in another program. Close it there and try again.'}}
   }
   // Every big file as it was at a checkpoint. New files stay: they may be your exports.
