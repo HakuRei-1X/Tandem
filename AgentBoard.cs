@@ -17,7 +17,7 @@ using System.Web.Script.Serialization;
 [assembly:System.Reflection.AssemblyTitle("Tandem")]
 [assembly:System.Reflection.AssemblyProduct("Tandem")]
 [assembly:System.Reflection.AssemblyDescription("Codex and Claude workspace")]
-[assembly:System.Reflection.AssemblyVersion("1.8.17.0")]
+[assembly:System.Reflection.AssemblyVersion("1.8.18.0")]
 
 static class Api {
   public static readonly string Session = Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N");
@@ -202,7 +202,7 @@ class Host : Form {
             Api.Closing=true;ThreadPool.QueueUserWorkItem(_=>Api.Post("/quit"));var end=new System.Windows.Forms.Timer{Interval=1500};end.Tick+=(t1,t2)=>{end.Stop();Application.Exit();};end.Start();return;
           }
           if(kind!=Microsoft.Web.WebView2.Core.CoreWebView2ProcessFailedKind.RenderProcessExited)return;
-          if((DateTime.Now-crashed).TotalMinutes>2)crashes=0;crashed=DateTime.Now;if(++crashes>3)return;
+          if((DateTime.Now-crashed).TotalMinutes>2)crashes=0;crashed=DateTime.Now;if(++crashes>3){if(crashes==4)Notice.Tell("The page of Tandem keeps crashing, often because of the graphics driver. Your chats are saved and running work goes on. Close Tandem and open it again. If it comes back, update or restart your graphics driver.");return;}
           var again=new System.Windows.Forms.Timer{Interval=700*crashes};again.Tick+=(t1,t2)=>{again.Dispose();try{core.Navigate(Api.Base+"/");}catch{}};again.Start();
         };
         wv.CoreWebView2.NavigationStarting += (o,m) => {
@@ -240,7 +240,7 @@ class Host : Form {
           var again=new System.Windows.Forms.Timer{Interval=1000};again.Tick+=(t1,t2)=>{again.Dispose();try{core.Navigate(Api.Base+"/");}catch{}};again.Start();
         };
         wv.CoreWebView2.Navigate(Api.Base + "/");
-      } catch (Exception ex) { Failed = true; File.WriteAllText(Path.Combine(Path.GetDirectoryName(placeFile), "webview-error.txt"), ex.ToString()); Hide(); NoBrowser(); }
+      } catch (Exception ex) { Failed = true; try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(placeFile), "webview-error.txt"), ex.ToString()); } catch {} Hide(); NoBrowser(); }
     };
   }
   // Without WebView2 there is nothing to show Tandem in.

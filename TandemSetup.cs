@@ -80,6 +80,18 @@ class Setup {
   foreach(var f in Directory.GetFiles(dir)) if(!f.Equals(keep,StringComparison.OrdinalIgnoreCase)) try { if(!IsLink(f)) File.SetAttributes(f,FileAttributes.Normal); File.Delete(f); } catch {}
   foreach(var d in Directory.GetDirectories(dir)) try { if(!IsLink(d)) Clear(d,keep); Directory.Delete(d); } catch {}
  }
+ // What Tandem itself keeps inside board, besides the folders it brings. Any other folder there is yours.
+ static readonly string[] Data={"attachment-cache","canvas","chats","checkpoints","display-profile","edge-profile","fonts","harness","icon","kept-pictures","local-chats","memory","omp-versions","rooms","skills","speech","wall-cache","webview-data"};
+ // board and core: everything but folders that Tandem did not bring or make. true: such a folder is there.
+ static bool ClearOurs(string dir,string keep,System.Collections.Generic.HashSet<string> ours){
+  bool yours=false;
+  foreach(var d in Directory.GetDirectories(dir)){
+   if(!ours.Contains(Path.GetFileName(d))&&!IsLink(d)&&Directory.EnumerateFiles(d,"*",SearchOption.AllDirectories).Any()){ yours=true; continue; }
+   try { if(!IsLink(d)) Clear(d,keep); Directory.Delete(d); } catch {}
+  }
+  foreach(var f in Directory.GetFiles(dir)) if(!f.Equals(keep,StringComparison.OrdinalIgnoreCase)) try { if(!IsLink(f)) File.SetAttributes(f,FileAttributes.Normal); File.Delete(f); } catch {}
+  return yours;
+ }
  // Folders left empty, deepest first, never through a link.
  static void Tidy(string dir){ foreach(var d in Directory.GetDirectories(dir)) try { if(IsLink(d)) continue; Tidy(d); if(!Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d); } catch {} }
  // One step failing must not take the others with it.
@@ -197,14 +209,30 @@ class Setup {
   using(var zip=new ZipArchive(stream,ZipArchiveMode.Read)){
    var files=zip.Entries.Where(e=>e.Name.Length>0).Select(e=>e.FullName.Replace('/','\\')).ToList();
    if(update){
-    // Overwrite program files only; everything else in the folder (chats, settings, profiles) stays.
-    string root=Norm(dir);
-    foreach(var e in zip.Entries){
-     if(e.Name.Length==0) continue;
-     string target=Path.GetFullPath(Path.Combine(dir,e.FullName));
-     if(!target.StartsWith(root,StringComparison.OrdinalIgnoreCase)) throw new IOException("Bad payload path "+e.FullName);
-     Directory.CreateDirectory(Path.GetDirectoryName(target));
-     var one=e; Patient(()=>one.ExtractToFile(target,true));
+    // Replaces program files only; everything else in the folder (chats, settings, profiles) stays.
+    // All of it is unpacked first, so a full disk is noticed before anything changes. A file that cannot be replaced puts the old ones back.
+    string root=Norm(dir), stage=Path.Combine(dir,".tandem-update-"+Guid.NewGuid().ToString("N").Substring(0,8)), fresh=Path.Combine(stage,"new"), old=Path.Combine(stage,"old");
+    bool known=Has(dir)||File.Exists(Path.Combine(dir,Manifest));
+    foreach(var rel in files) if(!Path.GetFullPath(Path.Combine(dir,rel)).StartsWith(root,StringComparison.OrdinalIgnoreCase)) throw new IOException("Bad payload path "+rel);
+    var done=new System.Collections.Generic.List<string>(); bool whole=false;
+    try{
+     zip.ExtractToDirectory(fresh);
+     foreach(var rel in files){
+      string target=Path.Combine(dir,rel), kept=Path.Combine(old,rel);
+      Directory.CreateDirectory(Path.GetDirectoryName(target)); Directory.CreateDirectory(Path.GetDirectoryName(kept));
+      if(File.Exists(target)) Patient(()=>File.Move(target,kept));
+      done.Add(rel); Patient(()=>File.Move(Path.Combine(fresh,rel),target));
+     }
+     whole=true;
+    }catch{
+     for(int i=done.Count-1;i>=0;i--){ string target=Path.Combine(dir,done[i]), kept=Path.Combine(old,done[i]);
+      Try("Putting back "+done[i],()=>{ Patient(()=>{ if(File.Exists(target)) File.Delete(target); }); if(File.Exists(kept)) Patient(()=>File.Move(kept,target)); }); }
+     throw;
+    }finally{
+     // Files that were in the way in a folder without Tandem are yours, so they are kept.
+     bool yours=whole&&!known&&Directory.Exists(old)&&Directory.EnumerateFiles(old,"*",SearchOption.AllDirectories).Any();
+     if(yours) Try("Keeping your files",()=>Directory.Move(old,Path.Combine(dir,"files-before-tandem-"+DateTime.Now.ToString("yyyyMMdd-HHmmss"))));
+     if(Directory.Exists(stage)&&(!Directory.Exists(old)||whole||!Directory.EnumerateFiles(old,"*",SearchOption.AllDirectories).Any())) try { Clear(stage,""); Directory.Delete(stage); } catch {}
     }
    }else{
     string temp=dir+".install-"+Guid.NewGuid().ToString("N");
@@ -261,10 +289,11 @@ class Setup {
    // Only what Tandem brought or made. Before 1.8.9 a first chat could work in this folder, so there may be projects of yours.
    string listed=Path.Combine(dir,Manifest);
    var mine=new System.Collections.Generic.HashSet<string>(new[]{"board","core","tandem-sync","orbitry-sync","board.cfg","session.txt","codex-thread.txt","commands.log","notes.txt","status.txt",Manifest,"Tandem.exe","Orbitry.exe","node.exe","orbitry-scene.dll"},StringComparer.OrdinalIgnoreCase);
-   if(File.Exists(listed)) foreach(var rel in File.ReadAllLines(listed)) mine.Add(rel.Split('\\')[0]);
-   foreach(var d in Directory.GetDirectories(dir)) if(mine.Contains(Path.GetFileName(d))) try { if(!IsLink(d)) Clear(d,self); Directory.Delete(d); } catch {}
+   var inside=new System.Collections.Generic.HashSet<string>(Data,StringComparer.OrdinalIgnoreCase);inside.Add("target");
+   if(File.Exists(listed)) foreach(var rel in File.ReadAllLines(listed)){ var p=rel.Split('\\'); mine.Add(p[0]); if(p.Length>2) inside.Add(p[1]); }
+   foreach(var d in Directory.GetDirectories(dir)) if(mine.Contains(Path.GetFileName(d))) try { if(!IsLink(d)&&ClearOurs(d,self,inside)){ left=true; continue; } Directory.Delete(d); } catch {}
    foreach(var f in Directory.GetFiles(dir)) if(mine.Contains(Path.GetFileName(f))&&!f.Equals(self,StringComparison.OrdinalIgnoreCase)) try { if(!IsLink(f)) File.SetAttributes(f,FileAttributes.Normal); File.Delete(f); } catch {}
-   left=Directory.EnumerateFileSystemEntries(dir).Any(x=>!x.Equals(self,StringComparison.OrdinalIgnoreCase)&&!mine.Contains(Path.GetFileName(x)));
+   left|=Directory.EnumerateFileSystemEntries(dir).Any(x=>!x.Equals(self,StringComparison.OrdinalIgnoreCase)&&!mine.Contains(Path.GetFileName(x)));
    // Local agent settings live beside the models folder (server.mjs); the models themselves stay.
    if(linksIn==null) foreach(var name in new[]{"Tandem","Orbitry"}){ string shared=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),name);
     if(Directory.Exists(shared)) foreach(var f in Directory.GetFiles(shared,"local-agent-*.json")) try { File.Delete(f); } catch {}

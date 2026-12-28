@@ -1258,9 +1258,10 @@
     }
   }
   async function command(action,extra={},initial=false){
-    const ticket=++serial;clearTimeout(timer);
+    const ticket=++serial,mine=scope;clearTimeout(timer);
     try{
       const r=await post('/local-agent',{...scope,action,...extra}),data=await r.json();
+      if(initial&&agent.open&&mine===scope&&ticket!==serial&&r.ok&&notes.disabled){notes.value=data.memory;notes.disabled=false;ui('[data-save]').disabled=false;notes.oninput()} // Something else was asked meanwhile. The memory is still wanted.
       if(!agent.open||ticket!==serial)return;
       if(!r.ok||!Array.isArray(data.jobs))throw Error(data.error||'Local agent unavailable. Reopen Tandem after the update.');
       if(initial){notes.value=data.memory;notes.disabled=false;ui('[data-save]').disabled=false;notes.oninput()}

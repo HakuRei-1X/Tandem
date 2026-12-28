@@ -42,8 +42,10 @@ export function closedCommand(cmd,o={}){
   let c=flat(cmd.replace(/\$\{?env:(\w+)\}?|%(\w+)%|\$\{?(\w+)\}?/gi,(m,a,b,d)=>{const k=(a||b||d).toUpperCase();return k==='HOME'?HOME:k==='HOMEPATH'?HOME.slice(2):/^(USERPROFILE|APPDATA|LOCALAPPDATA|ONEDRIVE\w*|PUBLIC)$/.test(k)?env[k]||(k==='APPDATA'?ROAM:k==='LOCALAPPDATA'?LOCAL:HOME):m}).replace(/(^|[\s"'=(])~(?=[\\/\s"')]|$)/g,(m,a)=>a+HOME).replace(/(^|[\s"'=(])\/(?:mnt\/|cygdrive\/)?([a-z])\//gi,'$1$2:/'));
   if(spelled.some(p=>{const i=c.indexOf(p);return i>=0&&/^($|[\/\s;|&),*])/.test(c.slice(i+p.length))}))return WHY;
   if(/getfolderpath|specialfolder|shell:|mypictures|myvideos|mymusic|knownfolder/.test(c))return WHY;
-  const h=home.toLowerCase(),outside=c.includes(h)||/(^|[\s\/=])\.\.(\/|\s|$)/.test(c)||/\bappdata\b/.test(c);
-  if(outside&&/(^|[\s\/])(pictures|videos|music|onedrive|\.ssh|discord(canary|ptb)?|bravesoftware|telegram desktop|whatsapp)(\/|\s|$|\*)/.test(c))return WHY;
+  // The project's own folders may be called music or videos, also when its path is written out in full.
+  const h=home.toLowerCase(),{cwd='',root=cwd}=o,own=root&&!personal.some(d=>within(root,d))?flat(path.resolve(root)):'',rest=own?c.split(own).map((x,i)=>i&&/^($|[\/\s;|&),])/.test(x)?'.'+x:(i?own:'')+x).join(''):c;
+  const outside=rest.includes(h)||/(^|[\s\/=])\.\.(\/|\s|$)/.test(rest)||/\bappdata\b/.test(rest)||!!(own&&cwd&&!within(root,cwd)&&!within(real(root),real(cwd)));
+  if(outside&&/(^|[\s\/])(pictures|videos|music|onedrive|\.ssh|discord(canary|ptb)?|bravesoftware|telegram desktop|whatsapp)(\/|\s|$|\*)/.test(rest))return WHY;
   for(const m of c.matchAll(/[a-z]:\/[^\s;|&<>(),]*/g)){
     const bare=m[0].replace(/\*.*$/,'');if(m[0].includes('*')&&closed(bare||m[0],{...o,search:true}))return WHY;
     const why=closed(m[0],o);if(why)return why;

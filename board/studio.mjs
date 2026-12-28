@@ -115,8 +115,9 @@ async function encoder(signal){
 const LOOK={h264_nvenc:['-preset','p5','-rc','vbr','-cq','19','-b:v','0'],h264_amf:['-quality','quality','-rc','cqp','-qp_i','19','-qp_p','21','-qp_b','23'],h264_qsv:['-global_quality','19'],libx264:['-preset','veryfast','-crf','18']};
 const PIC=['-pix_fmt','yuv420p'],AUD=['-c:a','aac','-b:a','192k','-ar','48000'],FAST=['-movflags','+faststart'];
 // The graphics card first. When it is busy or refuses, the processor does it.
+const partOf=to=>{for(;;){const p=to.replace(/(\.\w+)$/,'.part-'+Math.random().toString(36).slice(2,8)+'$1');if(!fs.existsSync(p))return p}}; // Never a name that is in use.
 async function make(args,to,o,sound){
-  const part=to.replace(/(\.\w+)$/,'.part$1');
+  const part=partOf(to);
   try{
     if(sound)await ff(['-v','error',...args,part],o);
     else{const e=await encoder(o.signal),run=id=>ff(['-v','error',...args,'-c:v',id,...LOOK[id],...PIC,...AUD,...FAST,part],o);try{await run(e)}catch(x){if(e==='libx264'||o.signal?.aborted)throw x;await run('libx264')}}
@@ -145,7 +146,7 @@ export async function cut(f,parts,{to,frame='',at=.5,tell,signal,only,replace,wh
     const was=done,len=g.reduce((n,[a,b])=>n+b-a,0);done+=len;return make([...args,'-filter_complex',s,...(i.video?['-map','[vo]']:[]),...(i.audio?['-map','[a]']:[]),...(raw?['-c:a','pcm_s16le']:[])],file,{total:len,signal,tell:tell&&(p=>tell((was+p*len)/all))},!i.video)};
   if(groups.length===1){await go(groups[0],out);return {file:out,parts:l,seconds:all}}
   try{for(const [n,g] of groups.entries()){const p=path.join(temp(),'part-'+process.pid+'-'+Date.now()+'-'+n+(i.video?'.mp4':'.wav'));work.push(p);await go(g,p,!i.video)}
-    const list=path.join(temp(),'join-'+process.pid+'-'+Date.now()+'.txt'),part=out.replace(/(\.\w+)$/,'.part$1');work.push(list,part);fs.writeFileSync(list,work.slice(0,groups.length).map(p=>"file '"+slash(p).replace(/'/g,"'\\''")+"'").join('\n'));
+    const list=path.join(temp(),'join-'+process.pid+'-'+Date.now()+'.txt'),part=partOf(out);work.push(list,part);fs.writeFileSync(list,work.slice(0,groups.length).map(p=>"file '"+slash(p).replace(/'/g,"'\\''")+"'").join('\n'));
     await ff(['-v','error','-f','concat','-safe','0','-i',list,...(i.video?['-c','copy',...FAST]:[]),part],{signal});fs.renameSync(part,out)}finally{for(const w of work)try{fs.rmSync(w,{force:true})}catch{}}
   return {file:out,parts:l,seconds:all};
 }
@@ -157,13 +158,13 @@ export async function quiet(f,{least=.6,pad=.15,level=-35,signal}={}){
 export async function silence(f,o={}){const q=await quiet(f,o);if(!q.quiet.length)stop('There is no silence of '+(o.least||.6)+' seconds or more in it.');const r=await cut(f,without(q.quiet,q.total),{...o,what:'tight'});return {...r,saved:q.total-r.seconds,cuts:q.quiet.length}}
 export async function join(files,{to,tell,signal,only,replace}={}){
   if(!Array.isArray(files)||files.length<2)stop('Name two or more videos.');if(files.length>40)stop('40 videos at most.');const l=[];for(const f of files)l.push(await info(f));if(l.some(i=>!i.video))stop('Every file needs a picture.');
-  const {w,h}=l[0].video,W=w-w%2,H=h-h%2,fps=Math.min(120,l[0].video.fps||30),total=l.reduce((n,i)=>n+i.seconds,0),out=target(l[0].file,to,'joined','.mp4',{only,replace,exts:['.mov','.mkv']});
+  const {w,h}=l[0].video,W=w-w%2,H=h-h%2,fps=Math.min(120,l[0].video.fps||30),total=l.reduce((n,i)=>n+i.seconds,0),out=target(l[0].file,to,'joined','.mp4',{only,replace,exts:['.mov','.mkv']});if(l.some(i=>path.resolve(i.file).toLowerCase()===out.toLowerCase()))stop('Give the new file another name. The originals stay as they are.');
   let s='';l.forEach((i,k)=>{s+=`[${k}:v:0]scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${fps},format=yuv420p,setpts=PTS-STARTPTS[v${k}];`+(i.audio?`[${k}:a:0]aresample=48000,aformat=channel_layouts=stereo,apad,atrim=0:${i.seconds.toFixed(3)},asetpts=PTS-STARTPTS[a${k}];`:`anullsrc=r=48000:cl=stereo,atrim=0:${i.seconds.toFixed(3)}[a${k}];`)});
   await make([...l.flatMap(i=>['-i',i.file]),'-filter_complex',s+l.map((_,k)=>`[v${k}][a${k}]`).join('')+`concat=n=${l.length}:v=1:a=1[v][a]`,'-map','[v]','-map','[a]'],out,{total,tell,signal});return {file:out,seconds:total};
 }
 export async function shrink(f,{mb=10,to,tell,signal,only,replace}={}){
   const i=await info(f);if(!i.video)stop('That file has no picture.');mb=+mb;if(!(mb>=1&&mb<=4000))stop('Choose a size from 1 to 4000 MB.');if(i.size<=mb*1e6)stop('It is '+(i.size/1e6).toFixed(1)+' MB already.');
-  const out=target(i.file,to,Math.round(mb)+'mb','.mp4',{only,replace}),part=out.replace(/\.mp4$/i,'.part.mp4'),log=path.join(temp(),'pass-'+process.pid+'-'+Date.now());let aim=mb*1e6*8*.965/i.seconds;
+  const out=target(i.file,to,Math.round(mb)+'mb','.mp4',{only,replace}),part=partOf(out),log=path.join(temp(),'pass-'+process.pid+'-'+Date.now());let aim=mb*1e6*8*.965/i.seconds;
   try{for(let turn=0;turn<3;turn++){
       const sound=i.audio?Math.min(128e3,Math.max(32e3,aim*.12)):0,rate=Math.floor(aim-sound);if(rate<40e3)stop('That is too small for '+clock(i.seconds,false)+' of video. Cut it first, or choose a larger size.');
       const high=rate>4e6?2160:rate>1.6e6?1080:rate>7e5?720:rate>3e5?480:360,vf=`scale='if(gt(iw,ih),-2,min(iw,${high}))':'if(gt(iw,ih),min(ih,${high}),-2)',scale=trunc(iw/2)*2:trunc(ih/2)*2`+(rate<1e6&&i.video.fps>31?',fps=30':''),v=['-c:v','libx264','-preset','medium','-b:v',String(rate),'-maxrate',String(Math.round(rate*1.5)),'-bufsize',String(rate*2),...PIC,'-vf',vf,'-passlogfile',log];
@@ -249,7 +250,7 @@ export async function pageFilm(f,o={}){
   f=here(f,PAGE,'a web page (.html)');if(!ffmpeg())stop(NEED.ffmpeg);const {openPage}=await import('./page-film.mjs'),z=sizeOf(o,1920,1080),out=target(f,o.to,'film','.mp4',{...o,exts:['.gif']}),gif=/\.gif$/i.test(out),fps=o.fps===undefined?(gif?20:30):Math.round(+o.fps);if(!(fps>=5&&fps<=60))stop('Frames per second: 5 to 60.');if(o.sound)here(o.sound,{test:x=>SOUND.test(x)||VIDEO.test(x)},'a sound file');
   const dir=fs.mkdtempSync(path.join(temp(),'film-')),open=()=>openPage(f,{root:o.root||process.cwd(),...z,signal:o.signal}),first=await open(),all=[first];let done=0;
   try{
-    const long=await lasts(first,o),n=Math.max(1,Math.round(long*fps)),team=n<60?1:Math.min(4,Math.max(1,Math.floor(os.cpus().length/4)));all.push(...await Promise.all(Array.from({length:team-1},open)));
+    const long=await lasts(first,o),n=Math.max(1,Math.round(long*fps)),team=n<60?1:Math.min(4,Math.max(1,Math.floor(os.cpus().length/4)));const more=await Promise.allSettled(Array.from({length:team-1},open));for(const x of more)if(x.value)all.push(x.value);const no=more.find(x=>x.reason);if(no)throw no.reason;
     // Each browser runs the whole clock, so movement that builds up stays right, and takes the pictures of its own part.
     await Promise.all(all.map(async(p,k)=>{const a=Math.floor(n*k/team),b=Math.floor(n*(k+1)/team);for(let i=0;i<b;i++){if(o.signal?.aborted)stop('Stopped.');await p.to(i*1000/fps);if(i>=a){await p.shot(path.join(dir,String(i).padStart(6,'0')+'.jpg'));o.tell?.(.9*++done/n)}}}));
     for(const p of all)p.close();const put=['-framerate',String(fps),'-i',path.join(dir,'%06d.jpg')];

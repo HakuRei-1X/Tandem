@@ -11,4 +11,6 @@ ok(ask('Read',{file_path:path.join(O,'a.jpg')},O),'and stepping into its folder 
 ok(ask('Read',{file_path:'a.jpg'},O),'also with a short name');
 ok(ask('Read',{file_path:path.join(H,'Pictures','a.jpg')},path.join(H,'Pictures')),'Pictures stay closed');
 ok(ask('Bash',{command:'cat "'+O.replace(/\\/g,'/')+'/bank.pdf"'},O),'a command cannot open a document there either');
+ok(!ask('Bash',{command:'cd "'+P.replace(/\\/g,'/')+'" && ls music videos'},P)&&!ask('Bash',{command:'node make.mjs '+P.replace(/\\/g,'/')+'/music/song.wav'},P),'folders of the project called music or videos are its own');
+ok(ask('Bash',{command:'ls Pictures'},H)&&ask('Bash',{command:'cd ~ && ls Music'},P)&&ask('Bash',{command:'ls '+P.replace(/\\/g,'/')+'/../../Pictures'},P),'your own Pictures and Music stay closed, however they are written');
 console.log(n+' passed, '+bad+' failed');process.exit(bad?1:0);

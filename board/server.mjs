@@ -2014,7 +2014,9 @@ const answerTo = async (req, res) => {
   if(req.url==='/ping' && req.method==='GET'){res.writeHead(200,{'content-type':'application/json'});return res.end(JSON.stringify({ok:true,busy:!!working()}))} // Setup waits while busy.
   // The local MCP process has only the tools key. All desktop routes still require the session.
   const toolCall = req.method === 'POST' && url.pathname === '/agent-tool';
-  if(toolCall ? req.headers['x-tools-key'] !== TOOLS_KEY : req.headers['x-tandem-session'] !== SESSION){
+  // The editor's own background helpers cannot carry the session. These files are the public editor and nothing else.
+  const editorFile = req.method === 'GET' && /^\/canvas\/vs\/(?:[\w-]+\/)*[\w-][\w.-]*\.js$/.test(url.pathname);
+  if(!editorFile && (toolCall ? req.headers['x-tools-key'] !== TOOLS_KEY : req.headers['x-tandem-session'] !== SESSION)){
     res.writeHead(403);return res.end();
   }
   res.setHeader('Cache-Control','no-store');

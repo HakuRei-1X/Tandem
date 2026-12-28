@@ -1,0 +1,19 @@
+// Installing, updating and removing Tandem never costs a file of yours. Works in a temp folder. node installer.mjs
+import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {spawn,spawnSync} from 'node:child_process';
+let n=0,bad=0;const ok=(v,l,x='')=>{v?n++:bad++;console.log((v?'PASS ':'FAIL ')+l+(v?'':' '+(JSON.stringify(x)||'').slice(0,600)))};
+const exe=process.env.TFROM&&path.join(process.env.TFROM,'..','TandemSetup.exe');if(!exe||!fs.existsSync(exe)){console.log('PASS no setup to test here\n1 passed, 0 failed');process.exit(0)}
+const T=fs.mkdtempSync(path.join(os.tmpdir(),'tandem-installer-')),links=path.join(T,'links');fs.mkdirSync(links);
+const run=(...a)=>spawnSync(exe,['--silent','--links',links,'--port','1',...a],{windowsHide:true,timeout:60000}).status,put=(f,s)=>{fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,s)},read=f=>{try{return fs.readFileSync(f,'utf8')}catch{return ''}};
+const one=async()=>{const d=path.join(T,'one'),b=path.join(d,'board');ok(run('--dir',d)===0&&fs.existsSync(path.join(d,'Tandem.exe'))&&fs.existsSync(path.join(b,'server.mjs')),'a new installation');
+  put(path.join(b,'chats','a.json'),'{}');put(path.join(b,'version.json'),'old');put(path.join(b,'my-game','main.js'),'mine');put(path.join(d,'core','notes','x.txt'),'mine too');
+  ok(run('--dir',d)===0&&read(path.join(b,'version.json')).includes('version')&&read(path.join(b,'chats','a.json'))==='{}'&&read(path.join(b,'my-game','main.js'))==='mine','an update replaces the program and keeps chats and projects');
+  ok(!fs.readdirSync(d).some(x=>x.startsWith('.tandem-update')||x.startsWith('files-before')),'and leaves nothing behind',fs.readdirSync(d));
+  ok(run('--dir',d,'--uninstall','--delete-data')===0&&read(path.join(b,'my-game','main.js'))==='mine'&&read(path.join(d,'core','notes','x.txt'))==='mine too','Remove everything leaves a project inside its folders alone',fs.existsSync(b)&&fs.readdirSync(b));
+  ok(!fs.existsSync(path.join(b,'chats'))&&!fs.existsSync(path.join(b,'server.mjs'))&&!fs.existsSync(path.join(d,'Tandem.exe')),'and removes chats and program',fs.existsSync(b)&&fs.readdirSync(b))};
+const two=async()=>{const d=path.join(T,'two'),b=path.join(d,'board');run('--dir',d);put(path.join(b,'version.json'),'old version');put(path.join(b,'server.mjs'),'old server');
+  const lock=path.join(b,'usage.js'),h=spawn('powershell',['-NoProfile','-Command','$f=[IO.File]::Open("'+lock+'","Open","Read","None");"held";Start-Sleep 40'],{windowsHide:true});await new Promise(r=>h.stdout.once('data',r));
+  const code=run('--dir',d);h.kill();ok(code!==0,'an update that cannot replace a file says so',code);ok(read(path.join(b,'version.json'))==='old version'&&read(path.join(b,'server.mjs'))==='old server'&&fs.existsSync(lock)&&fs.existsSync(path.join(d,'Tandem.exe')),'and the version from before is complete again',[read(path.join(b,'version.json')).slice(0,40)]);
+  ok(!fs.readdirSync(d).some(x=>x.startsWith('.tandem-update')),'without leftovers',fs.readdirSync(d));ok(run('--dir',d)===0&&read(path.join(b,'version.json')).includes('version"'),'the next try works')};
+const three=async()=>{const d=path.join(T,'three');put(path.join(d,'board','server.mjs'),'my own server');put(path.join(d,'mine.txt'),'x');ok(run('--dir',d)===0&&fs.existsSync(path.join(d,'Tandem.exe')),'installing into a folder with other files');
+  const k=fs.readdirSync(d).find(x=>x.startsWith('files-before-tandem-'));ok(k&&read(path.join(d,k,'board','server.mjs'))==='my own server'&&read(path.join(d,'mine.txt'))==='x','keeps a file of yours that had the same name',fs.readdirSync(d))};
+await one();await two();await three();fs.rmSync(T,{recursive:true,force:true,maxRetries:5,retryDelay:300});console.log(n+' passed, '+bad+' failed');process.exit(bad?1:0);

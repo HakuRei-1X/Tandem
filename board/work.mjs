@@ -84,14 +84,15 @@ export function createWork({run,gh,folder,save,home=os.homedir()}){
       fs.mkdirSync(path.dirname(dir),{recursive:true});await need(root,'worktree','add','-q','-b','tandem/'+name,dir,'HEAD');
       // Work that was not saved as a version yet comes along. The first folder stays exactly as it is.
       let note='';if(HASH.test(stash.out)&&(await git(dir,'stash','apply','-q',stash.out)).code){await git(dir,'reset','-q','--hard');note='Changes that were not saved yet could not be copied.'}
-      let n=0,size=0;for(const f of loose.split('\0').filter(Boolean)){const from=path.join(root,f),to=path.join(dir,f);try{const st=fs.lstatSync(from);if(!st.isFile()||n>=2000||size+st.size>2e8)continue;n++;size+=st.size;fs.mkdirSync(path.dirname(to),{recursive:true});fs.copyFileSync(from,to,fs.constants.COPYFILE_EXCL)}catch{}}
+      let n=0,size=0;const not=[];for(const f of loose.split('\0').filter(Boolean)){const from=path.join(root,f),to=path.join(dir,f);try{const st=fs.lstatSync(from);if(!st.isFile())continue;if(n>=2000||size+st.size>2e8){not.push(f);continue}n++;size+=st.size;fs.mkdirSync(path.dirname(to),{recursive:true});fs.copyFileSync(from,to,fs.constants.COPYFILE_EXCL)}catch{not.push(f)}}
+      if(not.length)note=(note?note+' ':'')+not.length+(not.length===1?' new file was':' new files were')+' not copied (too many, too large or in use): '+not.slice(0,5).join(', ')+(not.length>5?' and more.':'.');
       const rules=nda.find(root);if(rules&&!nda.find(dir))nda.set(dir,true,rules.ok);return {ok:true,cwd:dir,name,note};
     },
     async back(cwd,b){
-      const x=await mine(cwd,b.dir),root=x.main.dir;const left=await commit(x.dir,'Work from the copy '+x.branch.replace(/^(tandem|orbitry)\//,''));
+      const x=await mine(cwd,b.dir),root=x.main.dir,merging=async()=>(await git(root,'rev-parse','-q','--verify','MERGE_HEAD')).code===0;if(await merging())throw Error('This project is in the middle of a merge. Finish that first, then bring the copy back.');const left=await commit(x.dir,'Work from the copy '+x.branch.replace(/^(tandem|orbitry)\//,''));
       if((await git(root,'merge-base','--is-ancestor',x.branch,'HEAD')).code===0)return {ok:true,nothing:true};
       const r=await git(root,...await who(root),'merge','--no-ff','-q','-m','Bring back '+x.branch.replace(/^(tandem|orbitry)\//,''),x.branch);
-      if(r.code){const f=(await git(root,'diff','--name-only','--diff-filter=U')).out.split('\n').filter(Boolean);await git(root,'merge','--abort');throw Error(f.length?'Both changed the same lines in '+f.slice(0,5).join(', ')+'. Nothing was changed. Ask a model to combine them.':line(r.err||r.out))}
+      if(r.code){const f=(await git(root,'diff','--name-only','--diff-filter=U')).out.split('\n').filter(Boolean);if(await merging())await git(root,'merge','--abort');throw Error(f.length?'Both changed the same lines in '+f.slice(0,5).join(', ')+'. Nothing was changed. Ask a model to combine them.':line(r.err||r.out))}
       return {ok:true,left:Array.isArray(left)?left:undefined};
     },
     async remove(cwd,b){
@@ -124,7 +125,7 @@ export function createWork({run,gh,folder,save,home=os.homedir()}){
       const left=await commit(cwd,title);if(!(+(await need(cwd,'rev-list','--count','origin/'+s.base+'..HEAD'))))throw Error('There is nothing new to put in a pull request.');
       await need(cwd,'push','-q','-u','origin','HEAD');const url=await hub(cwd,'pr','create','--title',title,'--body',String(b.body||'').slice(0,20000),'--base',s.base,'--head',branch,...(b.draft?['--draft']:[]));return {ok:true,url:line(url.split('\n').pop()),branch,left:Array.isArray(left)?left:undefined};
     },
-    async push(cwd){const s=await prs.status(cwd);if(!s.pr)throw Error('There is no open pull request for this branch.');const left=await commit(cwd,'Update '+line(s.pr.title,80));await need(cwd,'push','-q');return {ok:true,left:Array.isArray(left)?left:undefined}},
+    async push(cwd,b){const s=await prs.status(cwd);if(!s.pr)throw Error('There is no open pull request for this branch.');if(s.repo!==b?.repo||s.pr.number!==b.number||s.pr.head!==b.head)throw Error('Another branch is open now. Look again, then send.');const left=await commit(cwd,'Update '+line(s.pr.title,80));await need(cwd,'push','-q');return {ok:true,left:Array.isArray(left)?left:undefined}},
     // Why checks failed, shortened. This text comes from GitHub, so it goes to a model only as something to read.
     async failed(cwd){
       const s=await prs.status(cwd),bad=(s.pr?.checks||[]).filter(c=>c.state==='bad').slice(0,4);if(!bad.length)return {list:[]};

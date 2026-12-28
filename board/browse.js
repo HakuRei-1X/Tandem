@@ -226,7 +226,7 @@
   const press=(cls,text,fn)=>{const b=node('button',cls,text);b.type='button';b.onclick=fn;return b};
   // Adding, switching and removing are done by Codex or Claude Code. Tandem only asks them to.
   const web=target=>post('/openext',{target,browser:window.externalBrowser?.()});
-  async function change(b,x,done){if(b){b.disabled=true;b._was=b.textContent;b.textContent='Working…'}const d=await(await post('/plugins',x)).json().catch(()=>({error:'It did not work.'}));if(b?.isConnected){b.disabled=false;b.textContent=b._was}if(d.error){toast(d.error);return null}await loadPlugs(true);showPlugins.redo(everything(),done?.());return d}
+  async function change(b,x,done){if(b){b.disabled=true;b._was=b.textContent;b.textContent='Working…'}let d;try{d=await(await post('/plugins',x)).json()}catch{d={error:'It did not work. Try again.'}}if(b?.isConnected){b.disabled=false;b.textContent=b._was}if(d.error){toast(d.error);return null}await loadPlugs(true);showPlugins.redo(everything(),done?.());return d}
   async function addPlug(i,b){
     const a=i.agents[0];if(!await askUser('Add '+i.title+' to '+NAMES[a]+'? '+(i.source?'It comes from '+i.source.replace(/^https:\/\/|\.git$/g,'')+'. ':i.publisher?'It is made by '+i.publisher+'. ':'')+'Plugins can bring instructions, tools and programs that your AI uses, so only add ones you trust.','Add '+i.title,'Add'))return;
     const d=await change(b,{action:'add',agent:a,id:i.id},()=>'Plugin:'+i.name);if(!d)return;

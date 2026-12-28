@@ -1,6 +1,11 @@
 {
-  "for": "1.8.17",
+  "for": "1.8.18",
   "items": [
+    "An update that cannot be finished puts the version from before back, so Tandem always opens.",
+    "Removing Tandem leaves folders of yours alone, also inside its own folders.",
+    "Video tools never touch another file with a similar name, and joining videos never replaces an original.",
+    "Saving a file, sending work to a pull request and bringing back a copy always hit the right file and branch, also when you switch quickly.",
+    "The file editor and Canvas check your code in the background again, so typing in large files stays smooth.",
     "Privacy: Claude models could open pictures and documents outside your project after stepping into another folder. That is closed now, and pictures of your own project are no longer refused.",
     "Long chats keep all their older messages, a deleted chat stays deleted, and pictures you send with a change to a team plan reach the planner.",
     "A very large file change, a full disk or a cut connection no longer closes Tandem's server.",
