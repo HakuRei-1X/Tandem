@@ -128,14 +128,16 @@ export const diffSince = (cwd, hash, cap) => queued(cwd, async () => {
   if (!HASH.test(String(hash || ''))) return { error: 'No checkpoint for that turn.' };
   if (!ready(cwd)) return { error: 'Checkpoints are off for this folder.' };
   const result = await native(cwd,{hash,cap});
-  if (result) return result.body;
+  if (result) { for (const f of result.body.files || []) f.path = renamed(f.path); return result.body; }
   if (!(await stage(cwd))) return { error: 'Checkpoints are off for this folder.' };
   const n = await git(cwd, ['diff', '--cached', '--numstat', '-M', hash]), p = await git(cwd, ['diff', '--cached', '-M', hash]);
   return parse(n.out, p.out, cap);
 });
 
+// Git writes a rename as "old => new" or "dir/{old => new}/file". The file is at the new name.
+const renamed = p => / => /.test(p) ? (/\{.* => .*\}/.test(p) ? p.replace(/\{(.*) => (.*)\}/, '$2').replace(/\/\//g, '/') : p.replace(/^.* => /, '')) : p;
 export function parse(numstat, patch, cap = 400000) {
-  const files = String(numstat || '').split('\n').filter(Boolean).map(l => { const [a, d, ...p] = l.split('\t'); return { path: p.join('\t'), add: a === '-' ? null : +a, del: d === '-' ? null : +d }; });
+  const files = String(numstat || '').split('\n').filter(Boolean).map(l => { const [a, d, ...p] = l.split('\t'); return { path: renamed(p.join('\t')), add: a === '-' ? null : +a, del: d === '-' ? null : +d }; });
   patch = String(patch || '');
   return { files, patch: patch.length > cap ? patch.slice(0, cap) + '\n[diff trimmed]' : patch, trimmed: patch.length > cap };
 }

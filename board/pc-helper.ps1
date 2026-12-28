@@ -29,7 +29,9 @@ public static class Pc {
   public static void Init(){
     SetProcessDPIAware(); W=GetSystemMetrics(0); H=GetSystemMetrics(1);
     // Kill switch: a real Esc press (not one we are injecting) stops all control until the next turn.
-    var t=new Thread(()=>{ while(true){ if(!Injecting && (GetAsyncKeyState(0x1B)&0x8000)!=0) { Killed=true; Console.Out.WriteLine("{\"escape\":true}"); Console.Out.Flush(); return; } Thread.Sleep(25);} });
+    // The low bit also tells about a short press since the last look.
+    GetAsyncKeyState(0x1B);
+    var t=new Thread(()=>{ while(true){ if((GetAsyncKeyState(0x1B)&0x8001)!=0 && !Injecting) { Killed=true; Console.Out.WriteLine("{\"escape\":true}"); Console.Out.Flush(); return; } Thread.Sleep(25);} });
     t.IsBackground=true; t.Start();
   }
   // Chat apps, photos, players, mail and password managers are painted over, except where another window covers them.
@@ -101,7 +103,12 @@ public static class Pc {
   }
   static INPUT M(uint flags,uint data=0){var i=new INPUT{type=0};i.u.m.flags=flags;i.u.m.data=data;return i;}
   static INPUT K(ushort vk,ushort scan,uint flags){var i=new INPUT{type=1};i.u.k.vk=vk;i.u.k.scan=scan;i.u.k.flags=flags;return i;}
-  static void Send(params INPUT[] a){ Injecting=true; try{ SendInput((uint)a.Length,a,Marshal.SizeOf(typeof(INPUT))); Thread.Sleep(30);} finally{ Injecting=false; } }
+  // Only an Esc that Tandem sends itself is ignored. Yours works also while it types.
+  static void Send(params INPUT[] a){ bool esc=false; foreach(var i in a) if(i.type==1&&i.u.k.vk==0x1B) esc=true; if(esc) Injecting=true; try{ SendInput((uint)a.Length,a,Marshal.SizeOf(typeof(INPUT))); Thread.Sleep(esc?60:30);} finally{ if(esc){ GetAsyncKeyState(0x1B); Injecting=false; } } }
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern short VkKeyScanW(char c);
+  // A sign such as . or ? sits on another key on each keyboard. The high byte says whether Shift goes with it.
+  public static ushort[] Sign(char c){ short v=VkKeyScanW(c); if(v==-1||(v&0x600)!=0) return new ushort[0]; ushort k=(ushort)(v&0xFF); return (v&0x100)!=0?new ushort[]{0x10,k}:new ushort[]{k}; }
+  public static void Drag(int x,int y,int x2,int y2){ Move(x,y); Down(); try{ for(int i=1;i<=10&&!Killed;i++) Move(x+(x2-x)*i/10,y+(y2-y)*i/10); } finally{ Up(); } }
   public static void Move(int x,int y){ SetCursorPos(x,y); Thread.Sleep(20); }
   public static void Click(string button,int count){
     uint d=button=="right"?8u:button=="middle"?0x20u:2u, u=d*2;
@@ -126,7 +133,8 @@ function Get-Vk([string]$k) {
   $k = $k.ToLower()
   if ($VK.ContainsKey($k)) { return $VK[$k] }
   if ($k -match '^f([1-9]|1[0-2])$') { return 0x6F + [int]$Matches[1] }
-  if ($k.Length -eq 1) { return [int][char]$k.ToUpper() }
+  if ($k -match '^[a-z0-9]$') { return [int][char]$k.ToUpper() }
+  if ($k.Length -eq 1) { $s = [Pc]::Sign([char]$k); if ($s.Length) { return $s } }
   throw "Unknown key: $k"
 }
 function Test-Password {
@@ -154,10 +162,10 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'screens' { $r.screens = @([Windows.Forms.Screen]::AllScreens | ForEach-Object { @{ device = $_.DeviceName; x = $_.Bounds.X; y = $_.Bounds.Y; w = $_.Bounds.Width; h = $_.Bounds.Height } }); $r.cursor = @{ x = [Windows.Forms.Cursor]::Position.X; y = [Windows.Forms.Cursor]::Position.Y } }
       'move' { [Pc]::Move($c.x, $c.y) }
       'click' { [Pc]::Move($c.x, $c.y); [Pc]::Click([string]$c.button, [int]$c.count) }
-      'drag' { [Pc]::Move($c.x, $c.y); [Pc]::Down(); foreach ($i in 1..10) { [Pc]::Move([int]($c.x + ($c.x2 - $c.x) * $i / 10), [int]($c.y + ($c.y2 - $c.y) * $i / 10)) }; [Pc]::Up() }
+      'drag' { [Pc]::Drag([int]$c.x, [int]$c.y, [int]$c.x2, [int]$c.y2) }
       'scroll' { [Pc]::Move($c.x, $c.y); [Pc]::Scroll([int]$c.clicks, [bool]$c.horizontal) }
       'type' { if (Test-Password) { throw 'Blocked: the focused field is a password box. Ask the user to type it.' }; [Pc]::Type([string]$c.text,$activeWindow) }
-      'key' { $vks = @(([string]$c.keys -split '\+') | ForEach-Object { [uint16](Get-Vk $_.Trim()) }); [Pc]::Keys($vks) }
+      'key' { $vks = @(([string]$c.keys -split '\+') | ForEach-Object { Get-Vk $_.Trim() } | ForEach-Object { [uint16]$_ } | Select-Object -Unique); [Pc]::Keys($vks) }
       default { throw "Unknown op $($c.op)" }
     }
     if ([Pc]::Killed) { throw 'STOPPED: the user pressed Esc. Computer control is off for the rest of this turn.' }

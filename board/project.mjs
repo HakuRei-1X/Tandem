@@ -1,7 +1,7 @@
 // Project features: pictures before and after, tests, sharing an app, partner updates, the shared room and the Roblox Studio link.
 import {place} from './names.mjs';
 import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {createHash,randomBytes} from 'node:crypto';import {pathToFileURL} from 'node:url';
-const HASH=/^[0-9a-f]{40}$/,LEAVE=/^(node_modules|\.git|\.venv|venv|__pycache__|\.next|target|\.tandem|\.orbitry|\.ssh|\.aws)$/i,SECRET=/^\.env(?!\.example$)|\.(pem|key|pfx|p12|ppk|kdbx)$|^(id_rsa|id_ed25519|credentials(\.json)?|secrets?\.(json|ya?ml|toml)|\.npmrc|\.netrc|\.pypirc|service-account.*\.json)$/i;
+const HASH=/^[0-9a-f]{40}$/,LEAVE=/^(node_modules|\.git|\.venv|venv|__pycache__|\.next|target|\.tandem|\.orbitry|\.ssh|\.aws)$/i,SECRET=/^\.env(?!\.example$)|\.(pem|key|pfx|p12|ppk|kdbx)$|^(id_(rsa|dsa|ecdsa|ed25519)(_sk)?|\.git-credentials|auth\.json|\.htpasswd|\.pgpass|credentials(\.json)?|secrets?\.(json|ya?ml|toml)|\.npmrc|\.netrc|\.pypirc|service-account.*\.json)$/i;
 const one=(s,n)=>String(s||'').replace(/[\x00-\x1f]+/g,' ').trim().slice(0,n),TAR=path.join(process.env.SystemRoot||'C:/Windows','System32','tar.exe');
 export function createProject({here,spawn,run,ckpt,nda,tools=()=>({}),docs=path.join(os.homedir(),'Documents'),rooms=path.join(here,'rooms'),mcp=path.join(process.env.LOCALAPPDATA||'','Roblox','mcp.bat'),isPrivate}){
   const isDir=p=>typeof p==='string'&&path.isAbsolute(p)&&!!fs.statSync(p,{throwIfNoEntry:false})?.isDirectory();
@@ -36,11 +36,12 @@ export function createProject({here,spawn,run,ckpt,nda,tools=()=>({}),docs=path.
   async function room(cwd,post,after){
     const url=await origin(cwd);if(!await secret(url))throw Error('The room only works in a private GitHub repository you are signed in to, because everyone who can read the repository can read the room.');
     const dir=path.join(rooms,createHash('sha1').update(url.toLowerCase()).digest('hex').slice(0,16)),old=(await git(cwd,'ls-remote','--heads','origin','orbitry-room')).out,B=/orbitry-room/.test(old||'')?'orbitry-room':'tandem-room'; // A room started before the rename stays where the others are.
+    if(post?.chat&&String(post.chat).length>900000)throw Error('This chat is too long for the room. Share a shorter one, or fork the chat from a later message first.');
     return lined(dir,async()=>{
       if(!fs.existsSync(path.join(dir,'.git'))){fs.mkdirSync(dir,{recursive:true});await need(dir,'init','-q','-b',B);await need(dir,'remote','add','origin',url)}
       const pull=async()=>{const r=await git(dir,'fetch','-q','origin',B);if(r.code!==0){if(/couldn.t find remote ref/i.test(r.err+r.out))return false;throw Error(one(r.err||'Could not reach GitHub.',200))}await need(dir,'reset','-q','--hard','FETCH_HEAD');return true};await pull();
       if(post){
-        const m={by:one(post.by,40)||'Someone',time:Date.now(),text:String(post.text||'').slice(0,4000),...(post.chat?{chat:String(post.chat).slice(0,900000),name:one(post.name,80)}:{})};if(!m.text&&!m.chat)throw Error('Write something first.');
+        const m={by:one(post.by,40)||'Someone',time:Date.now(),text:String(post.text||'').slice(0,4000),...(post.chat?{chat:String(post.chat),name:one(post.name,80)}:{})};if(!m.text&&!m.chat)throw Error('Write something first.');
         const f=m.time+'-'+randomBytes(4).toString('hex')+'.json';let sent=false,why='';
         for(let i=0;i<4&&!sent;i++){if(i)await pull();fs.mkdirSync(path.join(dir,'room'),{recursive:true});fs.writeFileSync(path.join(dir,'room',f),JSON.stringify(m));await need(dir,'add','-f','room/'+f);const [n,e]=[(await git(cwd,'config','user.name')).out,(await git(cwd,'config','user.email')).out];
           await need(dir,'-c','user.name='+(n||'Tandem'),'-c','user.email='+(e||'tandem@localhost'),'-c','commit.gpgsign=false','commit','-q','-m','Room message');const r=await git(dir,'push','-q','origin','HEAD:refs/heads/'+B);sent=r.code===0;why=r.err}

@@ -103,7 +103,7 @@ export async function planDevices(devices,p=policy()){
 
 let devCache = null;
 export async function engine() {
-  const p=policy();
+  const p=policy(),chosen=savedEngine();
   if(p.mode==='connection')return {engine:'',wanted:'',exe:'',devices:[],available:[],vram:0,gpus:[]};
   if (devCache && devCache.policyKey===JSON.stringify(p)) return devCache;
   const gpus = await detectGpus();
@@ -118,7 +118,7 @@ export async function engine() {
   }
   pick ||= { engine: '', exe: '', devices: [] };
   const plan=await planDevices(pick.devices,p);
-  if(JSON.stringify(p)!==JSON.stringify(policy()))return engine();
+  if(JSON.stringify(p)!==JSON.stringify(policy())||chosen!==savedEngine())return engine(); // Changed while it looked.
   const devices=plan.devices||[];
   devCache = { ...pick,policyKey:JSON.stringify(p),available:pick.devices,devices,selectionError:plan.error,wanted: want, vram: devices.reduce((s, d) => s + d.total, 0), gpus };
   return devCache;
@@ -218,10 +218,10 @@ const unzip = (zip, dir) => new Promise((res, rej) => {
 export async function installEngine(e, onUpdate) {
   const spec = ENGINES[e]; if (!spec) throw Error('Unknown engine.');
   if (jobs.get(e)?.state === 'downloading') throw Error('Already installing.');
-  const dir = dirOf(e), tmp = HOME + '/downloads';
-  // CUDA ships the server and runtime separately. A partial install must remain retryable.
+  // CUDA ships the server and runtime separately. All of it is made ready next to the one that works, which stays until then.
+  const to = dirOf(e), dir = to + '-new', old = to + '-old', tmp = HOME + '/downloads';
+  for (const d of [dir, old]) fs.rmSync(d, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(dir + '/.installing', '');
   for (const [file, sha, mb] of spec.files) {
     const zip = tmp + '/' + file;
     await download(REL + file, zip, sha, mb * 1048576, e, onUpdate);
@@ -229,7 +229,10 @@ export async function installEngine(e, onUpdate) {
     try { fs.rmSync(zip, { force: true }); } catch {}
   }
   if (!fs.existsSync(dir + '/llama-server.exe')) throw Error('llama-server.exe missing after install.');
-  fs.unlinkSync(dir + '/.installing');
+  const had = fs.existsSync(to);
+  try { if (had) fs.renameSync(to, old); } catch { throw Error('The engine is in use. Stop the local model, then try again.'); }
+  try { fs.renameSync(dir, to); } catch (x) { if (had) fs.renameSync(old, to); throw x; }
+  try { fs.rmSync(old, { recursive: true, force: true }); } catch {}
   devCache = null;
   onUpdate?.({ name: e, state: 'installed', done: 1, total: 1 });
 }

@@ -86,7 +86,11 @@ function edit(i){
 q('[data-add]').onclick=()=>edit(-1);q('[data-edit]').onclick=()=>edit(index);q('[data-back]').onclick=()=>editor.hidden=true;
 function save(next,i){
  try{localStorage.funCards=JSON.stringify(next)}catch{q('output').textContent='Storage full. Remove a card first.';return}
- chats.delete(cards[editing]);drafts.delete(cards[editing]);cards=next;index=i;editor.hidden=true;input.value='';render()
+ // What you were typing stays with the character it was for, and an edited character keeps its chats.
+ const was=cards[index],old=cards[editing],now=next.length>=cards.length?next[i]:null;
+ if(!drafts.has(was))drafts.set(was,new Map());drafts.get(was).set(activeProvider,input.value);
+ if(old){for(const m of [chats,drafts]){const v=m.get(old);m.delete(old);if(v&&now)m.set(now,v)}}
+ cards=next;index=i;editor.hidden=true;input.value=drafts.get(cards[index])?.get(activeProvider)||'';render()
 }
 editor.onsubmit=e=>{e.preventDefault();const a=cards.slice(),i=editing<0?a.length:editing;
  const name=editor.elements.who.value.trim(),persona=editor.elements.persona.value.trim();if(!name||!persona)return;

@@ -229,7 +229,7 @@
   function popout(t=cur()){
     if(!t)return;if(!window.tandemHost?.popout)return toast('The small window works in the Tandem app, not in a browser.');pop.id=t.id;pop.sig='';
     if(!line){line=new BroadcastChannel('tandem-pop');line.onmessage=({data:d})=>{if(d.from!=='pop')return;const t=T().find(pop.id);if(d.bye){pop.on=false;clearInterval(pop.t);pop.t=0;return}if(d.hello){pop.on=true;pop.sig='';pop.t||=setInterval(popSend,400);return popSend()}if(!t||d.chat!==t.id)return;
-      if(typeof d.send==='string'&&d.send.trim())say(t,d.send.slice(0,20000));else if(d.stop)K().runs.get(t.id)?.stop(true);else if(d.big){T().open(t.id);window.chrome?.webview?.postMessage('show')}else if(d.answer&&t.msgs.some(m=>m.asks?.some(a=>a.id===d.answer&&a.run===d.run)))ask('/harness',{action:'answer',run:d.run,id:d.answer,say:d.yes===true?'once':'no'});popSend()}}
+      if(typeof d.send==='string'&&d.send.trim())say(t,d.send.slice(0,200000));else if(d.stop)K().runs.get(t.id)?.stop(true);else if(d.big){T().open(t.id);window.chrome?.webview?.postMessage('show')}else if(d.answer&&t.msgs.some(m=>m.asks?.some(a=>a.id===d.answer&&a.run===d.run)))ask('/harness',{action:'answer',run:d.run,id:d.answer,say:d.yes===true?'once':'no'});popSend()}}
     window.chrome?.webview?.postMessage('pop');if(pop.on)popSend();
   }
 

@@ -6,10 +6,10 @@ const MAX=200<<20,KIND={mp3:'audio',wav:'audio',m4a:'audio',ogg:'audio',flac:'au
 export const SAVE='save',SAVE_TOOL={id:'mcp__tandem__save_media',link:SAVE,tool:'save_media',about:'Save a sound, video or picture that one of your plugins made into the project folder. Your sandbox has no internet, so use this instead of downloading. Only for the https://….oaiusercontent.com link in the plugin\'s result.',
   input:{type:'object',properties:{url:{type:'string',description:'The complete download link from the result, unchanged'},file:{type:'string',description:'New file in the project, such as audio/bubbles.wav. Keep the ending of the original'}},required:['url','file']}};
 // Only offered when Codex has a plugin that makes such files.
-let known=null,at=0;
+const known=new Map(); // plugin folder -> [when, answer]
 export function makesMedia(home=''){
-  if(known!==null&&Date.now()-at<60000)return known;at=Date.now();const root=path.join(home?path.join(home,'.codex'):codexHome(),'plugins','cache');
-  try{known=fs.readdirSync(root).some(m=>['audiogen','video-tool'].some(p=>fs.existsSync(path.join(root,m,p))))}catch{known=false}return known;
+  const root=path.join(home?path.join(home,'.codex'):codexHome(),'plugins','cache'),was=known.get(root);if(was&&Date.now()-was[0]<60000)return was[1];let yes=false;
+  try{yes=fs.readdirSync(root).some(m=>['audiogen','video-tool'].some(p=>fs.existsSync(path.join(root,m,p))))}catch{}known.set(root,[Date.now(),yes]);return yes;
 }
 const store=u=>u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&/^[a-z0-9-]+\.oaiusercontent\.com$/.test(u.hostname);
 const signatures={
@@ -41,7 +41,7 @@ export function writeMedia(root,f,b,replace=false){
   const fd=fs.openSync(tmp,'wx');
   try{
     try{fs.writeFileSync(fd,b)}finally{fs.closeSync(fd)}
-    if(replace)fs.renameSync(tmp,f);else fs.linkSync(tmp,f);
+    if(replace)fs.renameSync(tmp,f);else try{fs.linkSync(tmp,f)}catch(e){if(e.code==='EEXIST')throw e;fs.copyFileSync(tmp,f,fs.constants.COPYFILE_EXCL)} // USB drives often cannot link.
   }catch(e){throw Error(e.code==='EEXIST'?'That file is there already. Use another name.':'The file could not be written.')}
   finally{fs.rmSync(tmp,{force:true})}
 }

@@ -6,11 +6,12 @@
     const d=document.createElement('dialog');d.className='stepDlg';d.setAttribute('aria-label',title);
     d.innerHTML='<header><i aria-hidden="true"></i><b></b><span role="status"></span></header><div class="stCode" hidden><code></code><button type="button">Copy</button></div><div class="stLink" hidden><button type="button" class="primary">Open the sign-in page</button></div><pre tabindex="0" aria-label="Output"></pre><form><input spellcheck="false" autocomplete="off" aria-label="Answer" placeholder="Type an answer"><button>Send</button></form><footer><button type="button" class="stWin">Use a separate window</button><span></span><button type="button" class="stEnd">Stop</button></footer>';
     document.body.append(d);const q=s=>d.querySelector(s),say=q('header span'),out=q('pre'),end=q('.stEnd'),login=kind==='login';
-    let last=null,how='',timer=0,closed=false,since=Date.now();q('header b').textContent=title;say.textContent=login?'Starting…':'Installing…';
-    const shut=()=>{if(closed)return;closed=true;clearTimeout(timer);if(!last?.done)post2({action:'stop',job});if(d.open)d.close();d.remove();done(how||(last?.ok?'ok':'no'))};
+    let last=null,misses=0,how='',timer=0,closed=false,since=Date.now();q('header b').textContent=title;say.textContent=login?'Starting…':'Installing…';
+    const shut=()=>{if(closed)return;closed=true;clearTimeout(timer);if(!last?.done||last.lost)post2({action:'stop',job});if(d.open)d.close();d.remove();done(how||(last?.ok?'ok':'no'))};
     async function look(){
       const r=await post2({action:'job',job});if(closed)return;
-      if(r.error&&!last?.done){say.textContent=r.error;d.classList.add('bad');end.textContent='Close';last={done:true,ok:false};return}
+      if(r.error==='Tandem did not answer.'&&++misses<10){say.textContent='Waiting for Tandem…';timer=setTimeout(look,1500);return}if(!r.error)misses=0;
+      if(r.error&&!last?.done){say.textContent=r.error;d.classList.add('bad');end.textContent='Close';last={done:true,ok:false,lost:true};return}
       const low=out.scrollHeight-out.scrollTop-out.clientHeight<30;if(r.text!==last?.text){since=Date.now();out.textContent=r.text;if(low)out.scrollTop=out.scrollHeight}
       q('.stCode').hidden=!login||!r.code||r.done;q('.stCode code').textContent=r.code;
       const url=login&&!r.done&&r.links.find(x=>/oauth|login|device|auth/i.test(x));q('.stLink').hidden=!url;q('.stLink').dataset.url=url||'';

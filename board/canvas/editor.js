@@ -72,7 +72,7 @@ async function runPython(text){
  try{
   const res=await post('/run',{action:'start',text},{signal:ctl.signal});
   if(!res.headers.get('content-type')?.includes('event-stream'))throw Error((await res.json().catch(()=>({}))).error||'Restart Tandem to run code.');
-  runState.textContent='Running';if(/\binput\s*\(/.test(text)){runIn.hidden=false;runIn.firstChild.focus()}
+  runState.textContent='Running';if(/\binput\s*\(|\bstdin\b|\bgetpass\b/.test(text)){runIn.hidden=false;runIn.firstChild.focus()}
   runIn.onsubmit=e=>{e.preventDefault();const i=runIn.firstChild,v=i.value;i.value='';if(id){say(v+'\n','typed');post('/run',{action:'input',id,text:v})}};
   const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf='';
   for(;;){const {value,done}=await reader.read();if(done)break;buf+=value;const parts=buf.split('\n\n');buf=parts.pop();
