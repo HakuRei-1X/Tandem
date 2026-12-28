@@ -172,7 +172,11 @@ async function stopIdle(){
     // Only Tandem's own llama-server on that port, never whatever else listens there.
     try{
       const p=await listener(m.port),exe=String(p?.path||'').replaceAll('\\','/').toLowerCase();
-      if(exe.startsWith(home.toLowerCase()+'/')&&exe.endsWith('/llama-server.exe'))process.kill(p.pid);
+      if(exe.startsWith(home.toLowerCase()+'/')&&exe.endsWith('/llama-server.exe')){
+        // Finding it takes seconds. Somebody may have written to the model meanwhile.
+        if(managed()&&!(await(await fetch(m.origin+'/props',{redirect:'error',signal:AbortSignal.timeout(1500)})).json()).is_sleeping)continue;
+        process.kill(p.pid);
+      }
     }catch{}
   }
 }

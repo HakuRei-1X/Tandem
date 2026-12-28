@@ -1233,10 +1233,11 @@ function refreshCtx(a) {
   const env = cliEnv();
   // --no-session-persistence: measure without writing the /context output into the chat (it piled up in every turn and showed up as the reply to /compact).
   const p = spawn(cfg.claude_exe, ['-p', '/context', '--resume', a.sessionId, '--no-session-persistence', '--output-format', 'json', ...(a.model ? ['--model', a.model] : [])], { cwd, env, windowsHide: true });
-  let out = ''; p.stdout.on('data', d => out += d); p.stdin.on('error', () => {}); p.stdin.end();
-  p.on('error', () => { ctxBusy.claude = false; });
+  const asked = a.sessionId, slow = setTimeout(() => { try { spawn('taskkill', ['/PID', String(p.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => {}); } catch {} ctxBusy.claude = false; }, 60000); // It never keeps the next measurement waiting.
+  let out = ''; p.stdout.on('data', d => out += d); p.stderr.resume(); p.stdin.on('error', () => {}); p.stdin.end();
+  p.on('error', () => { clearTimeout(slow); ctxBusy.claude = false; });
   p.on('close', () => {
-    ctxBusy.claude = false;
+    clearTimeout(slow); ctxBusy.claude = false; if (a.sessionId !== asked) return; // Another chat is open now.
     try {
       const md = JSON.parse(out).result || '';
       const t = md.match(/\*\*Tokens:\*\*\s*([\d.]+[kKmM]?)\s*\/\s*([\d.]+[kKmM]?)\s*\((\d+)%\)/);
@@ -1587,7 +1588,7 @@ function switchTo(a,id,cwd,label) {
   delete todos[a.key];
   emitLocal({t:'todos',agent:a.key,todos:[]});
   hist[a.key].push({id:++seq,time:Date.now(),role:'note',text:label});
-  persist(); emit({t:'history',agent:a.key,msgs:hist[a.key],resetCommands:true});emitAgent(a);
+  persist(); persistHist(); emit({t:'history',agent:a.key,msgs:hist[a.key],resetCommands:true});emitAgent(a);
   clearSuggestion(a); if(a.lastReply)suggestSoon(a);
   if(session&&a.key==='codex')setTimeout(()=>refreshCtx(a),300);
 }
@@ -2782,7 +2783,7 @@ case '/turn-changes': {
       return json({msgs,cwd:item.cwd&&fs.statSync(item.cwd,{throwIfNoEntry:false})?.isDirectory()?item.cwd:''});
     }
     case '/resume': {
-      const a=pick(b.agent);if(!a||a.proc)return json({error:'Agent busy.'},409);
+      const a=pick(b.agent);if(!a||a.proc||a.queue||a.later?.length)return json({error:'Agent busy.'},409); // Waiting work belongs to the project it was written for.
       const item=scanHistory().find(i=>i.id===b.id&&i.agent===a.key);
       if(!item)return json({error:'That chat is no longer available.'},404);
       if(!item.cwd || !fs.statSync(item.cwd,{throwIfNoEntry:false})?.isDirectory())return json({error:'The original project folder is unavailable.'},400);

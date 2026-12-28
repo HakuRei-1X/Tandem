@@ -1,6 +1,9 @@
 {
-  "for": "1.8.16",
+  "for": "1.8.17",
   "items": [
+    "Privacy: Claude models could open pictures and documents outside your project after stepping into another folder. That is closed now, and pictures of your own project are no longer refused.",
+    "Long chats keep all their older messages, a deleted chat stays deleted, and pictures you send with a change to a team plan reach the planner.",
+    "A very large file change, a full disk or a cut connection no longer closes Tandem's server.",
     "Some video wallpapers made Tandem read gigabytes from the disk every minute. They now need far less.",
     "The bug hunter no longer opens the Windows app Get Help.",
     "Local and connected models say when an answer reached its length limit, or when the connection broke halfway.",

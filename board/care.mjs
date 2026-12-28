@@ -47,9 +47,9 @@ export function createCare({here,spawn,ckpt,chatLog,every,flush=()=>{},wallInUse
       if(!NAME.test(b.name||'')||!fs.existsSync(path.join(store,b.name)))return {error:'That backup is gone.'};const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'tandem-bring-'));
       try{
         const r=await run(path.join(process.env.SystemRoot||'C:/Windows','System32','tar.exe'),['-x','-f',path.join(store,b.name),'-C',tmp]);if(r.code!==0)return {error:'That backup cannot be opened.'};
-        const have=new Map(chatLog.list().map(c=>[c.id,c.updated]));let n=0;const dir=path.join(tmp,'chats');
-        for(const f of fs.existsSync(dir)?fs.readdirSync(dir):[]){const at=path.join(dir,f);if(!f.endsWith('.json')||!fs.lstatSync(at).isFile())continue;const c=readJson(at,null);if(c&&(!have.has(c.id)||have.get(c.id)<c.updated)&&chatLog.handle({action:'save',chat:c}).ok)n++}
-        return {ok:true,chats:n,settings:readJson(path.join(tmp,'settings.json'),{})};
+        const have=new Map(chatLog.list().map(c=>[c.id,c.updated]));let n=0,left=0;const dir=path.join(tmp,'chats');
+        for(const f of fs.existsSync(dir)?fs.readdirSync(dir):[]){const at=path.join(dir,f);if(!f.endsWith('.json')||!fs.lstatSync(at).isFile())continue;const c=readJson(at,null);if(c&&(!have.has(c.id)||have.get(c.id)<c.updated))chatLog.handle({action:'save',chat:c}).ok?n++:left++}
+        return {ok:true,chats:n,left,settings:readJson(path.join(tmp,'settings.json'),{})};
       }finally{fs.rmSync(tmp,{recursive:true,force:true})}
     },
     space(){const old=oldCopies();return {all:size(cks),chats:size(path.join(here,'chats')),pictures:size(path.join(here,'attachment-cache')),wallpapers:size(path.join(here,'wall-cache')),idleWall:sum(idleWall()),oldBrowser:sum(oldBrowser()),old}},

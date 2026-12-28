@@ -74,9 +74,10 @@ export function makeGitHub({root,board,run,get=fetch,tmp=os.tmpdir(),working=()=
       const r=await ask(i.asset.url,15*60e3);if(!r.ok)throw Error('The download failed ('+r.status+').');
       for(const n of fs.readdirSync(tmp))if(/^tandem-update-\w{6}$/.test(n))try{fs.rmSync(path.join(tmp,n),{recursive:true,force:true})}catch{} // Earlier downloads.
       const dir=fs.mkdtempSync(path.join(tmp,'tandem-update-'));file=path.join(dir,'TandemSetup.exe');
-      const hash=crypto.createHash('sha256'),out=fs.createWriteStream(file);let size=0;
-      try{for await(const c of r.body){size+=c.length;if(size>MAX)throw Error('The download is too large.');hash.update(c);if(!out.write(c))await new Promise(ok=>out.once('drain',ok))}}
-      finally{await new Promise(ok=>out.end(ok))}
+      const hash=crypto.createHash('sha256'),out=await fs.promises.open(file,'w');let size=0;
+      try{for await(const c of r.body){size+=c.length;if(size>MAX)throw Error('The download is too large.');hash.update(c);await out.writeFile(c)}}
+      catch(e){throw e.code==='ENOSPC'?Error('There is not enough free space on this PC for the update.'):e}
+      finally{await out.close()}
       if(hash.digest('hex')!==want)throw Error('The download did not match the published file, so it was not installed.');
       ready={version:i.latest,file};return {ok:true,ready:i.latest};
     }catch(e){if(file)fs.rmSync(path.dirname(file),{recursive:true,force:true});throw e}finally{busy=false}

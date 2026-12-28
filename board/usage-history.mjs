@@ -92,7 +92,7 @@ export function createUsageHistory(agent,file,roots){
       const now=p.info.total_token_usage?.total_tokens||0,last=p.info.last_token_usage?.total_tokens||0;
       if(!now||now===f.sum)return; // Codex repeats a count when nothing was added.
       const n=f.sum==null||now<f.sum?last||now:now-f.sum;f.sum=now;
-      if(n>0)f.replies[Object.keys(f.replies).length]=[at,f.model||'',n,f.effort||''];
+      if(n>0)f.replies[f.n=(f.n??Object.keys(f.replies).length-1)+1]=[at,f.model||'',n,f.effort||''];
     }else if(p.type==='message'&&p.role==='user'){
       const x=(p.content||[]).map(c=>c.text||'').join('\n');
       if(x.trim()&&!/^\s*(<(environment_context|turn_aborted|user_instructions|permissions|skill|subagent_notification)|# AGENTS\.md)/.test(x))f.prompts.push([at,x.length]);
@@ -153,7 +153,7 @@ export function createUsageHistory(agent,file,roots){
     const chats=new Map(),seen=new Map(),rows=[],ids=new Set();
     const blank=(id,time,length)=>({agent,model:'',chat:id,project:'',time,duration:0,length,tokens:0,estimated:false,effort:'',meter:3});
     for(const [name,f] of Object.entries(store.files)){
-      const id=codex?f.chat||f.id||name:sessionOf(name),c=chats.get(id)||{prompts:[],replies:[],cwd:''};chats.set(id,c);ids.add(id);if(f.id)ids.add(f.id);
+      const id=codex?f.chat||f.id||name:sessionOf(name),c=chats.get(id)||{prompts:[],replies:[],cwd:''};chats.set(id,c);if(Object.keys(f.replies).length){ids.add(id);if(f.id)ids.add(f.id)} // Without counts there, Tandem's own count stays.
       for(const [t,n] of f.prompts)c.prompts.push(blank(id,t,n));
       if(f.cwd&&(!c.cwd||!(codex?f.helper:/subagents/.test(name))))c.cwd=f.cwd;
       // A forked chat holds copies of the same replies. Each counts once.

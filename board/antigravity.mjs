@@ -65,7 +65,7 @@ export function createAntigravity({guardRisky=async()=>{},exe,env,spawn,kill,abo
     const run={kid:!!b.kid,id:randomBytes(8).toString('hex'),chat:String(b.chat||''),mode,cwd,gates:new Map(),over:false,send};link?.gated(run);b.kids?.wire({send});runs.set(key,run);send({run:run.id,...(b.before?{before:b.before}:{})});
     let said='',last='',quiet=true;const calls=new Map(),shown=new Set(),told=new Set();
     const end=o=>{if(run.over)return;b.pcUse?.flush();run.over=true;b.kids?.stop();link?.done();clearTimeout(timer);clearInterval(slow);for(const g of run.gates.values())g.done('no');runs.delete(key);if(o)send(o);res.end();kill(c.p)};
-    const timer=setTimeout(()=>end({error:'Stopped after an hour.'}),36e5);timer.unref();res.once('close',()=>end());
+    const timer=setTimeout(()=>end({error:'Stopped after an hour.'}),36e5);timer.unref();res.once('close',()=>end());if(res.destroyed)return end();
     if(b.pcUse){b.pcUse.onShot=shot=>send({shot});b.pcUse.onStop=()=>end({error:'You stopped PC control.'})}
     c.on.end=m=>end({error:m});
     const full=(...x)=>Object.assign({},...x.map(o=>Object.fromEntries(Object.entries(o||{}).filter(([,v])=>v!==undefined&&v!==null)))); // Later reports of a call carry only what changed.

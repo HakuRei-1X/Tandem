@@ -120,7 +120,7 @@ export function cleanChat(c) {
   if (c.type === 'group' && !Array.isArray(c.members)) return null;
   const members = (c.type === 'group' ? c.members : [c.member]).map(member).filter(Boolean).slice(0, 8);
   if (!members.length && c.type !== 'group') return null; // A new chat has no model yet, and you can take the last one out of an old chat.
-  const msgs = (Array.isArray(c.msgs) ? c.msgs : []).filter(m => m && (m.text || m.error || m.of && m.steps?.length)).slice(-MAX_MSGS).map(m => ({
+  const msgs = (Array.isArray(c.msgs) ? c.msgs : []).filter(m => m && (m.text || m.error || m.shots?.length || m.of && m.steps?.length)).slice(-MAX_MSGS).map(m => ({
     id: str(m.id, 40), ...(m.hotFor ? { hotFor: str(m.hotFor, 260) } : {}), ...(m.usageId ? { usageId: str(m.usageId, 40) } : {}), time: +m.time || 0, who: m.who === 'orbitry' ? 'tandem' : str(m.who, 260), label: str(m.label, 80), provider: str(m.provider, 20), model: str(m.model, 120),
     prompt: str(m.prompt, 20000), text: str(m.text, MAX_TEXT) || '', error: str(m.error, 400), stats: str(m.stats, 80), ...(m.ctx?.used > 0 ? { ctx: { used: +m.ctx.used, size: +m.ctx.size || 0, ...(m.ctx.about ? { about: true } : {}) } } : {}), ...work(m), ...extra(m),
     ...(Array.isArray(m.to) ? { to: m.to.filter(x => typeof x === 'string').slice(0, 8).map(x => x.slice(0, 200)) } : {})
@@ -148,7 +148,7 @@ export function cleanChat(c) {
 
 export function createChatLog(dir) {
   fs.mkdirSync(dir, { recursive: true });
-  const file = id => path.join(dir, id + '.json');
+  const file = id => path.join(dir, id + '.json'), newest = new Map(); // id -> the time of its newest save
   function list() {
     const out = [];
     for (const f of fs.readdirSync(dir)) {
@@ -162,6 +162,9 @@ export function createChatLog(dir) {
     if (b.action === 'save') {
       const c = cleanChat(b.chat); if (!c) return { error: 'Bad chat.' };
       if (!fs.existsSync(file(c.id)) && fs.readdirSync(dir).length >= MAX_CHATS) return { error: 'Too many saved chats. Delete some first.' };
+      // Two windows can save one chat. The one that is behind does not win (a time in the future is a changed clock).
+      const at = newest.get(c.id); if (at > c.updated && at <= Date.now() + 60000 && fs.existsSync(file(c.id))) return { ok: true, older: true };
+      newest.set(c.id, c.updated);
       const tmp = file(c.id) + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(c)); fs.renameSync(tmp, file(c.id));
       return { ok: true };
     }

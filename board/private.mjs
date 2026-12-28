@@ -19,8 +19,9 @@ const low=p=>path.resolve(p).toLowerCase(),within=(root,p)=>{const a=low(root),b
 // Where a path really leads, so a link or a short name cannot hide it.
 function real(p){let q=path.resolve(p);const rest=[];for(;;){try{return path.join(fs.realpathSync.native(q),...rest)}catch{const up=path.dirname(q);if(up===q)return path.resolve(p);rest.unshift(path.basename(q));q=up}}}
 export const places=()=>[...personal,...ours].filter(p=>fs.existsSync(p));
+// cwd: where a short path starts. root: the project folder, which stays the same when a model steps into another folder.
 // shared: files the person attached to this message. search: the tool looks through the whole folder.
-export function closed(p,{cwd='',shared=[],search=false,strict=false}={}){
+export function closed(p,{cwd='',root=cwd,shared=[],search=false,strict=false}={}){
   if(typeof p!=='string'||!p.trim())return '';
   p=p.trim().replace(/^file:\/+/i,'').replace(/^\/([a-z])\//i,'$1:/').replace(/^~(?=[\\/]|$)/,HOME);
   for(const q of new Set([path.resolve(cwd||HERE,p),real(path.resolve(cwd||HERE,p))])){
@@ -28,8 +29,8 @@ export function closed(p,{cwd='',shared=[],search=false,strict=false}={}){
     if(within(path.join(HOME,'.claude','projects'),q)&&/\.jsonl$/i.test(q))return WHY;
     if(search&&(strict?[...personal,...ours]:personal).some(d=>within(q,d)))return 'That folder also holds private files. Search the project folder or a smaller one.';
     // A project under NDA is closed to models that work anywhere else.
-    const n=nda.find(q);if(n&&!(cwd&&(within(n.cwd,cwd)||within(real(n.cwd),real(cwd)))))return 'That project is under NDA. Only a chat in that project may open it.';
-    if(PERSONAL_KIND.test(q)&&!(cwd&&(within(cwd,q)||within(real(cwd),q)))&&!shared.some(s=>low(s)===low(q))&&!within(path.join(HERE,'attachment-cache'),q)&&!within(os.tmpdir(),q))return WHY;
+    const n=nda.find(q);if(n&&!(root&&(within(n.cwd,root)||within(real(n.cwd),real(root)))))return 'That project is under NDA. Only a chat in that project may open it.';
+    if(PERSONAL_KIND.test(q)&&!(root&&(within(root,q)||within(real(root),q)))&&!shared.some(s=>low(s)===low(q))&&!within(path.join(HERE,'attachment-cache'),q)&&!within(os.tmpdir(),q))return WHY;
   }
   return '';
 }

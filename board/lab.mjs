@@ -3,6 +3,10 @@ import fs from 'node:fs';import path from 'node:path';import {createSite,change,
 const CODE=/\.(html?|css|scss|less|[cm]?[jt]sx?|vue|svelte|py|cs|rs|go|java|kt|lua|luau|php|rb|c|h|cc|cpp|hpp|swift|sql|sh|ps1|json|md|toml|ya?ml)$/i,LOCAL=/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i,HASH=/^[0-9a-f]{40}$/;
 const say=(s,n)=>String(s||'').replace(/[\x00-\x1f]+/g,' ').trim().slice(0,n),slash=p=>p.replace(/\\/g,'/');
 export function createLab({spawn,run,folder,browser,picture,own=()=>0}){
+  // A page is replaced in one step, so a full disk or a crash never leaves half a page.
+  const put=(f,s)=>{const n=f+'.tandem-'+process.pid+'.tmp';try{fs.writeFileSync(n,s);try{fs.renameSync(n,f)}catch(e){if(!['EPERM','EACCES','EBUSY'].includes(e.code))throw e;fs.writeFileSync(f,s);fs.rmSync(n,{force:true})}}catch(e){try{fs.rmSync(n,{force:true})}catch{}throw e}};
+  // Undo keeps at most about 64 million characters over all pages. The oldest steps go first.
+  const room=()=>{let n=0;for(const l of undo.values())for(const x of l)n+=x.from.length;for(const [f,l] of undo){while(n>64e6&&l.length>1)n-=l.shift().from.length;if(n<=64e6)break;if(undo.size>1&&f!==[...undo.keys()].at(-1)){n-=l[0].from.length;undo.delete(f)}}};
   const site=createSite(),hunt=createHunt({spawn,browser}),undo=new Map(),maps=new Map();
   const git=(cwd,...a)=>run('git',['-c','core.quotepath=false',...a],cwd);
   const page=(cwd,p)=>{const f=inside(cwd,p);if(!f||!/\.html?$/i.test(f))throw Error('Choose a page of this project.');return f};
@@ -52,9 +56,9 @@ export function createLab({spawn,run,folder,browser,picture,own=()=>0}){
     async source(b){const cwd=folder(b.cwd),f=page(cwd,b.page),s=fs.readFileSync(f,'utf8');return {hash:hash(s),line:+b.at>=0?s.slice(0,+b.at).split('\n').length:0,undo:(undo.get(f)||[]).length}},
     async edit(b){
       const cwd=folder(b.cwd),f=page(cwd,b.page),raw=fs.readFileSync(f,'utf8');if(b.hash!==hash(raw))throw Error('The page changed in the meantime. Pick the part again.');const next=change(raw,b);if(next===raw)return {ok:true,hash:b.hash,same:true};
-      const l=undo.get(f)||[];l.push({from:raw,to:hash(next)});if(l.length>60)l.shift();undo.set(f,l);fs.writeFileSync(f,next);return {ok:true,hash:hash(next),undo:l.length};
+      put(f,next);const l=undo.get(f)||[];l.push({from:raw,to:hash(next)});if(l.length>60)l.shift();undo.delete(f);undo.set(f,l);room();return {ok:true,hash:hash(next),undo:l.length};
     },
-    async undo(b){const cwd=folder(b.cwd),f=page(cwd,b.page),l=undo.get(f)||[],x=l.at(-1);if(!x)throw Error('Nothing to undo.');if(hash(fs.readFileSync(f,'utf8'))!==x.to){undo.delete(f);throw Error('Something else changed this page since then, so it was left as it is. Use Undo under the reply that changed it.')}l.pop();fs.writeFileSync(f,x.from);return {ok:true,undo:l.length}},
+    async undo(b){const cwd=folder(b.cwd),f=page(cwd,b.page),l=undo.get(f)||[],x=l.at(-1);if(!x)throw Error('Nothing to undo.');if(hash(fs.readFileSync(f,'utf8'))!==x.to){undo.delete(f);throw Error('Something else changed this page since then, so it was left as it is. Use Undo under the reply that changed it.')}put(f,x.from);l.pop();return {ok:true,undo:l.length}},
     // Where in the code is this part made? For parts a script puts on the page.
     async find(b){
       const cwd=folder(b.cwd),want=[...new Set([b.id,...String(b.cls||'').split(/\s+/),say(String(b.text||'').split('\n')[0],60)].map(x=>String(x||'').trim()).filter(x=>x.length>2))].slice(0,8),hits=[];if(!want.length)return {hits};

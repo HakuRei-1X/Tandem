@@ -13,7 +13,9 @@ export function shorten(text,where){
 }
 // Saved under a name made from its content, so the same output is saved once. Returns '' when it cannot be saved.
 function save(dir,text){try{const f=path.join(dir,'output-'+hash(text)+'.txt');fs.mkdirSync(dir,{recursive:true});if(!fs.existsSync(f))fs.writeFileSync(f,text);return f}catch{return ''}}
-export function sweep(dir,days=14){try{for(const d of fs.readdirSync(dir,{withFileTypes:true})){if(!d.isDirectory()||d.isSymbolicLink())continue;const at=path.join(dir,d.name);for(const f of fs.readdirSync(at)){const p=path.join(at,f);if(/^output-[0-9a-f]{16}\.txt$/.test(f)&&Date.now()-fs.statSync(p).mtimeMs>days*864e5)fs.unlinkSync(p)}if(!fs.readdirSync(at).length)fs.rmdirSync(at)}}catch{}}
+const swept=new Map();
+// At most every six hours: it looks at every saved file.
+export function sweep(dir,days=14){if(Date.now()-(swept.get(dir)||0)<216e5)return;swept.set(dir,Date.now());try{for(const d of fs.readdirSync(dir,{withFileTypes:true})){if(!d.isDirectory()||d.isSymbolicLink())continue;const at=path.join(dir,d.name);for(const f of fs.readdirSync(at)){const p=path.join(at,f);if(/^output-[0-9a-f]{16}\.txt$/.test(f)&&Date.now()-fs.statSync(p).mtimeMs>days*864e5)fs.unlinkSync(p)}if(!fs.readdirSync(at).length)fs.rmdirSync(at)}}catch{}}
 
 const READS=/(^|[;&|(]\s*)\s*(cat|sed|head|tail|type|gc|get-content|awk|jq|git\s+(show|diff|blame))\b/i; // It asked for exactly this text.
 const COMMAND=8000; // Command output from this many characters on is shortened.

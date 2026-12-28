@@ -107,7 +107,7 @@ function compare(a,b){
   let s=0;while(s<a.length&&s<b.length&&a[s]===b[s])s++;
   let e=0;while(e<a.length-s&&e<b.length-s&&a[a.length-1-e]===b[b.length-1-e])e++;
   const x=a.slice(s,a.length-e),y=b.slice(s,b.length-e),mid=[],n=x.length,m=y.length;
-  if(n*m>4e6)mid.push(...x.map(l=>['-',l]),...y.map(l=>['+',l]));
+  if(n*m>4e6){for(const l of x)mid.push(['-',l]);for(const l of y)mid.push(['+',l])} // One by one: push(...) with 200,000 lines stops the whole server.
   else{
     const w=m+1,t=new Uint32Array((n+1)*w);
     for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)t[i*w+j]=x[i]===y[j]?t[(i+1)*w+j+1]+1:Math.max(t[(i+1)*w+j],t[i*w+j+1]);
@@ -121,7 +121,7 @@ export function lineDiff(before,after,from=1){
   let l=from,r=from;for(let i=0;i<all.length;){
     if(!keep.has(i)){l++;r++;i++;continue}
     const part=[],l0=l,r0=r;for(;keep.has(i);i++){part.push(all[i].join(''));if(all[i][0]!=='+')l++;if(all[i][0]!=='-')r++}
-    out.push('@@ -'+l0+','+(l-l0)+' +'+r0+','+(r-r0)+' @@',...part);
+    out.push('@@ -'+l0+','+(l-l0)+' +'+r0+','+(r-r0)+' @@');for(const x of part)out.push(x);
   }
   const diff=out.join('\n');return add||del?{add,del,diff:diff.length>MOSTDIFF?diff.slice(0,diff.lastIndexOf('\n',MOSTDIFF)):diff}:null;
 }
@@ -316,12 +316,12 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
     else if(e.error)err=e.error;
   });
   p.on('close',code=>{running.delete(p);if(keep)using.delete(keep.id);
-    if(capped===1&&!done){capped=2;err='';usedUp={...run.use};for(const k in kids)kids[k]=0;if(keep)keep={...keep,resume:true};try{p=begin()}catch{return finish({error:'Could not start '+({claude:'Claude Code',codex:'Codex'}[b.provider]||b.provider)+'.'})}running.add(p);if(keep)using.add(keep.id);return listen()}
+    if(capped===1&&!done&&!run.over){capped=2;err='';usedUp={...run.use};for(const k in kids)kids[k]=0;if(keep)keep={...keep,resume:true};try{p=begin()}catch{return finish({error:'Could not start '+({claude:'Claude Code',codex:'Codex'}[b.provider]||b.provider)+'.'})}running.add(p);if(keep)using.add(keep.id);return listen()}
     // The saved session is gone or cannot be used: start over with the whole conversation.
-    if(!done&&keep?.resume&&!text.trim()&&!steps&&!OUT.test(err)&&/conversation|session|thread|rollout|tool_use|not found/i.test(err)){err='';keep=session(false);try{p=begin()}catch{return finish({error:'Could not start '+({claude:'Claude Code',codex:'Codex'}[b.provider]||b.provider)+'.'})}running.add(p);using.add(keep.id);return listen()}
+    if(!done&&!run.over&&keep?.resume&&!text.trim()&&!steps&&!OUT.test(err)&&/conversation|session|thread|rollout|tool_use|not found/i.test(err)){err='';keep=session(false);try{p=begin()}catch{return finish({error:'Could not start '+({claude:'Claude Code',codex:'Codex'}[b.provider]||b.provider)+'.'})}running.add(p);using.add(keep.id);return listen()}
     clearTimeout(timer);
-    if(!local&&!broke&&code&&!ended)broke=err.trim().split('\n').filter(Boolean).pop()||({claude:'Claude Code',codex:'Codex'}[b.provider]||b.provider)+' stopped before the reply was finished.';
-    if(!local&&broke&&(text.trim()||parted))finish({error:plainError(b.provider,broke).slice(0,300)});
+    if(!broke&&code&&!ended&&!run.over)broke=err.trim().split('\n').filter(Boolean).pop()||({claude:'Claude Code',codex:'Codex'}[b.provider]||b.provider)+' stopped before the reply was finished.';
+    if(broke&&(text.trim()||parted))finish({error:(local?broke:plainError(b.provider,broke)).slice(0,300)});
     else if(text.trim()||parted&&!code)finish({done:true,text:text.trim()});
     else{const why=err.trim().split('\n').filter(Boolean).pop()||b.provider+' exited with code '+code;finish({error:(local?why:plainError(b.provider,why)).slice(0,300)})}});
   };

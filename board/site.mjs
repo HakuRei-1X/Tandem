@@ -33,7 +33,7 @@ export function change(html,b){
   let open=html.slice(s.at,s.end),body=html.slice(s.inner,s.shut);
   if(typeof b.text==='string'){if(/<[a-z!]/i.test(body)||VOID.test(s.name))throw Error('This part holds other parts. Pick the text itself.');body=esc(b.text.slice(0,5000))}
   if(b.style&&typeof b.style==='object'){
-    const had=/\sstyle\s*=\s*("([^"]*)"|'([^']*)')/i.exec(open),map=new Map((had?.[2]??had?.[3]??'').split(/;(?![^(]*\))/).map(x=>{const i=x.indexOf(':');return [x.slice(0,i).trim().toLowerCase(),x.slice(i+1).trim()]}).filter(([k,v])=>k&&v));
+    const had=/\sstyle\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(open),low=k=>k.startsWith('--')?k:k.toLowerCase(),map=new Map((had?.[2]??had?.[3]??had?.[4]??'').split(/;(?![^(]*\))/).map(x=>{const i=x.indexOf(':');return [low(x.slice(0,i).trim()),x.slice(i+1).trim()]}).filter(([k,v])=>k&&v));
     for(const [k,v] of Object.entries(b.style)){if(!PROP.test(k)||!VAL.test(String(v))||/url|expression/i.test(v))throw Error('That value cannot be used.');if(String(v).trim())map.set(k,String(v).trim());else map.delete(k)}
     const css=[...map].map(([k,v])=>k+':'+v).join(';').replace(/"/g,"'"),attr=css?' style="'+css+'"':'';open=had?open.slice(0,had.index)+attr+open.slice(had.index+had[0].length):open.replace(/(\s*\/?>)$/,m=>attr+m);
   }
@@ -67,7 +67,7 @@ export function createSite(){
     // For Display. A host name for each project, so the browser gives it a process and a storage of its own. fresh: another one, when a page hangs.
     async view(cwd,fresh){const u=await this.show(cwd),k=u.split('/')[3],x=shown.get(k);x.files.clear();if(fresh)x.n=((x.n||0)+1)%999;return u.replace('127.0.0.1','p'+k.slice(0,12)+'x'+(x.n||0)+'.localhost')},
     // Whether a file the shown page really used is different now.
-    changed(cwd){const x=[...shown.values()].find(x=>x.cwd===cwd&&!x.pick);if(!x)return false;for(const [f,was] of x.files){const s=fs.statSync(f,{throwIfNoEntry:false});if(s&&s.mtimeMs+':'+s.size!==was)return true}return false},
+    changed(cwd){const x=[...shown.values()].find(x=>x.cwd===cwd&&!x.pick);if(!x)return false;for(const [f,was] of x.files){const s=fs.statSync(f,{throwIfNoEntry:false});if(!s||s.mtimeMs+':'+s.size!==was)return true}return false},
     close(){srv?.close();srv=null;starting=null;shown.clear()}
   };
 }

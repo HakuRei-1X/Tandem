@@ -12,7 +12,7 @@ const type=[...document.querySelectorAll('input:not([type=button]):not([type=sub
 const LOOK=`(()=>{const w=document.documentElement.clientWidth,wide=document.documentElement.scrollWidth-w,out=[];if(wide>4)for(const e of document.body.querySelectorAll('*')){const r=e.getBoundingClientRect();if(r.right>w+4&&r.width>8&&getComputedStyle(e).position!=='fixed'){out.push(e.tagName.toLowerCase()+(e.id?'#'+e.id:e.classList[0]?'.'+e.classList[0]:''));if(out.length>3)break}}
 return {w,wide,who:out,img:[...document.images].filter(i=>i.complete&&!i.naturalWidth&&(i.getAttribute('src')||'')).map(i=>i.getAttribute('src').slice(0,120)),blank:!document.body||!document.body.innerText.trim()&&!document.querySelector('canvas,svg,img,video,input,button')}})()`;
 export function createHunt({spawn,browser}){
-  const runs=new Map();let proving=null;
+  const runs=new Map();let line=Promise.resolve();
   async function drive(run,url,limit){
     const exe=browser();if(!exe)throw Error('Edge or Chrome is needed for this.');const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'tandem-hunt-')),env={...process.env};for(const k of Object.keys(env))if(/_API_KEY$|_TOKEN$|^TANDEM_/i.test(k))delete env[k];
     const p=spawn(exe,['--headless=new','--remote-debugging-port=0','--user-data-dir='+path.join(tmp,'p'),'--no-first-run','--no-default-browser-check','--disable-extensions','--disable-sync','--disable-background-networking','--mute-audio','--window-size=1280,800','about:blank'],{stdio:'ignore',windowsHide:true,env});let ws;p.on('error',()=>{}); // Blocked or gone: said below, and the server goes on.
@@ -72,8 +72,8 @@ export function createHunt({spawn,browser}){
     },
     // Opens a finished page once. Bugs that stop it from working and things that are only worth a look are kept apart.
     async proof(url){
-      if(proving)await proving.catch(()=>{});const run={url,quick:6,state:'run',say:'',n:0,bugs:[],w:1280,h:800,at:Date.now()};
-      proving=drive(run,url,Date.now()+15000);try{await proving}finally{proving=null}
+      let free;const before=line;line=new Promise(r=>{free=r});await before; // One browser at a time, however many ask.
+      const run={url,quick:6,state:'run',say:'',n:0,bugs:[],w:1280,h:800,at:Date.now()};try{await drive(run,url,Date.now()+15000)}finally{free()}
       const jpg=x=>x?'data:image/jpeg;base64,'+x:'',say=b=>({title:b.title,detail:cut(b.detail,300),after:b.steps.at(-1)||''}),hard=b=>b.kind!=='layout'||/is empty/.test(b.title);
       return {ok:!run.bugs.some(hard),clicks:Math.max(0,run.n-1),bugs:run.bugs.filter(hard).slice(0,6).map(say),minor:run.bugs.filter(b=>!hard(b)).slice(0,3).map(say),desk:jpg(run.desk),phone:jpg(run.phone),ms:Date.now()-run.at};
     },

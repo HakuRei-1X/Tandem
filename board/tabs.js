@@ -23,8 +23,12 @@
   const isLocalAgent=m=>m.kind!=='agent'&&String(m.model).startsWith('local:');
 
   // ---------- saving: a small cache in localStorage, every message on disk via /chat-log ----------
+  // Chats you deleted that are still on disk because the server could not be reached. They are not shown, and are deleted at the next chance.
+  const gone=new Set((()=>{try{const l=JSON.parse(localStorage.tandemGone||'[]');return Array.isArray(l)?l:[]}catch{return []}})()),keepGone=()=>{try{localStorage.tandemGone=JSON.stringify([...gone].slice(-500))}catch{}};
+  const erase=id=>{gone.add(id);keepGone();return post('/chat-log',{action:'delete',id}).then(r=>{if(r.ok){gone.delete(id);keepGone()}}).catch(()=>{})};
   function adopt(list){
     for(const t of Array.isArray(list)?list:[]){
+      if(gone.has(t?.id))continue;
       if(!t||!t.id||!(t.type==='model'?t.member:Array.isArray(t.members)))continue; // Also when its last model was taken out.
       t.msgs=(Array.isArray(t.msgs)?t.msgs:[]).filter(m=>m&&(m.text||m.error||m.of&&m.steps?.length));
       t.rounds=t.rounds||2;t.mode=['turns','team'].includes(t.mode)?t.mode:'together';t.sessions=t.sessions||{};
@@ -35,8 +39,7 @@
       const have=tab(t.id);
       if(!have)T.tabs.push(t);
       // The browser's copy is only the newest part of a chat. The one on disk is complete, so it wins unless it is older.
-      else if(runs.has(t.id))continue;
-      else if(t.updated>=have.updated){const {queue}=have;Object.assign(have,t);if(queue?.length)have.queue=queue;els.clear();paneEls.clear()}
+      else if(!runs.has(t.id)&&t.updated>=have.updated){const {queue}=have;Object.assign(have,t);if(queue?.length)have.queue=queue;els.clear();paneEls.clear()}
       else{const i=t.msgs.findIndex(m=>m.id===have.msgs[0]?.id);if(i>0)have.msgs.unshift(...t.msgs.slice(0,i));for(const m of have.msgs){const x=t.msgs.find(x=>x.id===m.id);if(!m.shots)m.shots=x?.shots;if(m.proof&&!m.proof.desk&&x?.proof)m.proof=x.proof}els.clear();paneEls.clear()}
     }
   }
@@ -392,7 +395,7 @@
     const t=tab(id);if(!t)return;
     setHot(t,'');runs.get(id)?.stop(true);T.tabs.splice(T.tabs.indexOf(t),1);dirty.delete(id);
     drafts.delete(id);reading.delete(id);clips.delete(id);failedSaves.delete(id);
-    post('/chat-log',{action:'delete',id}).catch(()=>{});
+    erase(id);
     if(T.active===id){T.active='';const next=sorted().find(x=>!x.closed);if(next)open(next.id);else newChat()}
     persist();paintSide();
   }
@@ -1347,10 +1350,10 @@
       if(/^\s*(?:stop|cancel|abort)(?: it| everything| the team)?[.!]*\s*$/i.test(text))return r.stop(true);
       const at=targets||mentioned(t,text),lead=t.team?.planner,ask=asks(text);
       // The plan is still being written, or waits for you: what you want changed goes into it.
-      if(!ask&&!r.gate&&t.pipe?.stage==='plan'){t.msgs.push({id:uid('m'),time:Date.now(),who:'you',label:'You',text,to:[lead].filter(Boolean)});(r.live.inbox||=[]).push({text,tasks:[]});persist(t);saveLive();if(T.active===t.id)paintPage();return toast('It goes into the plan.')}
+      if(!ask&&!r.gate&&t.pipe?.stage==='plan'){t.msgs.push({id:uid('m'),time:Date.now(),who:'you',label:'You',text,to:[lead].filter(Boolean),...(pics?.length?{pics,shots:pics.map(p=>({thumb:p.thumb,...(p.still?{still:true}:{})}))}:{})});if(pics?.length)r.newPics=[...(r.newPics||[]),...pics].slice(-3);(r.live.inbox||=[]).push({text,tasks:[]});persist(t);saveLive();if(T.active===t.id)paintPage();return toast('It goes into the plan.')}
       if(ask||!r.gate||at&&!at.every(m=>m.id===lead))return void sideAsk(t,r,text,at,pics);
     }
-    if(r?.gate&&r.live?.setup){t.msgs.push({id:uid('m'),time:Date.now(),who:'you',label:'You',text,to:[t.team.planner].filter(Boolean)});persist(t);return r.gate.done({feedback:text})}
+    if(r?.gate&&r.live?.setup){t.msgs.push({id:uid('m'),time:Date.now(),who:'you',label:'You',text,to:[t.team.planner].filter(Boolean),...(pics?.length?{pics,shots:pics.map(p=>({thumb:p.thumb,...(p.still?{still:true}:{})}))}:{})});if(pics?.length)r.newPics=pics.slice(0,3);persist(t);return r.gate.done({feedback:text})}
     if(r&&force&&!r.gate&&!r.stopped)return void steer(t,text,targets||mentioned(t,text)||(t.mode!=='team'&&t.off?.length?targetsOf(t):undefined),pics);
     if(r)return wait(t,text,targets,pics);
     // A team works on files, so it is asked for a folder right here. Your message stays in the box.
@@ -1384,10 +1387,10 @@
     const m=t.msgs.findLast(m=>m.who===L.who&&!old.includes(m.id)),said=m&&[...String(m.text||'').matchAll(/^[ \t>*_`-]*LOOP:[ \t]*(MORE|DONE|ASK)\b[ \t:.,*_`-]*(.*)$/gim)].at(-1);
     if(said){const next=said[2].replace(/[*_`]+$/,'').trim();m.text=m.text.replace(said[0],()=>said[1].toUpperCase()==='MORE'?(next?'**Next:** '+next:''):said[1].toUpperCase()==='ASK'?next:'').trim();if(next&&next===L.next)L.same=(L.same||0)+1;else L.same=0;L.next=next.slice(0,300)}
     if(r.stopped||m?.error==='Stopped')return end();
-    if(t.queue?.length&&!t.held)return false; // Your own message goes first. The loop goes on after its answer.
     if(!m)return false;
     if(m.error){L.bad=(L.bad||0)+1;if(L.bad>1||/limit|quota|credit|sign.?in|log.?in|429|401|402/i.test(m.error))return end('The loop stopped because of this error. Send /loop to go on from here.')}else L.bad=0;
     const state=said?.[1].toUpperCase();if(state==='DONE')return end('Everything is done, after '+(L.n+1)+(L.n?' rounds.':' round.'));if(state==='ASK')return end('The loop waits for your answer. Answer with /loop and your answer, and it goes on.');
+    if(t.queue?.length&&!t.held)return false; // Your own message goes first. The loop goes on after its answer.
     L.none=state||m.error?0:(L.none||0)+1;if(L.none>1)return end('The loop stopped: the model did not say what is left. Send /loop to go on.');if(L.same>2)return end('The loop stopped: it was stuck on the same part. Tell it what to do differently, with /loop.');
     if(++L.n>=LOOP_MOST){L.n=0;return end('The loop paused after '+LOOP_MOST+' rounds, so it does not use up your limit unnoticed. Send /loop to go on.')}
     const who=members(t).find(x=>x.id===L.who);if(!who)return end();persist(t);
@@ -1943,6 +1946,7 @@
     // A question only gets its answer: no plan, no tasks, nothing to approve.
     let query=boss&&asks(goal);
     for(;boss;){
+      if(r.newPics){pics=r.newPics;delete r.newPics}
       let m=await relay(t,r,crowd,lead,skill('planner')+await useSkills('planner',goal)+'\n\n[Team planning. Builders: '+able+'. Auditor: '+checker+'. Do not edit files.]'+kit+'\n'+(feedback?'The user wants the plan changed: '+feedback+'\n\nCurrent plan:\n'+plan+'\n\n':'')+(base?'What the user wants now:\n':'Goal from the user:\n')+goal+notes()+where()+(study&&!query?LEARN:'')+(query?'\n\n[This is a question, not a job]\nAnswer it, short and in plain words. Look things up in the files if you need to. Do not plan, do not write a tasks block, and do not announce new work or files: the team does nothing after this. Say what the user can do with what exists now. If something should be changed first, say so in one sentence, and the user decides.':'\n\nAnswer questions and simple actions (such as opening an app) yourself, with no tasks. Look up only what the plan needs, with few and exact searches. If nothing needs to be built, just answer the user. Otherwise write a short plan. '+(team.approve?'The user approves it with a button that Tandem shows once your reply ends with the tasks block, and nothing is built before that. So always end with that block, also when the user wants to see or approve the plan first, and do not ask for it yourself. ':'')+(base?'This changes finished work: make as few tasks as you can, give each to the worker who made that part, and write into its details what has to stay the same. ':'')+'Put the path:line of every place you found into the details of the task that needs it. '+SHARED+TASKS),{role:'planner',dir:query?'You':names,pics});
       if(r.stopped)return;if(m.error)return stage('failed');
       if(query)m.text=noTasks(m.text);
@@ -2649,7 +2653,7 @@
       const res=want?await post('/resume',{agent:k,id:want}):await post('/newin',{agents:[k],cwd:t.cwd||undefined,none:!t.cwd||undefined,name:t.name}),d=await res.json().catch(()=>({}));
       if(d.ok)return !!want;
       if(res.status===409&&i<40){await sleep(500);continue}
-      if(want){delete t.sessions[key];return bind(t,k,ctl,key)}
+      if(want&&(res.status===404||res.status===400)){delete t.sessions[key];return bind(t,k,ctl,key)}
       throw Error(d.error||'Could not start '+NAMES[k]+' for this chat.');
     }
   }
@@ -2664,7 +2668,7 @@
     m.note='';const old=sent?sent.old:a().sessionId,key=sid(mem),kept=sent?sent.kept!==false:await bind(t,k,ctl,key);
     const prior=past(t,m),last=kept?prior.map(x=>x.who).lastIndexOf(mem.id):-1;
     // The message that asked can sit above this member's last reply when both answered at once.
-    const line=x=>x.label+': '+x.text.slice(0,6000),news=prior.filter((x,i)=>i>last||x.id===m.ask),cut=!kept&&news.length>9,top=cut&&news.slice(0,-8).find(x=>x.who==='you'); // A new session gets the first request and the latest messages.
+    const line=x=>x.label+': '+(x.id===m.ask?x.text:x.text.slice(0,6000)),news=prior.filter((x,i)=>i>last||x.id===m.ask),cut=!kept&&news.length>9,top=cut&&news.slice(0,-8).find(x=>x.who==='you'); // A new session gets the first request and the latest messages.
     const fresh=(cut?[...(top?[line(top)]:[]),'[Older messages left out]',...news.slice(-8).map(line)]:news.map(line)).join('\n\n').slice(-60000);
     const text=m.role==='builder'?m.prompt:m.role?(fresh?'[Conversation so far]\n'+fresh.slice(-16000)+'\n[End]\n\n':'')+m.prompt
       :t.type==='group'?'[Tandem group chat "'+t.name+'" with the user, '+t.members.filter(x=>x.id!==mem.id).map(x=>tagged(t,x)).join(', ')+'. '+(last<0?'You are joining now. ':'')+'New messages since your last turn:]\n\n'+fresh+'\n\n[Reply to the group as '+mem.label+'. Speak only as yourself. Keep it brief unless the user asked for work. '+AT+']'
@@ -2758,8 +2762,8 @@
   async function thumbOf(src){for(const [w,q] of [[260,.72],[180,.7],[120,.6]]){const u=await toJpeg(src,w,q);if(u.length<39000)return u}return toJpeg(src,70,.5)}
   let hostWait=0,hostChat='';
   // Models get the first picture of a GIF. The file itself comes along when its place on this PC is known, so it plays in the chat.
-  async function takeFiles(list,dropped=false){
-    const GIF=f=>f.type==='image/gif',t=cur(),all=[...list],imgs=all.filter(f=>IMG.test(f.type)),docs=all.filter(f=>!imgs.includes(f)||dropped&&GIF(f)&&window.chrome?.webview);if(!t||!all.length)return;
+  async function takeFiles(list,dropped=false,t=cur()){
+    const GIF=f=>f.type==='image/gif',all=[...list],imgs=all.filter(f=>IMG.test(f.type)),docs=all.filter(f=>!imgs.includes(f)||dropped&&GIF(f)&&window.chrome?.webview);if(!t||!all.length)return;
     if(docs.length)try{
       hostChat=t.id;window.chrome.webview.postMessageWithAdditionalObjects('files:shared',docs);
       clearTimeout(hostWait);hostWait=setTimeout(()=>toast('No file received. Try again, or restart Tandem.'),5000);
@@ -2778,7 +2782,7 @@
   $('.cxClip',page).onclick=async e=>{
     const t=cur(),l=await window.tandemFiles.pick({anchor:e.currentTarget,multiple:true});if(!t||!l.length)return;
     const pic=f=>/\.(?:png|jpe?g|webp|gif|bmp|avif)$/i.test(f.name),pics=[];for(const f of l.filter(pic))try{pics.push(await window.tandemFiles.read(f))}catch(x){toast(x.message)}
-    if(pics.length)await takeFiles(pics);const docs=l.filter(f=>!pic(f)||/\.gif$/i.test(f.name)).map(f=>f.path);if(docs.length)await attach({files:docs},t);
+    if(pics.length)await takeFiles(pics,false,t);const docs=l.filter(f=>!pic(f)||/\.gif$/i.test(f.name)).map(f=>f.path);if(docs.length)await attach({files:docs},t);
   };
   page.addEventListener('paste',e=>{const f=[...(e.clipboardData?.files||[])];if(!f.length||!e.target.closest('textarea'))return;e.preventDefault();takeFiles(f);box.focus()});
   const hasFiles=e=>[...(e.dataTransfer?.types||[])].includes('Files'),mainArea=$('.cxMain',page),form=$('.cxComposer',page);
@@ -3615,7 +3619,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     if(listFailed){if(!T.active)begin();paintSaved();return}
     const known=new Set(data.chats.map(c=>c.id));
     // Loading a history can rebuild the model panes after typing has started.
-    rememberDraft();adopt(data.chats);
+    rememberDraft();adopt(data.chats);for(const id of [...gone])erase(id);
     for(const t of T.tabs)if(!t.temp&&!known.has(t.id))dirty.add(t.id);
     if(dirty.size)persist();
     paintSide();

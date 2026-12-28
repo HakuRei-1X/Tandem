@@ -94,7 +94,7 @@ export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,sp
     const part=()=>{if(!mid.length)return;for(const id of mid.splice(0))send({said:id});said=last=''},ask=text=>c.call('session/prompt',{sessionId:sid,prompt:[{type:'text',text}]});
     const deaf=takes(b.job,(id,text,images)=>{if(run.over||talk||quiet||images.length)return false;mid.push(id);more.push(ask(text).catch(()=>late.push(text)));return true});
     const end=o=>{if(run.over)return;b.pcUse?.flush();run.over=true;deaf();b.kids?.stop();link?.done();clearTimeout(timer);clearInterval(slow);for(const g of run.gates.values())g.done('no');runs.delete(key);if(o)send(o);res.end();kill(c.p)};
-    const timer=setTimeout(()=>end({error:'Stopped after an hour.'}),36e5);timer.unref();res.once('close',()=>end());
+    const timer=setTimeout(()=>end({error:'Stopped after an hour.'}),36e5);timer.unref();res.once('close',()=>end());if(res.destroyed)return end();
     if(b.pcUse){b.pcUse.onShot=shot=>send({shot});b.pcUse.onStop=()=>end({error:'You stopped PC control.'})}
     c.on.end=m=>end({error:m});
     c.on.ask=async({toolCall:t={}})=>{
@@ -135,8 +135,8 @@ export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,sp
       const set=await c.call('session/set_config_option',{sessionId:sid,configId:'model',value:model});
       if(set?.configOptions?.find(x=>x.id==='model')?.currentValue!==model)throw Error('OpenCode does not have '+model+' any more. Choose another model.');c.started();
       send({session:sid});quiet=false;const first=await ask(words);
-      while(more.length)await more.shift();while(late.length){part();await ask(late.shift());while(more.length)await more.shift()}
-      await new Promise(r=>setTimeout(r,60));part();if(said.trim()&&first?.stopReason==='max_tokens')send({delta:'\n\nThe answer reached its length limit here. Say "continue" to get the rest.'});if(!said.trim())send({delta:'Done.'});end({done:true});
+      // Until nothing new came in during the last wait, or a message sent right at the end is lost.
+      do{while(more.length)await more.shift();while(late.length){part();await ask(late.shift());while(more.length)await more.shift()}await new Promise(r=>setTimeout(r,60))}while(more.length||late.length);part();if(said.trim()&&first?.stopReason==='max_tokens')send({delta:'\n\nThe answer reached its length limit here. Say "continue" to get the rest.'});if(!said.trim())send({delta:'Done.'});end({done:true});
     }catch(e){end({error:e.message})}
   }
   return {turn,look,row,manage};

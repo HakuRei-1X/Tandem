@@ -133,7 +133,7 @@
   addEventListener('blur',()=>{away||=Date.now()});addEventListener('focus',back);document.addEventListener('visibilitychange',()=>{if(document.hidden)away||=Date.now()});
 
   // ---------- limits ----------
-  const later=(t,at,text,why)=>{t.later=[...(t.later||[]),{at,text:String(text).slice(0,20000),...(why?{why}:{})}].slice(-20);T().persist(t);T().paint()};
+  const later=(t,at,text,why)=>{t.later=[...(t.later||[]),{at,text:String(text).slice(0,200000),...(why?{why}:{})}].slice(-200);T().persist(t);T().paint()};
   const resetOf=m=>{const u=S.agents?.[m.provider];return u?.blockedUntil>Date.now()?u.blockedUntil:0};
   async function limitHit(t,m){
     if(t.later?.some(x=>x.why==='limit'))return;const at=resetOf(m);if(!at)return;
@@ -174,6 +174,7 @@
   }
   function due(){
     for(const t of T().tabs()){const x=t.later?.find(x=>x.at<=Date.now());if(!x||K().runs.has(t.id)||!K().members(t).length)continue;
+      if(t.mode==='team'&&!t.cwd&&!K().home()){if(!x.told){x.told=true;toast('"'+oneLine(x.text,40)+'" waits: choose a project folder in the chat "'+oneLine(t.name,40)+'" first.')}continue}
       t.later=t.later.filter(y=>y!==x);T().persist(t);
       if(Date.now()-x.at>12*3600000){toast('"'+oneLine(x.text,40)+'" was not sent: its time passed while Tandem was closed.');continue}
       K().send(t,x.text)}
