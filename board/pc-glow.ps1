@@ -36,6 +36,7 @@ public class ComputerGlow {
   
   readonly string agent,name,stopFile,allowFile;
   string allowed;
+  TextBlock stopText;
   Window pointer;
   Ellipse ripple;
   Border tag;
@@ -153,11 +154,16 @@ public class ComputerGlow {
     }
   }
   void Stop(){
-    // Another program may hold the file for a moment. Stop must work anyway.
-    for(int i=0;i<10;i++){
-      try{File.WriteAllText(stopFile,agent);ui.InvokeShutdown();return;}
-      catch{Thread.Sleep(30);}
-    }
+    // Another program may hold the file for a while. Stop goes on trying until it worked, and says so.
+    if(Halt())return;
+    stopText.Text="Stopping, or press Esc";
+    var again=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(100)};
+    again.Tick+=(s,e)=>{if(Halt())again.Stop();};
+    again.Start();
+  }
+  bool Halt(){
+    try{File.WriteAllText(stopFile,agent);}catch{return false;}
+    ui.InvokeShutdown();return true;
   }
   FrameworkElement Bar(int count){
     var row=Row();
@@ -187,7 +193,7 @@ public class ComputerGlow {
     row.Children.Add(esc);
     var stopRow=Row();
     stopRow.Children.Add(new Border{Background=Ink("#FF938C"),Width=9,Height=9,CornerRadius=new CornerRadius(2),Margin=new Thickness(0,0,6,0)});
-    stopRow.Children.Add(Text("Stop",12,Ink("#FFB9B4")));
+    stopText=Text("Stop",12,Ink("#FFB9B4"));stopRow.Children.Add(stopText);
     var stop=Pill(stopRow,Ink("#66A43338"),16);
     stop.BorderBrush=Ink("#75FF8078");stop.BorderThickness=new Thickness(1);
     stop.Padding=new Thickness(12,0,12,0);stop.Height=31;stop.ToolTip=Tip("Stop computer use (Esc)");

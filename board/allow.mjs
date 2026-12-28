@@ -92,7 +92,7 @@ export function makes(cmd,cwd){
 export function tidy(cmd,cwd,temp){
   const parts=[''];for(const m of String(cmd||'').matchAll(/"[^"]*"|'[^']*'|&&|;|\r?\n|[^]/g))/^(&&|;|\r?\n)$/.test(m[0])?parts.push(''):parts[parts.length-1]+=m[0];
   const base=real(path.resolve(cwd)),roots=[base,...(temp?[real(path.resolve(temp))]:[])],files=new Set(),dirs=new Set(),gone=new Set();let some=false;
-  const place=x=>{if(/^[\\/]{2}|^-/.test(x)||/:/.test(x.replace(/^[a-z]:(?=[\\/])/i,''))||/[. ]$/.test(x)&&x!=='.')return null;
+  const place=x=>{if(/^[\\/]{2}|^-/.test(x)||/:/.test(x.replace(/^[a-z]:(?=[\\/])/i,''))||x.split(/[\\/]/).some(n=>/[. ]$/.test(n)&&n!=='.'&&n!=='..')||/^[\\/]/.test(drive(x)))return null;
     const p=real(path.resolve(cwd,drive(x))),r=roots.find(d=>p===d||p.startsWith(d.endsWith(path.sep)?d:d+path.sep));if(!r)return null;
     return p.slice(r.length).split(path.sep).some(n=>n.startsWith('.')||/^(claude|agents|gemini|tandem)\.md$|secret|credential|token|passw|\.(pem|key|pfx|p12|kdbx)$|^(auth\.json|id_(rsa|dsa|ecdsa|ed25519).*)$/i.test(n))?null:p};
   const stat=p=>{try{return fs.lstatSync(p)}catch{return null}},isDir=p=>dirs.has(p)||!gone.has(p)&&!!stat(p)?.isDirectory(),taken=p=>files.has(p)||dirs.has(p)||!gone.has(p)&&!!stat(p);

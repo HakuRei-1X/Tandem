@@ -124,7 +124,7 @@ public static class Pc {
     for(int i=0;i<count&&!Killed;i++){ Send(M(d),M(u)); Thread.Sleep(60); }
   }
   public static void Down(){Send(M(2));} public static void Up(){Send(M(4));}
-  public static void Scroll(int clicks,bool horizontal){ Send(M(horizontal?0x1000u:0x800u,(uint)(clicks*120))); }
+  public static void Scroll(int clicks,bool horizontal){ if(Killed) return; Send(M(horizontal?0x1000u:0x800u,(uint)(clicks*120))); }
   public static void Type(string text,IntPtr target){
     foreach(char c in text){ if(Killed)return; if(Active()!=target)throw new InvalidOperationException("Focus changed. Typing stopped."); if(c=='\r')continue; if(c=='\n'||c=='\t'){ushort v=(ushort)(c=='\n'?0x0D:0x09);Send(K(v,0,0),K(v,0,2));} else Send(K(0,c,4),K(0,c,4|2)); Thread.Sleep(8); }
   }
@@ -154,7 +154,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
   $r = @{ ok = $true }
   try {
     $c = $line | ConvertFrom-Json
-    if ([Pc]::Killed -and $c.op -ne 'status') { throw 'STOPPED: the user pressed Esc. Computer control is off for the rest of this turn.' }
+    if ([Pc]::Killed -and $c.op -ne 'status') { throw 'STOPPED: the user stopped it. Computer control is off for the rest of this turn.' }
     $activeWindow = [Pc]::Active()
     if ($c.op -in 'key','type') {
       if (!$activeWindow.ToInt64() -or $activeWindow.ToInt64() -ne $c.target) { throw 'Focus changed. Check the window again.' }
@@ -177,7 +177,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'key' { $vks = @(([string]$c.keys -split '\+') | ForEach-Object { Get-Vk $_.Trim() } | ForEach-Object { [uint16]$_ } | Select-Object -Unique); [Pc]::Keys($vks) }
       default { throw "Unknown op $($c.op)" }
     }
-    if ([Pc]::Killed) { throw 'STOPPED: the user pressed Esc. Computer control is off for the rest of this turn.' }
+    if ([Pc]::Killed) { throw 'STOPPED: the user stopped it. Computer control is off for the rest of this turn.' }
   } catch { $r = @{ ok = $false; error = $(if ($_.Exception.InnerException) { $_.Exception.InnerException.Message } else { $_.Exception.Message }); killed = [Pc]::Killed } }
   [Console]::Out.WriteLine(($r | ConvertTo-Json -Compress -Depth 4)); [Console]::Out.Flush()
 }

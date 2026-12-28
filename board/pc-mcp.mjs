@@ -79,7 +79,7 @@ function glowOff() { clearTimeout(glowTimer); clearTimeout(fadeTimer); try { glo
 
 let last = 0, acting = 0;
 async function act(name, cmd, desc) {
-  if (killed) throw new Error('STOPPED: the user pressed Esc. Do not try again this turn; tell the user what you were doing.');
+  if (killed) throw new Error('STOPPED: the user stopped it. Do not try again this turn; tell the user what you were doing.');
   if (fs.existsSync(STOP_FILE)) { killed = true; glowOff(); throw new Error('STOPPED: the user pressed Stop. Do not try again this turn; tell the user what you were doing.'); }
   glowOn(); acting++;
   try {
