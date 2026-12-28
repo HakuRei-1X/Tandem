@@ -1,4 +1,4 @@
-// Somebody idle starts at once while another works, and Reply says which message you mean. node join.mjs <port> [more]
+// Somebody idle starts at once while another works, and Reply says which message you mean. node join.mjs <port> [more|all|files]
 import {start} from './launch.mjs';import {open} from './page.mjs';
 const sl=ms=>new Promise(r=>setTimeout(r,ms));let n=0,bad=0;const ok=(v,l,x='')=>{v?n++:bad++;console.log((v?'PASS ':'FAIL ')+l+(v?'':' '+(JSON.stringify(x)||'').slice(0,1500)))};
 const t=await start({port:+process.argv[2]}),p=await open(t,{width:1500,height:900}),cur='tandemTabs.find(tandemTabs.active)';
@@ -22,9 +22,27 @@ async function more(){let m;
  const id=await p.eval('tandemTabs.active');await reply(P.id);await sl(200);await say('/new');await sl(700);ok(await p.eval('tandemTabs.active')!==id,'a slash command still works in a reply');await p.eval(`tandemTabs.active=${JSON.stringify(id)};tandemTabs.paint()`);await sl(400);
  ok(await p.eval(`(()=>{const d=document.createElement('div');d.innerHTML=md(['Intro','>','> Said','','End'].join(String.fromCharCode(10)));return d.querySelectorAll('blockquote').length===1&&d.querySelector('p').textContent==='Intro'&&!d.textContent.includes('>')})()`),'an empty quote line is drawn right');
 }
+async function files(){
+ // Windows hands over the path a moment later. Two chats ask, each gets its own file, and Enter waits for it.
+ await p.send('Page.addScriptToEvaluateOnNewDocument',{source:"window.chrome=window.chrome||{};window.asked=0;window.hear=[];window.chrome.webview={postMessage(){},postMessageWithAdditionalObjects(){window.asked++},addEventListener(n,f){if(n==='message')window.hear.push(f)},removeEventListener(){}}"});
+ await p.eval('location.reload()');await sl(1500);await p.waitFor('window.tandemTabs&&tandemTabs.active&&TOKEN');await sl(700);
+ const drop=n=>p.eval(`(()=>{const d=new DataTransfer();d.items.add(new File(['x'],'${n}',{type:'text/plain'}));document.querySelector('.cxMain').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:d}))})()`),answer=n=>p.eval(`window.hear.forEach(f=>f({data:{type:'draftFiles',key:'shared',paths:['C:/x/${n}']}}))`),chips=()=>p.eval("[...document.querySelectorAll('.cxFileChip')].map(e=>e.innerText.trim()).join()"),one=await p.eval('tandemTabs.active');
+ await drop('a.txt');await sl(200);const had=(await msgs()).length;await say('@Sonnet read this');await sl(400);ok(await p.eval('asked')===1&&(await msgs()).length===had,'Enter waits for a file that is still coming',[await p.eval('asked'),await msgs()]);
+ await chat();await sl(300);const two=await p.eval('tandemTabs.active');await drop('b.txt');await sl(200);await answer('a.txt');await sl(200);const c2=await chips();await answer('b.txt');await sl(300);ok(two!==one&&!/a\.txt/.test(c2)&&/b\.txt/.test(await chips())&&!/a\.txt/.test(await chips()),'each chat gets its own file',[c2,await chips()]);
+ await p.eval(`tandemTabs.active=${JSON.stringify(one)};tandemTabs.paint()`);await sl(400);
+}
+async function everyone(){let m,at;const from=async()=>{at=(await msgs()).length},now=async()=>(await msgs()).slice(at),said=(l,w)=>l.filter(x=>x[0]===w&&x[1]&&!x[3]).length,settle=async()=>{await sl(700);await idle();await p.waitFor(`!(${cur}.queue||[]).length`,20000);await sl(600);await idle();await sl(300)},queueIt=async x=>{await p.click('.cxComposer textarea');await p.type('',x);await p.key('Enter',{ctrl:true});await sl(400)};
+ await from();await say('@GPT SLOW base');await sl(900);await say('and what about blue');await sl(1800);m=await now();ok([P,A].every(w=>m.some(x=>x[0]===w.id))&&m.some(x=>x[0]===G.id&&x[2]),'a message without a name reaches everybody who is selected, idle ones at once',[m,await q()]);
+ await settle();m=await now();ok(said(m,P.id)===1&&said(m,A.id)===1&&said(m,G.id)===2,'each answers it once',m);
+ await from();await say('@Sonnet SLOW base');await sl(900);await say('add green');await sl(700);m=await now();ok(m.filter(x=>x[0]==='you'&&x[1]==='add green').length<=1,'it shows as one message',m);await settle();m=await now();ok(said(m,A.id)===1&&said(m,G.id)===1&&m.some(x=>x[0]===P.id&&/add green/.test(x[1])),'and nobody misses it',m);
+ await from();await say('@GPT SLOW base');await sl(800);await queueIt('for all three');await p.eval(`(()=>{const t=${cur};t.off=['${P.id}','${A.id}'];tandemTabs.persist(t);tandemTabs.paint()})()`);await settle();m=await now();ok(said(m,P.id)===1&&said(m,A.id)===1&&said(m,G.id)===2,'a waiting message keeps its audience when you select others',m);
+ await from();await say('@GPT SLOW base');await sl(800);await queueIt('only for these');await p.eval(`(()=>{const t=${cur};t.held=true;delete t.queue[0].to;t.queue[0].sel=['gone'];tandemTabs.persist(t);tandemTabs.paint()})()`);await idle();await sl(300);ok(/Resume|Send|Choose/i.test(await p.eval("document.querySelector('.cxQueue').innerText")),'the waiting message stays in view',await p.eval("document.querySelector('.cxQueue').innerHTML"));await p.eval("[...document.querySelectorAll('.cxQueue [data-q]')].find(b=>/^(hold|now)$/.test(b.dataset.q))?.click()");await sl(700);m=await now();ok((await q()).length===1&&!m.some(x=>x[1]==='only for these'),'when everybody it was for has left, it asks instead of going to others',[await q(),m]);await p.eval(`(()=>{const t=${cur};t.queue=[];t.held=false;tandemTabs.persist(t);tandemTabs.paint()})()`);await sl(200);
+ await p.eval(`(()=>{const t=${cur};t.off=['${A.id}'];tandemTabs.persist(t);tandemTabs.paint()})()`);await from();await p.eval(`tandemTabs.kit.send(${cur},'look at this\\n\\nAttached local files (paths only):\\n"C:/Work/@Claude/notes.txt"')`);await settle();m=await now();ok(said(m,A.id)===0&&said(m,P.id)===1&&said(m,G.id)===1,'a name in a file path calls nobody',m);
+ await p.eval(`(()=>{const t=${cur};t.off=[];t.mode='turns';tandemTabs.persist(t);tandemTabs.paint()})()`);await from();await say('SLOW one after another');await sl(900);await p.eval(`(()=>{const t=${cur};tandemTabs.setMembers(t,t.members.filter(m=>m.id!=='${G.id}'));tandemTabs.persist(t);tandemTabs.paint()})()`);await sl(12500);await idle();m=await now();ok(said(m,G.id)===0&&said(m,P.id)===1,'who left the chat does not start later',m);
+}
 try{await p.waitFor('window.tandemTabs&&tandemTabs.active&&TOKEN');await sl(800);
  await chat();await sl(400);
- if(process.argv[3]==='more')await more();else{
+ if(process.argv[3]==='files')await files();else if(process.argv[3]==='more')await more();else if(process.argv[3]==='all')await everyone();else{
  await say('@GPT SLOW first thing');await sl(1000);
  ok((await msgs()).some(m=>m[0]===G.id&&m[2]),'one works',await msgs());
  await say('@Sonnet hello there');await p.waitFor(`${cur}.msgs.some(m=>m.who==='${P.id}'&&m.text&&!m.streaming)`,4500);let m=await msgs();

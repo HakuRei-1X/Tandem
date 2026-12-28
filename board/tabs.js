@@ -48,7 +48,7 @@
   const slimMsgs=(t,n)=>t.msgs.filter(m=>m.event!=='learn'&&(m.text||m.error&&!m.streaming||m.of&&m.steps?.length)).slice(-n).map(m=>m.streaming?{...m,error:CUTOFF,steps:(m.steps||[]).map(s=>s.ok===undefined?{...s,ok:false}:s)}:m).map(({id,usageId,usageTotal,time,who,hotFor,label,provider,model,prompt,text,error,stats,to,role,dir,task,step,steps,files,before,after,cwd,undone,event,was,shots,app,doc,proof,recall,fresh,cut,capped,subs,edits,src,from,ext,ctx,use,think,thinkMs,thinkEnd,thinks,of,upto,join})=>({doc,join,of,upto,ctx,use,usageId,usageTotal,step,proof,recall,think:think||undefined,thinkMs,thinkEnd,thinks:thinks?.length?thinks:undefined,event,was,shots,app,fresh,cut,capped,subs,edits,src,from,ext,id,time,who,hotFor,label,provider,model,prompt:role?undefined:prompt,text,error,stats,to,role,dir,task,steps,files,before,after,cwd,undone}));
   // The newest thinking is kept in full. In a very long chat the oldest goes first, so saving stays quick.
   const trimThinks=l=>{let left=3e6;for(let i=l.length-1;i>=0;i--){const n=(l[i].thinks||[]).reduce((n,x)=>n+x.text.length,0);if(n&&(left-=n)<0)delete l[i].thinks}return l};
-  const slim=(t,n=20000)=>({...t,msgs:trimThinks(slimMsgs(t,n)),queue:t.queue?.map(({id,text,to,pics,requiredPics})=>({id,text,to,requiredPics:pics?.length||requiredPics||undefined}))});
+  const slim=(t,n=20000)=>({...t,msgs:trimThinks(slimMsgs(t,n)),queue:t.queue?.map(({id,text,to,sel,pics,requiredPics})=>({id,text,to,sel,requiredPics:pics?.length||requiredPics||undefined}))});
   const dirty=new Set(),failedSaves=new Set(),writing=new Map(),changingStorage=new Set();
   let saveTimer=0,serverOk=false,listFailed=false;
   function persist(t){
@@ -1047,7 +1047,7 @@
       t.team=v;
       if(t.mode==='team')toast(gone.label+' left the team.'+(passed.length?' '+lead.label+' takes over: '+passed.join(', ')+'.':'')+(lost.length?' Now without: '+names(lost)+'.':''));
     }
-    setMembers(t,rest);
+    setMembers(t,rest);if(rest.length&&rest.every(m=>t.off.includes(m.id)))t.off=[]; // Nobody selected would send to everybody: show that.
     paneEls.delete(id);persist(t);paintSide();paintPage();
   }
   // Split: panes loop endlessly in both directions; the tabs above jump to a model.
@@ -1202,7 +1202,7 @@
   const callsOf=(t,m)=>[m.label,m.base,String(m.model||''),String(m.model||'').replace(/^(?:claude-|local:|[^:]+:)/,''),...rolesOf(t,m.id)].filter(Boolean);
   // model: a model wrote it. Only you can call everyone.
   // What you quoted is not what you ask: names and question marks in it do not count.
-  const bare=s=>String(s||'').replace(/^> Replying to .*\n(?:>.*\n)*\n/,'');
+  const bare=s=>String(s||'').replace(/^> Replying to .*\n(?:>.*\n)*\n/,'').replace(/^Attached local files \(paths only\):\n(?:".*"(?:\n|$))+/m,'');
   function mentioned(t,text,model){
     if(!model)text=bare(text);
     // Code is skipped, a full name wins over a shorter one, and the start of a name still works.
@@ -1301,7 +1301,7 @@
   function sideAsk(t,r,text,want,pics){
     const who=sideWho(t,r,want);
     const you={id:uid('m'),time:Date.now(),who:'you',label:'You',text,to:who.length?who.map(m=>m.id):undefined,...(pics?.length?{pics,shots:pics.map(p=>({thumb:p.thumb,...(p.still?{still:true}:{})}))}:{})};t.msgs.push(you);persist(t);
-    for(const m of who){const q={ask:you.id,text,to:plain(m),turns:[],...(pics?.length&&JSON.stringify(pics).length<1.5e6?{pics}:{})};(r.live.side||=[]).push(q);sideGo(t,r,q,m!==who[0])}
+    for(const m of who){const q={ask:you.id,text,to:plain(m),turns:[],...(pics?.length&&JSON.stringify(pics).length<1.5e6?{pics}:{})};if(pics?.length&&!q.pics)Object.defineProperty(q,'pics',{value:pics,enumerable:false,configurable:true});(r.live.side||=[]).push(q);sideGo(t,r,q,m!==who[0])}
     if(!who.length&&!asks(text)){joinWork(t,r,text,[]);toast('Added. The team does it after what it is doing now.')}
     if(!who.length&&asks(text)){t.queue=[...(t.queue||[]),{id:uid('q'),text,pics}];t.msgs.pop();persist(t);paintQueue()}
     saveLive();if(T.active===t.id)paintPage();return true;
@@ -1347,11 +1347,12 @@
     }).catch(()=>{}).then(()=>{if(!leaving){q.done=true;delete q.pics;saveLive()}});
   }
   const isFree1=(t,r,m)=>!r.joined?.has(m.id)&&!t.msgs.some(x=>x.streaming&&(x.who===m.id||x.hotFor===m.id));
+  const isNext=(t,r,m)=>{const at=t.msgs.findIndex(x=>x.id===r.live.last);return !!r.live.job?.targets?.includes(m.id)&&!t.msgs.slice(at+1).some(x=>x.who===m.id||x.hotFor===m.id)};
   function joinNow(t,r,text,who,pics){
     const u={id:uid('m'),time:Date.now(),who:'you',label:'You',text,join:true,to:who.map(m=>m.id),...(pics?.length?{pics,shots:pics.map(p=>({thumb:p.thumb,...(p.still?{still:true}:{})}))}:{})};
     t.msgs.push(u);persist(t);
     for(const m of who){const q={ask:u.id,text,to:plain(m),turns:[],...(pics?.length&&JSON.stringify(pics).length<1.5e6?{pics}:{})};(r.live.join||=[]).push(q);joinGo(t,r,q,pics)}
-    saveLive();if(T.active===t.id)paintPage();
+    saveLive();if(T.active===t.id)paintPage();return u;
   }
   // Its own record, so a reload finds this answer again. The run ends when these are done too.
   function joinGo(t,r,q,pics){
@@ -1367,14 +1368,16 @@
       if(/^\s*(?:stop|cancel|abort)(?: it| everything| the team)?[.!]*\s*$/i.test(bare(text)))return r.stop(true);
       const at=targets||mentioned(t,text),lead=t.team?.planner,ask=asks(text);
       // The plan is still being written, or waits for you: what you want changed goes into it.
-      if(!ask&&!r.gate&&t.pipe?.stage==='plan'){t.msgs.push({id:uid('m'),time:Date.now(),who:'you',label:'You',text,to:[lead].filter(Boolean),...(pics?.length?{pics,shots:pics.map(p=>({thumb:p.thumb,...(p.still?{still:true}:{})}))}:{})});if(pics?.length)r.newPics=[...(r.newPics||[]),...pics].slice(-3);(r.live.inbox||=[]).push({text,tasks:[]});persist(t);saveLive();if(T.active===t.id)paintPage();return toast('It goes into the plan.')}
+      if(!ask&&!r.gate&&t.pipe?.stage==='plan'){t.msgs.push({id:uid('m'),time:Date.now(),who:'you',label:'You',text,to:[lead].filter(Boolean),...(pics?.length?{pics,shots:pics.map(p=>({thumb:p.thumb,...(p.still?{still:true}:{})}))}:{})});if(pics?.length)r.newPics=[...(r.newPics||[]),...pics].slice(-3);(r.live.inbox||=[]).push({text:(at?.some(m=>m.id!==lead)?'[For '+names(at.map(m=>m.label))+']\n':'')+text,tasks:[]});persist(t);saveLive();if(T.active===t.id)paintPage();return toast('It goes into the plan.')}
       if(ask||!r.gate||at&&!at.every(m=>m.id===lead))return void sideAsk(t,r,text,at,pics);
     }
     if(r?.gate&&r.live?.setup){t.msgs.push({id:uid('m'),time:Date.now(),who:'you',label:'You',text,to:[t.team.planner].filter(Boolean),...(pics?.length?{pics,shots:pics.map(p=>({thumb:p.thumb,...(p.still?{still:true}:{})}))}:{})});if(pics?.length)r.newPics=pics.slice(0,3);persist(t);return r.gate.done({feedback:text})}
     // Somebody you name who has nothing to do starts right away, next to the others. Only who is busy makes your message wait.
     if(r?.live&&force&&!r.gate&&!r.stopped&&!job&&!r.live.setup){
-      const who=targets||mentioned(t,text)||(t.mode!=='team'&&t.off?.length?targetsOf(t):null),free=who?.filter(m=>isFree1(t,r,m))||[];
-      if(free.length){joinNow(t,r,text,free,pics);targets=who.filter(m=>!free.includes(m));if(!targets.length)return}
+      const named=targets||mentioned(t,text),every=!named&&t.type==='group'&&t.mode==='together'&&!t.talk&&!t.loop?.on&&!saving(t,targetsOf(t)),who=named||(every||t.mode!=='team'&&t.off?.length?targetsOf(t):null);
+      // Without a name it goes to everybody who is selected. Who still has to start on the last message is not free.
+      const free=named||every?who.filter(m=>isFree1(t,r,m)&&(named||!isNext(t,r,m))):[];
+      if(free.length){const u=joinNow(t,r,text,free,pics);targets=who.filter(m=>!free.includes(m));if(!targets.length)return;return void steer(t,text,targets,pics,false,u)}
     }
     if(r&&force&&!r.gate&&!r.stopped)return void steer(t,text,targets||mentioned(t,text)||(t.mode!=='team'&&t.off?.length?targetsOf(t):undefined),pics);
     if(r)return wait(t,text,targets,pics);
@@ -1389,7 +1392,7 @@
     if(t.name==='New chat'){t.name=window.tandemNames?.from(text)||strip(text).slice(0,48).trim()||'Chat';if(window.tandemNames)setTimeout(()=>window.tandemNames.better(t),4000)}
     const to=targets.length<members(t).length?targets.map(m=>m.id):undefined;
     t.msgs.push({id:uid('m'),time:Date.now(),who:'you',label:'You',text,to,...(pics?.length?{pics,shots:pics.map(p=>({thumb:p.thumb,...(p.still?{still:true}:{})}))}:{})});persist(t);
-    start(t,{text,targets,rounds:all&&!team&&t.talk&&t.type==='group'?t.rounds||2:0,team,pics,...job});
+    start(t,{text,targets,rounds:all&&!team&&t.talk&&t.type==='group'?t.rounds||2:0,team,pics,named:!all&&(!!mentioned(t,text)||targets.map(m=>m.id).join()!==targetsOf(t).map(m=>m.id).join()),...job});
   }
   // ---------- /loop: one model goes on by itself until a long job is done ----------
   const LOOP_MOST=40,LOOP_RULES='\n\n[This runs in a loop: you are called again by yourself until everything is done]\nDo one good part now, finish it and check it. When there is a roadmap or a to-do file, work from it and tick off what is done; without one and with many parts, keep a short list in a file. Do not stop to ask whether to go on. End your reply with exactly one of these lines:\nLOOP: MORE and in a few words what comes next\nLOOP: DONE only when every part is finished and checked\nLOOP: ASK and the question, only when you cannot go on without the user';
@@ -1458,7 +1461,8 @@
   // Waits above the message box until what runs now is done.
   function wait(t,text,targets,pics){
     const chosen=targets||mentioned(t,text)||(t.mode!=='team'&&t.off?.length?targetsOf(t):null);
-    t.queue=[...(t.queue||[]),{id:uid('q'),text,to:chosen?.map(m=>m.id),pics}].slice(-200);
+    if(t.queue?.length>=200){toast('200 messages wait here already. Remove some first.');if(!box.value.trim()&&T.active===t.id){box.value=text;grow()}return}
+    t.queue=[...(t.queue||[]),{id:uid('q'),text,to:chosen?.map(m=>m.id),...(!chosen&&t.type==='group'&&t.mode!=='team'?{sel:targetsOf(t).map(m=>m.id)}:{}),pics}];
     persist(t);paintQueue();setStatus();
   }
   // Who can take a message in the middle of its work. The others answer it right after.
@@ -1466,12 +1470,12 @@
     if(mem.kind==='agent')return true;if(own(mem))return mem.provider==='claude'&&toolMode(t,mem)!=='off'&&!!t.cwd;
     return !pics?.length&&!/^antigravity:/.test(mem.model)&&(works(t,mem,m)||isLocalAgent(mem)&&toolMode(t,mem)!=='read'&&!!t.cwd)};
   // The message joins the replies that are running. Nothing is stopped for it: only Stop does that, or "Stop and send" on a waiting message.
-  const steering=new WeakSet();
-  async function steer(t,text,targets,pics,now){
+  const steering=new WeakSet(),caught=new Set(); // caught: a reply that ended already put this message back in the queue.
+  async function steer(t,text,targets,pics,now,u0){
     const r=runs.get(t.id),live=t.msgs.filter(m=>m.streaming&&!m.side&&r?.by.has(m.id)&&(!targets||targets.some(x=>x.id===m.who)));
     if(!r||r.gate||!live.length)return r?wait(t,text,targets,pics):send(t,text,false,targets,pics);
     // Named, but finished already while the others still answer: they get it when the turn ends.
-    const idle=r.live?.setup?[]:(targets||mentioned(t,text)||[]).filter(x=>(!targets||targets.some(y=>y.id===x.id))&&!live.some(m=>m.who===x.id));if(idle.length){const free=idle.filter(x=>r.live&&isFree1(t,r,x)),late=idle.filter(x=>!free.includes(x));if(free.length)joinNow(t,r,text,free,pics);if(late.length)wait(t,text,late,pics)}
+    const idle=r.live?.setup?[]:(targets||mentioned(t,text)||[]).filter(x=>(!targets||targets.some(y=>y.id===x.id))&&!live.some(m=>m.who===x.id));if(idle.length){const free=idle.filter(x=>r.live&&isFree1(t,r,x)),late=idle.filter(x=>!free.includes(x));if(free.length)u0=joinNow(t,r,text,free,pics);if(late.length)wait(t,text,late,pics)}
     const able=live.filter(m=>joins(t,m,pics)),rest=live.filter(m=>!able.includes(m)).map(m=>memberOf(t,m));
     if(rest.length){
       if(!now||pics?.length)wait(t,text,rest,pics);
@@ -1479,12 +1483,13 @@
       if(now&&!pics?.length)for(const m of live)if(!able.includes(m)){const c=r.by.get(m.id);if(c&&!c.signal.aborted){c.steer=text;c.abort()}}
     }
     if(!able.length)return persist(t);
-    const all=[...new Set(able.map(m=>m.who))],u={id:uid('m'),time:Date.now(),who:'you',label:'You',text,to:all.length<members(t).length?all:undefined,...(pics?.length?{pics,shots:pics.map(p=>({thumb:p.thumb,...(p.still?{still:true}:{})}))}:{})};
-    t.msgs.push(u);persist(t);if(T.active===t.id)paintPage();
-    const lost=(await Promise.all(able.map(async m=>{steering.add(m);try{return await give(t,m,u,r)?null:memberOf(t,m)}catch{return memberOf(t,m)}finally{steering.delete(m)}}))).filter(Boolean);
-    if(lost.length)await sleep(400);if(!lost.length||leaving)return; // A reload breaks off what was on its way; the next page knows about it.
+    const all=[...new Set([...(u0?.to||[]),...able.map(m=>m.who)])],mine=u0&&t.msgs.includes(u0),was=mine&&u0.to,u=mine?u0:{id:uid('m'),time:Date.now(),who:'you',label:'You',text,to:all.length<members(t).length?all:undefined,...(pics?.length?{pics,shots:pics.map(p=>({thumb:p.thumb,...(p.still?{still:true}:{})}))}:{})};
+    if(mine){u.to=all;delete u.join}else t.msgs.push(u);persist(t);if(T.active===t.id)paintPage();
+    let lost=(await Promise.all(able.map(async m=>{steering.add(m);try{return await give(t,m,u,r)?null:memberOf(t,m)}catch{return memberOf(t,m)}finally{steering.delete(m)}}))).filter(Boolean);
+    if(lost.length)await sleep(400);if(mine&&lost.length===able.length)u.join=true;lost=lost.filter(m=>!caught.delete(u.id+'|'+m.id));if(!lost.length||leaving)return; // A reload breaks off what was on its way; the next page knows about it.
     // It was just finishing. The message waits its turn instead of getting lost.
-    if(lost.length===able.length&&t.msgs.includes(u))t.msgs.splice(t.msgs.indexOf(u),1);
+    if(mine){u.to=[...new Set([...was,...(u.to||[]).filter(id=>!lost.some(m=>m.id===id))])]}
+    else if(lost.length===able.length&&t.msgs.includes(u))t.msgs.splice(t.msgs.indexOf(u),1);
     wait(t,text,lost,pics);if(T.active===t.id)paintPage();if(!runs.has(t.id))pump(t);
   }
   // To Claude or Codex itself. The server takes each one only once.
@@ -1552,14 +1557,16 @@
   const recipients=(t,q)=>q?.to?.length?q.to.map(id=>members(t).find(m=>m.id===id)):null;
   const missingPics=q=>Math.max(0,(q?.requiredPics||0)-(q?.pics?.length||0));
   const pictures=n=>n+(n===1?' picture':' pictures');
-  const queueProblem=(t,q)=>recipients(t,q)?.some(m=>!m)?'Choose a recipient':missingPics(q)?'Reattach '+pictures(missingPics(q)):'';
+  const queueProblem=(t,q)=>recipients(t,q)?.some(m=>!m)||!q.to&&q.sel?.length&&!members(t).some(m=>q.sel.includes(m.id))?'Choose a recipient':missingPics(q)?'Reattach '+pictures(missingPics(q)):'';
   function sendQueued(t,q,force){
     const problem=queueProblem(t,q);
     if(problem){t.held=true;persist(t);paintQueue();toast(problem+' before sending. Choose Edit.');return}
     t.queue=t.queue.filter(x=>x!==q);if(!t.queue.length)t.held=false;
-    const to=recipients(t,q)||undefined;persist(t);paintQueue();
+    let to=recipients(t,q)||undefined;persist(t);paintQueue();
+    // Sent to everybody of that moment: who you chose or added since then does not change that.
+    if(!to&&q.sel&&q.sel.join()!==targetsOf(t).map(m=>m.id).join()){to=members(t).filter(m=>q.sel.includes(m.id))}
     if(force&&runs.has(t.id))return steer(t,q.text,to,q.pics,true);
-    send(t,q.text,force,to,q.pics);
+    send(t,q.text,force,to,q.pics,to&&!q.to?{named:false}:undefined);
   }
   const queueBox=$('.cxQueue',page),resumeBox=document.createElement('div');resumeBox.className='cxResume';resumeBox.hidden=true;queueBox.before(resumeBox);
   // Work that stopped half way, also after Tandem was closed: one click goes on with only what is left.
@@ -1745,7 +1752,7 @@
     runs.get(t.id)?.stop();
     const r=newRun(t),at=live?t.msgs.findIndex(m=>m.id===live.last):-1,old=(live&&at>=0?t.msgs.slice(0,at+1):live?[]:t.msgs).map(m=>m.id),add=job.pics||job.go||job.win||job.pc?{pics:job.pics,go:job.go,win:job.win,pc:job.pc}:undefined;
     // Pictures go along when they are small enough to keep.
-    r.live=live||(job.win?null:{job:{text:job.text,targets:job.targets.map(m=>m.id),rounds:job.rounds,team:job.team,tasks:job.tasks,goal:job.goal,again:job.again,base:job.base,part:job.part,pc:job.pc,...(job.pics&&JSON.stringify(job.pics).length<1.5e6?{pics:job.pics}:{})},members:members(t).map(plain),setup:job.team?structuredClone(t.team):undefined,last:t.msgs.at(-1)?.id,at:Date.now(),turns:[],api:[],gates:[],give:{},skip:{}});
+    r.live=live||(job.win?null:{job:{text:job.text,targets:job.targets.map(m=>m.id),rounds:job.rounds,named:job.named,team:job.team,tasks:job.tasks,goal:job.goal,again:job.again,base:job.base,part:job.part,pc:job.pc,...(job.pics&&JSON.stringify(job.pics).length<1.5e6?{pics:job.pics}:{})},members:members(t).map(plain),setup:job.team?structuredClone(t.team):undefined,last:t.msgs.at(-1)?.id,at:Date.now(),turns:[],api:[],gates:[],give:{},skip:{}});
     r.count={};r.apis=r.gates=0;saveLive();paintSide();paintPage();
     for(const q of live?.join||[])if(!q.done)joinGo(t,r,q);
     for(const q of live?.side||[])if(!q.done)sideGo(t,r,q); // Questions that were being answered when the page reloaded.
@@ -1755,14 +1762,14 @@
         if(isFree(t))await freeJob(t,true);
         if(job.team&&r.live.setup?.flow?.on)await flowRun(t,job.goal||job.text,r,job.pics,job.again,job.base);
         else if(job.team){await teamRun(t,job.goal||job.text,r,job.pics,job.tasks,job.base,job.part);if((!t.pipe||r.told)&&!r.stopped&&t.type==='group')await answerMentions(t,r,old)}
-        else if(job.text&&!job.pc&&saving(t,job.targets)){await saverRun(t,job.text,r,add)}
+        else if(job.text&&!job.pc&&!job.named&&saving(t,job.targets)){await saverRun(t,job.text,r,add)}
         else if(job.text){
-          if(t.mode==='turns'||job.targets.length<2){for(const m of job.targets){if(r.stopped)return;await turn(t,m,job.text,r,null,add)}}
+          if(t.mode==='turns'||job.targets.length<2){for(const m of job.targets){if(r.stopped)return;if(job.targets.length>1&&!members(t).some(x=>x.id===m.id))continue;await turn(t,m,job.text,r,null,add)}}
           else await Promise.all(job.targets.map(m=>turn(t,m,job.text,r,null,add)));
           if(t.type==='group'&&!r.stopped)await answerMentions(t,r,old);
         }
-        const heard=new Set(t.msgs.map(m=>m.id));
-        for(let i=0;i<job.rounds;i++)for(const m of r.live?.members||members(t)){while(r.joined?.size&&!r.stopped)await Promise.all(r.joined.values());if(r.stopped)return;await turn(t,m,CONT,r)}
+        const heard=new Set(job.rounds&&r.live?r.live.heard||=t.msgs.map(m=>m.id):[]);if(job.rounds)saveLive(); // Kept, so a reload does not take later answers for old ones.
+        for(let i=0;i<job.rounds;i++)for(const m of job.targets.length?job.targets:(r.live?.members||members(t)).filter(x=>!t.off?.includes(x.id))){while(r.joined?.size&&!r.stopped)await Promise.all(r.joined.values());if(r.stopped)return;if(!members(t).some(x=>x.id===m.id))continue;await turn(t,m,CONT,r)}
         // Who you asked something during the discussion may name somebody too.
         if(job.rounds&&t.type==='group'&&!r.stopped)await answerMentions(t,r,t.msgs.filter(m=>!m.join||heard.has(m.id)).map(m=>m.id));
         if(t.type==='group'&&!r.stopped&&(!job.team||(r.live?.setup?.flow?.on?t.flow:t.pipe)?.stage==='done'&&!r.told))await recap(t,r,old);
@@ -2391,7 +2398,9 @@
       persist(t);saveLive();if(!to)window.tandemPlus?.done(t,m);if(T.active===t.id)paintPage();
     }}
     // It ended before it could read this one, so it comes next.
-    if(!leaving&&!r.stopped&&j?.mid?.length){for(const id of j.mid.splice(0).reverse()){const i=t.msgs.findIndex(x=>x.id===id);if(i<0)continue;const [u]=t.msgs.splice(i,1);t.queue=[{id:uid('q'),text:u.text,to:[mem.id],pics:u.pics},...(t.queue||[])]}persist(t);if(T.active===t.id)paintPage()}
+    if(!leaving&&!r.stopped&&j?.mid?.length){for(const id of j.mid.splice(0).reverse()){const i=t.msgs.findIndex(x=>x.id===id);if(i<0)continue;caught.add(id+'|'+mem.id);const u=t.msgs[i],rest=(u.to||members(t).map(x=>x.id)).filter(x=>x!==mem.id);
+      if(rest.length)u.to=rest;else t.msgs.splice(i,1); // Others may still read it.
+      const had=t.queue?.find(q=>q.mid===id);if(had)had.to.push(mem.id);else t.queue=[{id:uid('q'),mid:id,text:u.text,to:[mem.id],pics:u.pics},...(t.queue||[])]}persist(t);if(T.active===t.id)paintPage()}
     if(to&&!r.stopped)return handOff(t,mem,text,r,extra,to,tail);
     if(ctl.steer&&!r.stopped){
       const part=m.text;if(!part&&!m.steps.length)t.msgs.splice(t.msgs.indexOf(m),1);
@@ -2475,7 +2484,7 @@
     m.text=m.text.replace(/<think>[\s\S]*?<\/think>\s*/g,'').replace(/^[\s\S]*?<\/think>\s*/,'').trim();
     if(full&&!aside(m))m.text=(m.text+'\n\nThe answer reached its length limit here. Say "continue" to get the rest.').trim(); // Said, or it looks as if the model stopped for no reason.
     if(!cloud&&!t.temp&&m.text&&!aside(m)&&m.prompt!=='/status')post('/activity',{action:'record',msg:m.id,inputTokens:m.use.in,outputTokens:m.use.out,estimated:!use.known,effort:thinks(mem),duration:Date.now()-began,chat:t.id,model:cfg.model,length:m.prompt.length,output:m.text.length,tokens:use.in+use.out}).catch(()=>{});
-    if(!cloud&&!aside(m))window.askLocalQuestion?.({text:m.text,chat:t.id,model:mem.label,send:a=>send(t,a,false,[mem])});
+    if(!cloud&&!aside(m))window.askLocalQuestion?.({text:m.text,chat:t.id,model:mem.label,send:a=>send(t,a,true,[mem])});
   }
   // Qwen on this PC can answer fast or think first. The choice is kept per model.
   // ---------- real tools for local and connected models (harness.mjs) ----------
@@ -2820,13 +2829,14 @@
   }
   // The server only keeps small previews, so shrink until it fits.
   async function thumbOf(src){for(const [w,q] of [[260,.72],[180,.7],[120,.6]]){const u=await toJpeg(src,w,q);if(u.length<39000)return u}return toJpeg(src,70,.5)}
-  let hostWait=0,hostChat='';
+  const hostAsks=[],hostDone=x=>{if(!x||x.done)return;x.done=true;clearTimeout(x.timer);x.c.wait--;paintClips()}; // Windows answers in the order it was asked.
   // Models get the first picture of a GIF. The file itself comes along when its place on this PC is known, so it plays in the chat.
   async function takeFiles(list,dropped=false,t=cur()){
     const GIF=f=>f.type==='image/gif',all=[...list],imgs=all.filter(f=>IMG.test(f.type)),docs=all.filter(f=>!imgs.includes(f)||dropped&&GIF(f)&&window.chrome?.webview);if(!t||!all.length)return;
     if(docs.length)try{
-      hostChat=t.id;window.chrome.webview.postMessageWithAdditionalObjects('files:shared',docs);
-      clearTimeout(hostWait);hostWait=setTimeout(()=>toast('No file received. Try again, or restart Tandem.'),5000);
+      window.chrome.webview.postMessageWithAdditionalObjects('files:shared',docs);
+      const x={id:t.id,c:clip(t)};x.c.wait++;hostAsks.push(x);paintClips(); // Sending waits for the file.
+      x.timer=setTimeout(()=>{hostDone(x);toast('No file received. Try again, or restart Tandem.')},5000);
     }catch{toast('Files can only be attached in the Tandem app.')}
     if(!imgs.length)return;
     const a=clip(t);a.wait++;paintClips();const urls=[];
@@ -2835,7 +2845,7 @@
     await attach({pics:urls},t);
   }
   window.chrome?.webview?.addEventListener('message',({data:d})=>{
-    if(d?.type==='draftFiles'){clearTimeout(hostWait);if(!d.paths?.length)return toast('Choose a file saved on this PC.');return attach({files:d.paths},tab(hostChat)||cur())}
+    if(d?.type==='draftFiles'){const x=hostAsks.shift();hostDone(x);if(!d.paths?.length)return toast('Choose a file saved on this PC.');return attach({files:d.paths},tab(x?.id)||cur())}
     if(d?.type==='saved')return toast(d.path?'Saved in '+d.path.replace(/^.*\\([^\\]+)\\([^\\]+)$/,'$1: $2'):'Could not save the file.');
     if(d?.type==='pc'&&d.agent==='local'&&('done' in d||d.error))toast(d.error||(d.done?'Windows did it.':'Cancelled.'));
   });

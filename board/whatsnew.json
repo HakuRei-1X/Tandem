@@ -1,6 +1,8 @@
 {
-  "for": "1.8.26",
+  "for": "1.8.27",
   "items": [
+    "A message without a name reaches everybody who is selected, also who is idle while others work.",
+    "A waiting message keeps the models it was for, and Enter waits for a file that is still coming.",
     "Name somebody who is idle and they start at once, also while others still work.",
     "Reply on every message: your next message says which one it is about.",
     "Ask to see a PDF, picture, note or 3D file and that file opens in Display.",
