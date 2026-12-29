@@ -11,7 +11,7 @@
   const FONT={mathbf:[0x1D400,0x1D41A],mathbb:[0x1D538,0x1D552],mathcal:[0x1D4D0,0x1D4EA],mathfrak:[0x1D56C,0x1D586],boldsymbol:[0x1D468,0x1D482]},BB={C:'ℂ',H:'ℍ',N:'ℕ',P:'ℙ',Q:'ℚ',R:'ℝ',Z:'ℤ'};
   const face=(c,s)=>s.replace(/<mi>([A-Za-z])<\/mi>/g,(m,l)=>'<mi mathvariant="normal">'+(c==='mathbb'&&BB[l]||String.fromCodePoint(l<'a'?FONT[c][0]+l.charCodeAt(0)-65:FONT[c][1]+l.charCodeAt(0)-97))+'</mi>');
   function tex(src,block){
-    const T=[...src.matchAll(/\\([a-zA-Z]+)|\\(.)|\s+|\d+(?:\.\d+)?|[\s\S]/g)].map(m=>m[1]?{c:m[1]}:m[2]!==undefined?{c:m[2]}:{t:m[0]}).filter(x=>x.c||x.t.trim());let i=0,deep=0;
+    const T=[...src.matchAll(/\\([a-zA-Z]+)|\\(.)|\s+|\d+(?:\.\d+)?|[\s\S]/g)].map(m=>m[1]?{c:m[1]}:m[2]!==undefined?{c:m[2]}:{t:m[0],at:m.index}).filter(x=>x.c||x.t.trim());let i=0,deep=0;
     const mo=(s,a='')=>'<mo'+a+'>'+esc(s)+'</mo>',row=l=>l.length===1?l[0]:'<mrow>'+l.join('')+'</mrow>';
     const group=()=>{const x=T[i];if(!x)throw 0;if(x.t==='{'){i++;const l=until(y=>y.t==='}');i++;return row(l)}return atom()};
     const words=()=>{if(T[i]?.t!=='{')throw 0;let s='',d=0,p=0;const from=T.slice(0,i).length;i++;for(;;i++){const x=T[i];if(!x)throw 0;if(x.t==='{')d++;if(x.t==='}'){if(!d--)break}s+=x.c?(/^[a-z]/i.test(x.c)?'':x.c):x.t;p=from}i++;return s};
@@ -36,7 +36,7 @@
       if(c==='binom'){const a=group(),b=group();return `<mrow><mo>(</mo><mfrac linethickness="0">${a}${b}</mfrac><mo>)</mo></mrow>`}
       if(c==='sqrt'){if(T[i]?.t==='['){i++;const n=row(until(y=>y.t===']'));i++;return `<mroot>${group()}${n}</mroot>`}return `<msqrt>${group()}</msqrt>`}
       if(ACC[c])return c==='underline'?`<munder>${group()}<mo>_</mo></munder>`:`<mover accent="true">${group()}<mo>${ACC[c]}</mo></mover>`;
-      if(/^(text|mathrm|operatorname|textbf|textit|mbox)$/.test(c)){let s='';const at=i;if(T[at]?.t!=='{')throw 0;s=words();const raw=[...src.matchAll(new RegExp('\\\\'+c+'\\s*\\{([^{}]*)\\}','g'))].find(r=>r[1].replace(/\s+/g,'')===s);return '<mtext>'+esc(raw?raw[1]:s)+'</mtext>'}
+      if(/^(text|mathrm|operatorname|textbf|textit|mbox)$/.test(c)){let s='';const at=i;if(T[at]?.t!=='{')throw 0;s=words();const raw=src.slice(T[at].at+1,T[i-1].at);return '<mtext>'+esc(/[{}\\]/.test(raw)?s:raw)+'</mtext>'}
       if(FONT[c])return face(c,group());
       if(c==='left'){const a=fence(),l=until(y=>y.c==='right');i++;return '<mrow>'+a+l.join('')+fence()+'</mrow>'}
       if(c==='begin'){
@@ -121,7 +121,7 @@
   function pie(lines){
     let title='';const d=[];for(const l of lines){const m=/^"?([^":]+)"?\s*:\s*([\d.]+)$/.exec(l);if(m)d.push([m[1].trim(),+m[2]]);else if(/^title\s/.test(l))title=l.slice(6)}
     const sum=d.reduce((s,x)=>s+x[1],0);if(!d.length||d.length>12||!(sum>0))throw 0;let a=-Math.PI/2,s=title?`<text x="16" y="20">${esc(title)}</text>`:'';
-    d.forEach(([n,v],i)=>{const b=a+v/sum*Math.PI*2-1e-4,q=t=>(110+90*Math.cos(t)).toFixed(1)+' '+(130+90*Math.sin(t)).toFixed(1),o=(1-i/d.length*.8).toFixed(2);s+=`<path class="tdSlice" fill-opacity="${o}" d="M110 130L${q(a)}A90 90 0 ${b-a>Math.PI?1:0} 1 ${q(b)}Z"/><rect class="tdSlice" fill-opacity="${o}" x="226" y="${46+i*22}" width="12" height="12"/><text x="246" y="${56+i*22}">${esc(n)} · ${Math.round(v/sum*100)}%</text>`;a=b+1e-4});
+    d.forEach(([n,v],i)=>{const b=a+Math.min(v/sum,.998)*Math.PI*2-1e-4,q=t=>(110+90*Math.cos(t)).toFixed(1)+' '+(130+90*Math.sin(t)).toFixed(1),o=(1-i/d.length*.8).toFixed(2);s+=`<path class="tdSlice" fill-opacity="${o}" d="M110 130L${q(a)}A90 90 0 ${b-a>Math.PI?1:0} 1 ${q(b)}Z"/><rect class="tdSlice" fill-opacity="${o}" x="226" y="${46+i*22}" width="12" height="12"/><text x="246" y="${56+i*22}">${esc(n)} · ${Math.round(v/sum*100)}%</text>`;a=b+1e-4});
     return svg(460,Math.max(236,60+d.length*22),s,'Pie: '+d.map(x=>x.join(' ')).join(', '));
   }
   const kept=new Map();

@@ -14,7 +14,7 @@
   // ---------- find in this chat ----------
   let find=null;const paintMarks=()=>{
     if(!window.CSS?.highlights)return;CSS.highlights.delete('found');if(!find?.w)return;const l=[];
-    for(const b of page.querySelectorAll('.cxFeed .md,.cxPaneFeed .md')){const w=document.createTreeWalker(b,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode())&&l.length<400;){const s=n.data.toLowerCase();for(let i=s.indexOf(find.w);i>=0;i=s.indexOf(find.w,i+find.w.length)){const r=new Range();r.setStart(n,i);r.setEnd(n,i+find.w.length);l.push(r)}}}
+    for(const b of page.querySelectorAll('.cxFeed .md,.cxPaneFeed .md')){const w=document.createTreeWalker(b,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode())&&l.length<400;){const s=n.data.replace(/İ/g,'i').toLowerCase();for(let i=s.indexOf(find.w);i>=0;i=s.indexOf(find.w,i+find.w.length)){const r=new Range();r.setStart(n,i);r.setEnd(n,i+find.w.length);l.push(r)}}}
     if(l.length)CSS.highlights.set('found',new Highlight(...l));
   };
   function openFind(first=''){
@@ -24,7 +24,7 @@
     const look=()=>{const t=cur();find.t=t;find.w=i.value.trim().toLowerCase();find.hits=find.w&&t?t.msgs.filter(m=>m.text?.toLowerCase().includes(find.w)):[];find.at=find.hits.length;n.textContent=find.w?find.hits.length?'':'None':'';if(find.hits.length)go(-1);else paintMarks()};
     const b=(label,d,p)=>{const x=btn('',d);x.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="'+p+'"/></svg>';x.title=label;x.setAttribute('aria-label',label);return x};
     bar.append(i,n,b('Previous (Shift+Enter)',()=>go(-1),'M4 10l4-4 4 4'),b('Next (Enter)',()=>go(1),'M4 6l4 4 4-4'),b('Close (Esc)',closeFind,'M4 4l8 8M12 4l-8 8'));main.append(bar);find={bar,i,hits:[],at:0,go};
-    i.oninput=()=>{clearTimeout(find.timer);find.timer=setTimeout(look,120)};i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(find.w!==i.value.trim().toLowerCase())look();else go(e.shiftKey?-1:1)}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeFind();box.focus()}};
+    i.oninput=()=>{clearTimeout(find.timer);find.timer=setTimeout(look,120)};i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(find.timer);if(find.w!==i.value.trim().toLowerCase())look();else go(e.shiftKey?-1:1)}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeFind();box.focus()}};
     if(first)look();i.focus();
   }
   function closeFind(){

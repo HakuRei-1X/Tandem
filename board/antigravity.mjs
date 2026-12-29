@@ -52,7 +52,7 @@ export function createAntigravity({guardRisky=async()=>{},exe,env,spawn,kill,abo
   const status=async()=>{if(!exe())return {installed:false};await look(true);return {installed:true,signedIn:known.signedIn}};
   async function turn(b,res,json,{cwd,prompt,again,mode}){
     if(!exe())return json({error:'Antigravity is not installed. Add it in Connect an AI.'},409);
-    if(!b.kid&&[...runs.values()].filter(r=>!r.kid).length>=4)return json({error:'Too many models are working at once.'},429);
+    if(!b.kid&&[...runs.values()].filter(r=>!r.kid).length>=8)return json({error:'Eight of these models are already working. Send this again when one is done.'},429);
     // It looks around and searches the web without asking first, so these folders stay closed to it.
     if(nda.find(cwd))return json({error:'This project is under NDA. Antigravity can search the web by itself, so it stays off here.'},409);
     if(closed(cwd,{search:true,strict:true}))return json({error:'This folder also holds private files. Choose a smaller project folder.'},409);

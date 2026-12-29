@@ -203,7 +203,7 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   if(typeof b.text!=='string'||!b.text.trim())return json({error:'Empty message.'},400);
   if(b.role!==undefined&&!['planner','builder','auditor'].includes(b.role))return json({error:'Unknown role.'},400);
   if(local&&b.provider!=='claude')return json({error:'Local agents run on Claude Code.'},400);
-  if(!b.kid&&[...running].filter(p=>!p.kid).length>=6)return json({error:'Too many extra answers at once.'},429);
+  if(!b.kid&&[...running].filter(p=>!p.kid).length>=12)return json({error:'Twelve agents are already working. Send this again when one is done.'},429);
   const exe=b.provider==='claude'?cfg.claude_exe:cfg.codex_exe;
   const may=mayOf(b,local),old=/^[0-9a-f-]{36}$/i.test(b.session||'')&&!using.has(b.session)?b.session:'',keeps=b.keep===true&&!local&&!!may;
   // The limit pauses Claude before its next step. Codex cannot be asked in the middle of a reply.

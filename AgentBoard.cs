@@ -17,7 +17,7 @@ using System.Web.Script.Serialization;
 [assembly:System.Reflection.AssemblyTitle("Tandem")]
 [assembly:System.Reflection.AssemblyProduct("Tandem")]
 [assembly:System.Reflection.AssemblyDescription("Codex and Claude workspace")]
-[assembly:System.Reflection.AssemblyVersion("1.8.29.0")]
+[assembly:System.Reflection.AssemblyVersion("1.8.30.0")]
 
 static class Api {
   public static readonly string Session = Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N");
@@ -97,9 +97,11 @@ static class Win {
     else if (c == "max") ShowWindow(h, IsZoomed(h) ? 9 : 3);
     else if (c == "drag") { ReleaseCapture(); PostMessage(h, 0x0112, (IntPtr)0xF012, IntPtr.Zero); } // native move: Snap and dragging out of maximized work
   }
+  // A document or a folder can be called Tandem too.
+  static bool Ours(IntPtr h) { try { uint id; GetWindowThreadProcessId(h, out id); using (var p = Process.GetProcessById((int)id)) return p.ProcessName.StartsWith("Tandem", StringComparison.OrdinalIgnoreCase) || p.ProcessName.StartsWith("Orbitry", StringComparison.OrdinalIgnoreCase); } catch { return false; } }
   public static bool RestoreBoard() {
     IntPtr found = IntPtr.Zero;
-    EnumWindows((h, l) => { var sb = new StringBuilder(256); GetWindowText(h, sb, 256); if (IsWindowVisible(h) && (sb.ToString().StartsWith("Tandem")||sb.ToString().StartsWith("Orbitry"))) { found = h; return false; } return true; }, IntPtr.Zero);
+    EnumWindows((h, l) => { var sb = new StringBuilder(256); GetWindowText(h, sb, 256); if (IsWindowVisible(h) && Ours(h) && (sb.ToString().StartsWith("Tandem")||sb.ToString().StartsWith("Orbitry"))) { found = h; return false; } return true; }, IntPtr.Zero);
     if (found == IntPtr.Zero) return false;
     ShowWindow(found, 9); SetForegroundWindow(found); return true;
   }
@@ -144,7 +146,8 @@ class Host : Form {
     Bounds = new Rectangle(work.X + work.Width / 10, work.Y + work.Height / 10, work.Width * 4 / 5, work.Height * 4 / 5);
     string saved = ""; try { saved = File.ReadAllText(placeFile).Trim(); } catch { }
     var p = saved.Split(','); int x, y, w, h;
-    if (p.Length >= 4 && int.TryParse(p[0], out x) && int.TryParse(p[1], out y) && int.TryParse(p[2], out w) && int.TryParse(p[3], out h) && w >= 900 && h >= 560 && work.Contains(new Point(x+w/2,y+h/2))) {
+    if (p.Length >= 4 && int.TryParse(p[0], out x) && int.TryParse(p[1], out y) && int.TryParse(p[2], out w) && int.TryParse(p[3], out h) && w >= 900 && h >= 560 && Screen.AllScreens.Any(s => s.WorkingArea.Contains(new Point(x+w/2,y+h/2)))) {
+      work = Screen.AllScreens.First(s => s.WorkingArea.Contains(new Point(x+w/2,y+h/2))).WorkingArea; // Where you left it, on any screen.
       w=Math.Min(w,work.Width);h=Math.Min(h,work.Height);
       Bounds = new Rectangle(Math.Max(work.Left,Math.Min(x,work.Right-w)),Math.Max(work.Top,Math.Min(y,work.Bottom-h)),w,h); if (p.Length > 4 && p[4] == "max") WindowState = FormWindowState.Maximized; }
     else WindowState = FormWindowState.Maximized;
@@ -303,7 +306,7 @@ class Host : Form {
     else if (c == "drag" && !full) Grab(2);
     else if (c == "full") {
       if (!full) { stateBeforeFull = WindowState; beforeFull = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds; full = true; WindowState = FormWindowState.Normal; Bounds = Screen.FromControl(this).Bounds; }
-      else { full = false; Bounds = beforeFull; WindowState = stateBeforeFull; }
+      else { full = false; Bounds = beforeFull; WindowState = stateBeforeFull; KeepReachable(); }
       Visible2(true);
     }
     else if (c == "show") { Show(); if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; KeepReachable(); Activate(); }

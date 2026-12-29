@@ -24,15 +24,15 @@
   const cxf=$('.cxCxForm',dlg),cxb=$('.cxCxBtn',dlg),cxF=n=>$('[data-cx='+n+']',cxf);
   const cxClear=()=>{cxf.reset();$('.cnErr',cxf).hidden=true;const g=$('.primary',cxf);g.disabled=false;g.textContent='Test and add'};
   const cxShow=on=>{cxf.hidden=!on;cxb.hidden=on;if(on){cxClear();cxF('base').focus()}};
-  cxb.onclick=()=>cxShow(true);
-  $('.cxCxCancel',cxf).onclick=()=>{cxShow(false);cxb.focus()};
+  let cxTry=0;cxb.onclick=()=>cxShow(true);
+  $('.cxCxCancel',cxf).onclick=()=>{cxTry++;cxShow(false);cxb.focus()};
   cxf.onsubmit=async e=>{
-    e.preventDefault();if(busy)return;
-    const go=$('.primary',cxf),err=$('.cnErr',cxf);busy=true;go.disabled=true;go.textContent='Testing…';err.hidden=true;
+    const go=$('.primary',cxf),err=$('.cnErr',cxf);e.preventDefault();if(busy){err.textContent='Tandem is still testing another connection. Try again in a moment.';err.hidden=false;return}
+    const mine=++cxTry;busy=true;go.disabled=true;go.textContent='Testing…';err.hidden=true;
     try{
       await call({action:'saveCustom',name:cxF('name').value,base:cxF('base').value,key:cxF('key').value,model:cxF('model').value});
-      cxShow(false);open='';paint();changed();toast('Custom endpoint is connected. Select it in the chat model picker.');
-    }catch(x){err.textContent=x.message;err.hidden=false;go.disabled=false;go.textContent='Test and add'}
+      if(mine===cxTry)cxShow(false);open='';paint();changed();toast('Custom endpoint is connected. Select it in the chat model picker.');
+    }catch(x){if(mine===cxTry){err.textContent=x.message;err.hidden=false;go.disabled=false;go.textContent='Test and add'}}
     finally{busy=false}
   };
   async function call(body){const r=await post('/connect',body),d=await r.json().catch(()=>({}));if(!d.providers)throw Error(d.error||'Tandem did not answer.');if(body.action==='save'||body.action==='remove')delete credits[body.id];list=d.providers;return d}

@@ -6,7 +6,7 @@ export function createLab({spawn,run,folder,browser,picture,own=()=>0}){
   // A page is replaced in one step, so a full disk or a crash never leaves half a page.
   const put=(f,s)=>{const n=f+'.tandem-'+process.pid+'.tmp';try{fs.writeFileSync(n,s);try{fs.renameSync(n,f)}catch(e){if(!['EPERM','EACCES','EBUSY'].includes(e.code))throw e;fs.writeFileSync(f,s);fs.rmSync(n,{force:true})}}catch(e){try{fs.rmSync(n,{force:true})}catch{}throw e}};
   // Undo keeps at most about 64 million characters over all pages. The oldest steps go first.
-  const room=()=>{let n=0;for(const l of undo.values())for(const x of l)n+=x.from.length;for(const [f,l] of undo){while(n>64e6&&l.length>1)n-=l.shift().from.length;if(n<=64e6)break;if(undo.size>1&&f!==[...undo.keys()].at(-1)){n-=l[0].from.length;undo.delete(f)}}};
+  const room=()=>{let n=0;for(const l of undo.values())for(const x of l)n+=x.from.length;for(const [f,l] of undo){while(n>64e6&&l.length>1)n-=l.shift().from.length;if(n<=64e6)break;if(undo.size>1&&f!==[...undo.keys()].at(-1)){n-=l[0]?.from.length||0;undo.delete(f)}}};
   const site=createSite(),hunt=createHunt({spawn,browser}),undo=new Map(),maps=new Map();
   const git=(cwd,...a)=>run('git',['-c','core.quotepath=false',...a],cwd);
   const page=(cwd,p)=>{const f=inside(cwd,p);if(!f||!/\.html?$/i.test(f))throw Error('Choose a page of this project.');return f};
@@ -71,7 +71,7 @@ export function createLab({spawn,run,folder,browser,picture,own=()=>0}){
       // Where the copy started.
       const first=(await git(cwd,'reflog','show','--format=%H','HEAD')).out.split(/\r?\n/).filter(x=>HASH.test(x)).at(-1);if(!first)throw Error('This copy has no versions.');await git(cwd,'add','-A','-N','--','.');
       const num=(await git(cwd,'diff','--numstat',first,'--','.')).out.split(/\r?\n/).filter(Boolean).map(l=>{const [a,d,...p]=l.split('\t');return {path:p.join('\t'),add:+a||0,del:+d||0}});
-      const patch=(await git(cwd,'diff',first,'--','.',':(exclude)*.lock',':(exclude)package-lock.json')).out,out={files:num,patch:patch.slice(0,Math.min(60000,+b.most||20000)),cut:patch.length>(+b.most||20000)};
+      const patch=(await git(cwd,'diff',first,'--','.',':(exclude)*.lock',':(exclude)package-lock.json')).out,out={files:num,patch:patch.slice(0,Math.min(60000,+b.most||20000)),cut:patch.length>Math.min(60000,+b.most||20000)};
       const pages=(await files(cwd)).filter(f=>/\.html?$/i.test(f)),touched=pages.find(p=>num.some(n=>n.path===p&&/index\.html?$/i.test(p)))||pages.find(p=>num.some(n=>n.path===p))||(num.length?pages.find(p=>/^index\.html?$/i.test(p)):'');out.page=touched||'';return out;
     },
     async shot(b){const cwd=folder(b.cwd),f=page(cwd,b.page);return {src:await picture(f)}},

@@ -82,6 +82,7 @@ class Setup {
  }
  // What Tandem itself keeps inside board, besides the folders it brings. Any other folder there is yours.
  static readonly string[] Data={"attachment-cache","canvas","chats","checkpoints","display-profile","edge-profile","fonts","harness","icon","kept-pictures","local-chats","memory","omp-versions","rooms","skills","speech","wall-cache","webview-data"};
+ static readonly string[] Own={"",".json",".jsonl",".txt",".log",".tmp",".bak",".mjs",".cjs",".js",".css",".html",".ps1",".cfg",".dat",".old",".lock"};
  // board and core: everything but folders that Tandem did not bring or make. true: such a folder is there.
  static bool ClearOurs(string dir,string keep,System.Collections.Generic.HashSet<string> ours){
   bool yours=false;
@@ -89,7 +90,11 @@ class Setup {
    if(!ours.Contains(Path.GetFileName(dir)+"\\"+Path.GetFileName(d))&&!IsLink(d)&&Directory.EnumerateFiles(d,"*",SearchOption.AllDirectories).Any()){ yours=true; continue; }
    try { if(!IsLink(d)) Clear(d,keep); Directory.Delete(d); } catch {}
   }
-  foreach(var f in Directory.GetFiles(dir)) if(!f.Equals(keep,StringComparison.OrdinalIgnoreCase)) try { if(!IsLink(f)) File.SetAttributes(f,FileAttributes.Normal); File.Delete(f); } catch {}
+  foreach(var f in Directory.GetFiles(dir)) if(!f.Equals(keep,StringComparison.OrdinalIgnoreCase)){
+   // A document somebody saved here is not Tandem's: Tandem keeps its own things in the kinds of files below.
+   if(!ours.Contains(Path.GetFileName(dir)+"\\"+Path.GetFileName(f))&&!Own.Contains(Path.GetExtension(f).ToLowerInvariant())){ yours=true; continue; }
+   try { if(!IsLink(f)) File.SetAttributes(f,FileAttributes.Normal); File.Delete(f); } catch {}
+  }
   return yours;
  }
  // Folders left empty, deepest first, never through a link.
@@ -173,12 +178,14 @@ class Setup {
  // Tandem answers on this PC whether an AI is working. Versions before 1.7.12 do not say.
  static string port="47821";
  static bool Busy(string dir){
-  try{
+  // A PC under load can take a moment. No answer three times: nobody is there.
+  for(int go=0;go<3;go++) try{
    var ask=(System.Net.HttpWebRequest)System.Net.WebRequest.Create("http://127.0.0.1:"+port+"/ping");ask.Timeout=ask.ReadWriteTimeout=3000;ask.Proxy=null;
    using(var r=ask.GetResponse())using(var s=new StreamReader(r.GetResponseStream())){
     return s.ReadToEnd().Contains("\"busy\":true")&&(port!="47821"||Running(dir).Length>0); // The Tandem in this folder, not another one.
    }
-  }catch{ return false; }
+  }catch(System.Net.WebException ex){ if(ex.Status!=System.Net.WebExceptionStatus.Timeout) return false; }catch{ return false; }
+  return false;
  }
  // True when Tandem can be closed. While an AI is working the user chooses: wait, or cancel. A silent run never cuts it off.
  static bool Free(string dir){
@@ -201,7 +208,7 @@ class Setup {
    if(r=="Open without updating") return Launch(dir,exe);
    if(r=="Cancel"){ Record("Cancelled"); return 1; }
    if(!Free(dir)){ Record("An AI is working"); return 3; }
-   Stop(Running(dir));
+   if(Has(dir)) Stop(Running(dir)); // In a folder without Tandem the programs that run are somebody else's.
   }else if(!test&&Ask("Install Tandem for this Windows account?\n\n"+dir+"\n\nAdds Tandem to the Start menu, the desktop and Installed apps. Requires Windows 10 or 11 (x64) and Microsoft Edge WebView2.","Cancel","Install")=="Cancel"){ Record("Cancelled"); return 1; }
 
   Record("Extracting Tandem");
@@ -237,11 +244,13 @@ class Setup {
     }
    }else{
     string temp=dir+".install-"+Guid.NewGuid().ToString("N");
-    zip.ExtractToDirectory(temp);
-    Directory.CreateDirectory(Path.GetDirectoryName(dir));
-    Patient(()=>Directory.Move(temp,dir));
+    try{
+     zip.ExtractToDirectory(temp);
+     Directory.CreateDirectory(Path.GetDirectoryName(dir));
+     Patient(()=>Directory.Move(temp,dir));
+    }catch{ try { if(Directory.Exists(temp)){ Clear(temp,""); Directory.Delete(temp); } } catch {} throw; } // A full disk is not left even fuller.
    }
-   if(!test) File.WriteAllLines(Path.Combine(dir,Manifest),files);
+   if(!test) Try("File list",()=>File.WriteAllLines(Path.Combine(dir,Manifest),files));
   }
   Record("Installed");
   string warning="";
@@ -292,7 +301,7 @@ class Setup {
    var mine=new System.Collections.Generic.HashSet<string>(new[]{"board","core","tandem-sync","orbitry-sync","board.cfg","session.txt","codex-thread.txt","commands.log","notes.txt","status.txt",Manifest,"Tandem.exe","Orbitry.exe","node.exe","orbitry-scene.dll"},StringComparer.OrdinalIgnoreCase);
    // The names count only in the folder they belong to: a project of yours in core\memory is not board\memory.
    var inside=new System.Collections.Generic.HashSet<string>(Data.Select(x=>"board\\"+x),StringComparer.OrdinalIgnoreCase);
-   if(File.Exists(listed)) foreach(var rel in File.ReadAllLines(listed)){ var p=rel.Split('\\'); mine.Add(p[0]); if(p.Length>2) inside.Add(p[0]+"\\"+p[1]); }
+   if(File.Exists(listed)) foreach(var rel in File.ReadAllLines(listed)){ var p=rel.Split('\\'); mine.Add(p[0]); if(p.Length>1) inside.Add(p[0]+"\\"+p[1]); }
    foreach(var d in Directory.GetDirectories(dir)) if(mine.Contains(Path.GetFileName(d))) try { if(!IsLink(d)&&ClearOurs(d,self,inside)){ left=true; continue; } Directory.Delete(d); } catch {}
    foreach(var f in Directory.GetFiles(dir)) if(mine.Contains(Path.GetFileName(f))&&!f.Equals(self,StringComparison.OrdinalIgnoreCase)) try { if(!IsLink(f)) File.SetAttributes(f,FileAttributes.Normal); File.Delete(f); } catch {}
    left|=Directory.EnumerateFileSystemEntries(dir).Any(x=>!x.Equals(self,StringComparison.OrdinalIgnoreCase)&&!mine.Contains(Path.GetFileName(x)));
@@ -313,8 +322,8 @@ class Setup {
   Record("Uninstalled"+(deleteData?" with data":", data kept"));
   // This program cannot delete itself while running: a hidden cmd finishes after it exits.
   string selfIn=self.StartsWith(root,StringComparison.OrdinalIgnoreCase)?"del /f /q \""+self+"\" & ":"";
-  Process.Start(new ProcessStartInfo("cmd.exe","/c ping -n 3 127.0.0.1 >nul & "+selfIn+"rmdir \""+dir.TrimEnd('\\')+"\" 2>nul"){CreateNoWindow=true,UseShellExecute=false,WindowStyle=ProcessWindowStyle.Hidden});
   if(!silent) Ask("Tandem was removed."+(deleteData?left?"\n\nFiles that are not Tandem's are still in\n"+dir:"":"\n\nYour chats and settings are still in\n"+dir),"OK");
+  Process.Start(new ProcessStartInfo("cmd.exe","/c ping -n 3 127.0.0.1 >nul & "+selfIn+"rmdir \""+dir.TrimEnd('\\')+"\" 2>nul"){CreateNoWindow=true,UseShellExecute=false,WindowStyle=ProcessWindowStyle.Hidden});
   return 0;
  }
 

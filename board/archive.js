@@ -122,7 +122,10 @@ const Archive=(()=>{
       }catch(error){postMessage({error:error.message});}
     };
   }
-  async function importFiles(files,update){
+  // One import after the other: an older export that ends last would put old text over newer chats.
+  let importing=Promise.resolve();
+  function importFiles(files,update){files=[...files];const mine=importing.then(()=>importNow(files,update));importing=mine.catch(()=>{});return mine}
+  async function importNow(files,update){
     const url=URL.createObjectURL(new Blob(['('+archiveWorker.toString()+')()'],{type:'application/javascript'}));
     const worker=new Worker(url);let count=0;
     const times=new Map(items.map(i=>[i.id,i.mtime]));

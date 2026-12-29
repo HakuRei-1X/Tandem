@@ -243,7 +243,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
   // ---- one turn
   async function turn(b,res,json,{cwd,prompt,again,localSpec}){
     const program=exe();if(!program)return json({error:'omp is not installed. Add it in Set up Tandem.'},409);
-    if(!b.kid&&[...runs.values()].filter(r=>!r.kid).length>=4)return json({error:'Too many models are working at once.'},429);
+    if(!b.kid&&[...runs.values()].filter(r=>!r.kid).length>=8)return json({error:'Eight of these models are already working. Send this again when one is done.'},429);
     const mode=MODES.includes(b.mode)?b.mode:'read',name=String(b.model||''),at=name.indexOf(':');
     let ctx=0,api='openai-completions';
     if(localSpec)ctx=localSpec.ctx||0;

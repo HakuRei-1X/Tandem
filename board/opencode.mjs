@@ -78,7 +78,7 @@ export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,sp
   const row=()=>({services:services().map(({id,name,doc,models})=>({id,name,doc,models})),saved:Object.entries(saved).map(([id,x])=>({id,name:x.name||id})),accounts:accounts(),id:'opencode',name:'OpenCode',maker:'Free models, your own keys or an account',own:true,installed:!!exe(),connected:!!exe()&&known.models.length>0,models:exe()?known.models:[],info:{},keys:'https://opencode.ai'});
   async function turn(b,res,json,{cwd,prompt,again,mode}){
     if(!exe())return json({error:'OpenCode is not installed. Get it at opencode.ai.'},409);
-    if(!b.kid&&[...runs.values()].filter(r=>!r.kid).length>=4)return json({error:'Too many models are working at once.'},429);
+    if(!b.kid&&[...runs.values()].filter(r=>!r.kid).length>=8)return json({error:'Eight of these models are already working. Send this again when one is done.'},429);
     const talk=mode==='chat',model=String(b.model||'').replace(/^opencode:/,'');let c;try{c=open(cwd,mode,b.more,!!b.pcUse)}catch{return json({error:'Could not start OpenCode.'},500)}
     res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
     const reach=['edit','ask','check'].includes(mode);let link=null;if(reach||b.kids)try{link=await share.bridge?.(cwd,{kids:b.kids,links:reach})||null}catch{kill(c.p);const m='The connectors could not start. Try again.';if(!res.destroyed){res.write('data: '+JSON.stringify(talk?{error:{message:m}}:{error:m})+'\n\n');res.end()}return}

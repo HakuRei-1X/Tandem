@@ -18,5 +18,8 @@ try{
   run('Setup.exe',...A);w('mine/keep.txt','mine');w('mine/deep/keep2.txt','mine');fs.mkdirSync(path.join(dir,'board/skills'),{recursive:true});fs.symlinkSync(path.join(W,'mine'),path.join(dir,'board/skills/linked'),'junction');
   w('app/my game/index.html','mine');w('app/hello.txt','mine');w('app/board.cfg','x');w('app/session.txt','x');
   c=await off('--delete-data');ok(!has('app/Tandem.exe')&&!has('app/board.cfg')&&!has('app/session.txt')&&has('app/my game/index.html')&&has('app/hello.txt'),'and leaves projects that were made inside the folder',fs.readdirSync(dir));ok(c===0&&!has('app/board')&&has('mine/keep.txt')&&has('mine/deep/keep2.txt'),'Remove everything takes the folder link away, never the files behind it',[c,has('app/board'),has('mine/keep.txt'),has('mine/deep/keep2.txt')]);
+  // A document saved right inside board or core is not Tandem's.
+  if(fs.existsSync(dir))fs.renameSync(dir,path.join(W,'before'));run('Setup.exe',...A);w('app/board/report.docx','mine');w('app/core/photo.png','mine');w('app/board/state.json','{}');c=await off('--delete-data');
+  ok(c===0&&has('app/board/report.docx')&&has('app/core/photo.png')&&!has('app/board/state.json')&&!has('app/board/server.mjs')&&!has('app/Tandem.exe'),'Remove everything leaves documents that were saved in the program folders',[c,has('app/board/report.docx'),has('app/core/photo.png'),has('app/board/state.json'),has('app/board/server.mjs')]);
 }catch(e){ok(false,'stopped',e.message)}finally{try{fs.rmSync(W,{recursive:true,force:true,maxRetries:5,retryDelay:300})}catch{}}
 console.log(n+' passed, '+bad+' failed');process.exit(bad?1:0);

@@ -1660,12 +1660,45 @@
     }
     saveLive();
   }
+  // The answers of all agents share one connection, so a click always finds a free one. See jobs.mjs.
+  let line=null;
+  function openLine(){
+    if(line)return line.ready;
+    const l=line={id:uid('l').replace(/[^a-z0-9-]/gi,'')+Math.random().toString(36).slice(2,8),lanes:new Map()},over=()=>{if(line===l)line=null;const cut=[...l.lanes.values()];l.lanes.clear();for(const x of cut)x.lost()};
+    return l.ready=(async()=>{
+      const r=await post('/job',{action:'line',id:l.id});if(!r.ok)throw Error();const reader=r.body.pipeThrough(new TextDecoderStream()).getReader();l.drop=()=>reader.cancel();
+      let buf='';(async()=>{for(;;){const {value,done}=await reader.read();if(done)break;const parts=(buf+value).split('\n\n');buf=parts.pop();for(const p of parts){const d=JSON.parse(p.slice(6));if(d.j)l.lanes.get(d.j)?.got(d)}}})().catch(()=>{}).finally(over);
+      return l;
+    })().catch(()=>{over();return null});
+  }
+  async function overLine(id,path,b,signal){
+    let l=await openLine();signal.throwIfAborted();if(!l)return post(path,b,{signal});
+    let out,head,fail,said=false,ended=false,had=0,skip=0;const first=new Promise((ok,no)=>{head=ok;fail=no}),body=new ReadableStream({start(c){out=c}});first.catch(()=>{});
+    const end=()=>{const was=!ended;ended=true;l?.lanes.delete(id);return was},broke=()=>new TypeError('network error'),stop=e=>{if(!end())return;fail(e);try{out.error(e)}catch{}},enc=new TextEncoder();
+    // Windows cuts every connection for a moment when a VPN or another network comes up. The work goes on, so the page joins again where it was.
+    const lane={async lost(){
+      for(let i=0;i<8&&!ended;i++){
+        await new Promise(r=>setTimeout(r,i?1500:150));if(ended)return;l=await openLine();if(!l||ended)continue;
+        skip=had;l.lanes.set(id,lane);const r=await post('/job',{action:'attach',id,line:l.id},{signal}).catch(()=>null);
+        if(r?.headers.get('x-tandem-line')==='1')return;l.lanes.delete(id);if(r?.status===404)break;
+      }
+      stop(broke());
+    },got(d){
+      if(d.h){if(!said){said=true;head(new Response(body,{status:d.h[0],headers:d.h[1]}))}}
+      else if(d.d){let s=d.d;if(skip>=s.length){skip-=s.length;return}s=s.slice(skip);skip=0;had+=s.length;out.enqueue(enc.encode(s))}
+      else if(d.e){end();out.close()}else if(d.x)stop(broke());
+    }};
+    l.lanes.set(id,lane);
+    signal.addEventListener('abort',()=>stop(signal.reason),{once:true});
+    try{const r=await post(path,{...b,line:l.id},{signal});if(r.headers.get('x-tandem-line')!=='1'){end();return r}}catch(e){if(signal.aborted){end();throw e}if(l.lanes.delete(id))lane.lost()}
+    return first;
+  }
   // Asks a model through the server. The answer survives a reload; Stop ends it for real.
   async function ask(m,path,b,ctl){
     const j=m.live,cut=id=>ctl.signal.addEventListener('abort',()=>{if(!leaving)post('/job',{action:'stop',id}).catch(()=>{})},{once:true});
-    if(j?.job){const r=await post('/job',{action:'attach',id:j.job},{signal:ctl.signal});if(r.ok||r.status!==404){cut(j.job);return r}}
+    if(j?.job){const r=await overLine(j.job,'/job',{action:'attach',id:j.job},ctl.signal);if(r.ok||r.status!==404){cut(j.job);return r}}
     const id=uid('j').replace(/[^a-z0-9-]/gi,'')+Math.random().toString(36).slice(2,8);cut(id);if(j){j.job=id;saveLive()}
-    return post(path,{...b,job:id},{signal:ctl.signal});
+    return overLine(id,path,{...b,job:id},ctl.signal);
   }
   const mark=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>>>0;return s.length+'.'+h.toString(36)};
   const learning=new Map();
@@ -1854,7 +1887,7 @@
   }
   const left=x=>({title:x.title,who:'Nobody',files:'',text:'LEFT OUT by the user. Do not ask for this task again.'});
   // ---------- rescue: when a model gets stuck, goes silent or runs out, the next one takes over ----------
-  const SICK=/^(Kept repeating|Too many steps in a row|No sign of life|No answer\.$|No answer within)|out of usage|usage limit|hit your .{0,30}limit|rate.?limit|limiting requests|no credit left|out of quota|insufficient_quota|too many requests|overloaded|ended without a reply|broke in the middle of the answer|stopped before the reply was finished|Too many (extra answers|models are working) at once/i;
+  const SICK=/^(Kept repeating|Too many steps in a row|No sign of life|No answer\.$|No answer within)|out of usage|usage limit|hit your .{0,30}limit|rate.?limit|limiting requests|no credit left|out of quota|insufficient_quota|too many requests|overloaded|ended without a reply|broke in the middle of the answer|stopped before the reply was finished|agents are already working|models are already working/i;
   const EMPTY=/usage|limit|credit|quota|too many requests|overloaded/i;
   // Codex and Claude share one allowance over all their models. A connected service counts per model.
   const purse=m=>['codex','claude'].includes(m.provider)&&!isLocalAgent(m)?m.provider:m.id;
@@ -3697,7 +3730,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     target.stick=false;e.scrollIntoView({block:'center',inline:'nearest'});e.classList.add('cxFound');setTimeout(()=>e.classList.remove('cxFound'),2500);
   };
   const recalled=d=>{const t=tab(d.chat),m=t?.msgs.find(x=>x.id===d.msg);if(!m)return;m.recall=d.from.join(', ').slice(0,200);draw(m)};
-  window.tandemTabs={hotSwap,recalled,allowAgentJob,agentChat,kit:{asks,home,room:roomFor,mode:toolMode,send,turn,newRun,runs,stopOne,doing,edit:workEdit,repaint:paintPage,past:goOn,members,openMenu,choices,plain,haiku,takeFiles,jumpTo,setFolder,agentMember,feed,jump,addText,unread,mark:id=>{if(tab(id)){unread.add(id);paintSide()}},side:paintSide,closeChat,reopenChat,hasDraft,waiting,addProject,reuseSetup,drop,redraw:()=>{rememberDraft();els.clear();paneEls.clear();col.replaceChildren();paintPage()}},hue,doing,permits,attach,computer,box,showPanel:()=>{if(panelOff('cxLog'))setPanel('cxLog',true)},working:k=>[...runs.keys()].some(id=>tab(id)&&members(tab(id)).some(m=>m.provider===k&&m.kind==='agent')),get cwd(){return cur()?.cwd||''},get waiting(){return [...clips.values()].some(a=>a.pics.length||a.files.length||a.texts.length||a.wait)},has:k=>!!cur()&&members(cur()).some(m=>m.kind==='agent'&&m.provider===k),invite:k=>{const t=cur();if(t&&!busyChat(t))addModel(t,agentMember(k))},newChat,setMembers,persist,paint:paintPage,uses:paintUses,get unified(){return cxView()==='unified'},find:tab,open,enter,older,get active(){return showing()?T.active:''},tabs:()=>T.tabs,create,combine,flush,markdown};
+  window.tandemTabs={hotSwap,recalled,allowAgentJob,agentChat,kit:{dropLine:()=>line?.drop?.(),asks,home,room:roomFor,mode:toolMode,send,turn,newRun,runs,stopOne,doing,edit:workEdit,repaint:paintPage,past:goOn,members,openMenu,choices,plain,haiku,takeFiles,jumpTo,setFolder,agentMember,feed,jump,addText,unread,mark:id=>{if(tab(id)){unread.add(id);paintSide()}},side:paintSide,closeChat,reopenChat,hasDraft,waiting,addProject,reuseSetup,drop,redraw:()=>{rememberDraft();els.clear();paneEls.clear();col.replaceChildren();paintPage()}},hue,doing,permits,attach,computer,box,showPanel:()=>{if(panelOff('cxLog'))setPanel('cxLog',true)},working:k=>[...runs.keys()].some(id=>tab(id)&&members(tab(id)).some(m=>m.provider===k&&m.kind==='agent')),get cwd(){return cur()?.cwd||''},get waiting(){return [...clips.values()].some(a=>a.pics.length||a.files.length||a.texts.length||a.wait)},has:k=>!!cur()&&members(cur()).some(m=>m.kind==='agent'&&m.provider===k),invite:k=>{const t=cur();if(t&&!busyChat(t))addModel(t,agentMember(k))},newChat,setMembers,persist,paint:paintPage,uses:paintUses,get unified(){return cxView()==='unified'},find:tab,open,enter,older,get active(){return showing()?T.active:''},tabs:()=>T.tabs,create,combine,flush,markdown};
 
   // Opens the chat used last (or a new one). Never closes the main menu if that is showing.
   const begin=()=>{const id=[T.active,saved.active].find(x=>x&&tab(x))||sorted().find(t=>!t.closed)?.id;if(id)open(id);else newChat()};

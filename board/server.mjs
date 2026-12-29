@@ -2006,7 +2006,7 @@ const pour = (from, res) => { res.once('close', () => from.destroy()); return fr
 // One request that goes wrong must not stop Tandem and every AI that is working in it. It is written down and answered.
 const noteError = e => { try { fs.appendFileSync(path.join(HERE, 'server-error.txt'), new Date().toISOString() + ' ' + (e?.stack || e) + '\n\n'); } catch {} };
 const server = http.createServer((req, res) => answerTo(req, res).catch(e => {
-  noteError(e); if (res.headersSent) return res.destroy();
+  noteError(e); res = res.reply || res; if (res.headersSent) return res.destroy();
   res.writeHead(500, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: 'Tandem could not do that. Something went wrong inside: ' + String(e?.message || e).slice(0, 200) }));
 }));
 const answerTo = async (req, res) => {
@@ -2135,7 +2135,7 @@ const answerTo = async (req, res) => {
   const local=!phone && req.headers['x-tandem-desktop']===DESKTOP;
   const source=local?'desktop':'phone';
   // Model answers keep going while the page reloads.
-  if(local&&b.job&&['/extra','/harness','/connect','/local-chat'].includes(url.pathname))res=jobs.open(b.job,res);
+  if(local&&b.job&&['/extra','/harness','/connect','/local-chat'].includes(url.pathname))res=jobs.open(b.job,res,b.line);
   {const no=ndaStop(url.pathname,b);if(no)return json({error:no},403)}
   switch (url.pathname) {
     case '/kept': {
@@ -2249,7 +2249,8 @@ const answerTo = async (req, res) => {
     case '/job': {
       if(!local)return json({error:'Desktop only'},403);
       if(b.action==='stop'){jobs.stop(b.id);return json({ok:true})}
-      if(!jobs.attach(b.id,res))return json({error:'gone'},404);
+      if(b.action==='line'){if(!jobs.line(b.id,res))return json({error:'gone'},404);return}
+      if(!jobs.attach(b.id,res,b.line))return json({error:'gone'},404);
       return;
     }
     // A message for a reply that is running (steer.mjs). No: that model cannot take one now, so the chat keeps it for after.

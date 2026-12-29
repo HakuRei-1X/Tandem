@@ -70,7 +70,7 @@ export function localModels(b={}){
     case 'scan':return {files:scan()};
     case 'remove':{
       const i=models.findIndex(m=>m.custom&&m.id===b.id);if(i<0)return {error:'Only models you added can be removed.'};
-      models.splice(i,1);saveCustom();return {ok:true};
+      const [m]=models.splice(i,1);try{saveCustom()}catch(e){models.splice(i,0,m);throw e}if(!m.endpoint)letGo(m);return {ok:true};
     }
     case 'add':{
       const id=String(b.id||'').trim();
@@ -87,12 +87,12 @@ export function localModels(b={}){
         if(!path.isAbsolute(file)||!/\.gguf$/i.test(file))return {error:'Choose a .gguf file.'};
         let size=0;try{size=statSync(file).size}catch{}
         if(size<1e8)return {error:'That file was not found or is too small to be a model.'};
-        const used=new Set(models.map(m=>m.port));let port=1240;while(used.has(port)&&port<1300)port++;
+        const used=new Set([...leaving,...models.map(m=>m.port||+new URL(m.origin).port)]);let port=1240;while(used.has(port)&&port<1300)port++;
         if(port>=1300)return {error:'Too many models. Remove one first.'};
         const ctx=[8192,16384,32768,65536].includes(b.ctx)?b.ctx:16384;
         models.push({id,custom:true,port,weights:file,ctx,agent,origin:'http://127.0.0.1:'+port});
       }
-      saveCustom();return {model:view(models.at(-1))};
+      try{saveCustom()}catch(e){models.pop();throw e}return {model:view(models.at(-1))};
     }
     default:return {error:'Unknown action.'};
   }
@@ -112,7 +112,7 @@ export async function warmModel(id){
   if(spec.endpoint)return {ok:true};
   await ensureModel(spec);
   const p=await fetch(spec.origin+'/props',{redirect:'error',signal:AbortSignal.timeout(3000)}).then(r=>r.json()).catch(()=>({}));
-  if(p.is_sleeping===true){const r=await fetch(spec.origin+'/v1/chat/completions',{method:'POST',redirect:'error',headers:{'content-type':'application/json'},body:JSON.stringify({model:spec.id,messages:[{role:'user',content:'hi'}],max_tokens:1}),signal:AbortSignal.timeout(60000)});await r.body?.cancel()}
+  if(p.is_sleeping===true){const r=await fetch(spec.origin+'/v1/chat/completions',{method:'POST',redirect:'error',headers:{'content-type':'application/json'},body:JSON.stringify({model:spec.id,messages:[{role:'user',content:'hi'}],max_tokens:1}),signal:AbortSignal.timeout(60000)});await r.body?.cancel();if(!r.ok)return {error:'The model did not wake up (error '+r.status+').'}}
   return {ok:true};
 }
 async function startModel(spec){
@@ -158,6 +158,14 @@ async function listener(port){
   const {stdout}=await promisify(execFile)(process.env.SystemRoot+'/System32/WindowsPowerShell/v1.0/powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{windowsHide:true,timeout:8000});
   return stdout.trim()?JSON.parse(stdout):null;
 }
+// Only Tandem's own llama-server on that port, never whatever else listens there.
+const ours=async port=>{const p=await listener(port),exe=String(p?.path||'').replaceAll('\\','/').toLowerCase();return exe.startsWith(home.toLowerCase()+'/')&&exe.endsWith('/llama-server.exe')?p.pid:0};
+// A model that was removed: its server stops now, and nobody gets its port before that.
+const leaving=new Set();
+async function letGo(m){
+  leaving.add(m.port);
+  try{await starting.get(m.id)?.catch(()=>{});asleep.delete(m.id);startedWith.delete(m.id);const pid=process.platform==='win32'&&await ours(m.port);if(pid){process.kill(pid);await delay(1500)}leaving.delete(m.port)}catch{} // Could it not be stopped, then its port stays taken until Tandem starts again.
+}
 async function stopIdle(){
   if(process.platform!=='win32')return;
   for(const m of models){
@@ -169,13 +177,12 @@ async function stopIdle(){
     const moved=startedWith.has(m.id)&&startedWith.get(m.id)!==JSON.stringify(policy());
     if(managed()&&n<(moved?1:5))continue;
     asleep.delete(m.id);startedWith.delete(m.id);
-    // Only Tandem's own llama-server on that port, never whatever else listens there.
     try{
-      const p=await listener(m.port),exe=String(p?.path||'').replaceAll('\\','/').toLowerCase();
-      if(exe.startsWith(home.toLowerCase()+'/')&&exe.endsWith('/llama-server.exe')){
+      const pid=await ours(m.port);
+      if(pid){
         // Finding it takes seconds. Somebody may have written to the model meanwhile.
         if(managed()&&!(await(await fetch(m.origin+'/props',{redirect:'error',signal:AbortSignal.timeout(1500)})).json()).is_sleeping)continue;
-        process.kill(p.pid);
+        process.kill(pid);
       }
     }catch{}
   }
@@ -262,7 +269,7 @@ export async function localChat(b,res,json,notes='',nameHint=''){
         const content=await runtimeReport(url,b.model,b.key,controller.signal);
         return json({tandemRuntime:true,choices:[{message:{role:'assistant',content}}]});
       }
-      const builtIn=!!spec;
+      const builtIn=!!spec&&!spec.endpoint;
       const identity=builtIn?'You are '+b.model+' in Tandem. This PC is configured to use local llama.cpp. Never assume cloud hosting or invent process details. Use /status for verification.':
         'You are '+b.model+' in Tandem, connected to a local endpoint. Do not infer its hosting provider.';
       body.messages.unshift({role:'system',content:[identity,ABOUT,
@@ -288,7 +295,7 @@ export async function localChat(b,res,json,notes='',nameHint=''){
     if(body)body.stream_options={include_usage:true};
     if(!list&&b.images?.length){
       if(!Array.isArray(b.images)||b.images.length>4||b.images.some(x=>typeof x!=='string'||x.length>4000000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(x)))return json({error:'Invalid image attachment.'},400);
-      if(spec)return json({error:'This built-in model is text only. Connect a vision model or remove the images.'},400);
+      if(spec&&!spec.endpoint)return json({error:'This built-in model is text only. Connect a vision model or remove the images.'},400);
       const last=body.messages.at(-1);
       last.content=[{type:'text',text:last.content},...b.images.map(url=>({type:'image_url',image_url:{url}}))];
     }

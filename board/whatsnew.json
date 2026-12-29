@@ -1,6 +1,8 @@
 {
-  "for": "1.8.29",
+  "for": "1.8.30",
   "items": [
+    "Allow and Stop work at once, also with many agents working.",
+    "A removed local model stops and frees its memory.",
     "A permission card says which chat it comes from, and can open that chat.",
     "Unread marks stay after a restart.",
     "Split view keeps what you typed when you change or take out a model.",
