@@ -52,7 +52,7 @@ export async function info(f){
   const r=await exec(exe,['-v','error','-show_format','-show_streams','-of','json',f]);let j;try{j=JSON.parse(r.out)}catch{stop(path.basename(f)+' could not be read.')}
   const v=j.streams?.find(s=>s.codec_type==='video'&&!s.disposition?.attached_pic),a=j.streams?.find(s=>s.codec_type==='audio');if(!v&&!a)stop(path.basename(f)+' has no picture or sound that can be read.');
   const [n,d]=String(v?.avg_frame_rate||'0/1').split('/'),turn=Math.abs(+(v?.side_data_list?.find(x=>x.rotation!==undefined)?.rotation||0))%180===90;
-  return {file:f,seconds:+j.format?.duration||+v?.duration||0,size:+j.format?.size||0,video:v?{w:turn?v.height:v.width,h:turn?v.width:v.height,fps:Math.round(n/d*100)/100||0,codec:v.codec_name,hdr:/2084|b67/.test(v.color_transfer||'')||undefined}:null,audio:a?{codec:a.codec_name,channels:a.channels}:null};
+  return {file:f,seconds:+j.format?.duration||+v?.duration||0,size:+j.format?.size||0,video:v?{w:turn?v.height:v.width,h:turn?v.width:v.height,fps:Math.round(n/d*100)/100||0,rate:n/d?v.avg_frame_rate:'',codec:v.codec_name,hdr:/2084|b67/.test(v.color_transfer||'')||undefined}:null,audio:a?{codec:a.codec_name,channels:a.channels}:null};
 }
 export const clock=(s,ms=true)=>{s=Math.max(0,s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=(s%60).toFixed(ms?2:0).padStart(ms?5:2,'0');return (h?h+':':'')+String(m).padStart(h?2:1,'0')+':'+x};
 export function seconds(t){const m=/^(?:(\d+):)?(?:(\d+):)?(\d+(?:\.\d+)?)$/.exec(String(t).trim());if(!m)stop('"'+t+'" is not a time. Write 75, 1:15 or 0:01:15.5.');const p=String(t).trim().split(':').map(Number);return p.reduce((n,x)=>n*60+x,0)}
@@ -120,7 +120,7 @@ async function make(args,to,o,sound){
   const part=partOf(to);
   try{
     if(sound)await ff(['-v','error',...args,part],o);
-    else{const e=await encoder(o.signal),run=id=>ff(['-v','error',...args,'-c:v',id,...LOOK[id],...PIC,...AUD,...FAST,part],o);try{await run(e)}catch(x){if(e==='libx264'||o.signal?.aborted)throw x;await run('libx264')}}
+    else{const e=await encoder(o.signal),run=id=>ff(['-v','error',...args,'-c:v',id,...LOOK[id],...PIC,...(o.sameSound?['-c:a','copy']:AUD),...FAST,part],o);try{await run(e)}catch(x){if(e==='libx264'||o.signal?.aborted)throw x;await run('libx264')}}
     fs.renameSync(part,to);
   }finally{try{fs.rmSync(part,{force:true})}catch{}}
   return to;
@@ -161,6 +161,19 @@ export async function join(files,{to,tell,signal,only,replace}={}){
   const {w,h}=l[0].video,W=w-w%2,H=h-h%2,fps=Math.min(120,l[0].video.fps||30),total=l.reduce((n,i)=>n+i.seconds,0),out=target(l[0].file,to,'joined','.mp4',{only,replace,exts:['.mov','.mkv']});if(l.some(i=>path.resolve(i.file).toLowerCase()===out.toLowerCase()))stop('Give the new file another name. The originals stay as they are.');
   let s='';l.forEach((i,k)=>{s+=`[${k}:v:0]scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${fps},format=yuv420p,setpts=PTS-STARTPTS[v${k}];`+(i.audio?`[${k}:a:0]aresample=48000,aformat=channel_layouts=stereo,apad,atrim=0:${i.seconds.toFixed(3)},asetpts=PTS-STARTPTS[a${k}];`:`anullsrc=r=48000:cl=stereo,atrim=0:${i.seconds.toFixed(3)}[a${k}];`)});
   await make([...l.flatMap(i=>['-i',i.file]),'-filter_complex',s+l.map((_,k)=>`[v${k}][a${k}]`).join('')+`concat=n=${l.length}:v=1:a=1[v][a]`,'-map','[v]','-map','[a]'],out,{total,tell,signal});return {file:out,seconds:total};
+}
+// Puts new pictures over one part of a video, such as a page filmed again with --from and --to. The length and the sound stay as they are.
+export async function patch(f,part,{from,to,tell,signal,only,replace}={}){
+  const i=await info(f),p=await info(part);if(!i.video||!p.video)stop('Both files need a picture.');if(from===undefined)stop('Say where the new part starts, like --from 0:12.');
+  const at=seconds(from),rate=i.video.rate||'30',[a,b]=rate.split('/').map(Number),fps=a/(b||1),all=Math.round(i.seconds*fps),start=Math.round(at*fps),want=Math.round(p.seconds*fps);
+  if(start>=all)stop('The video ends at '+clock(i.seconds)+', before '+clock(at)+'.');if(want<1)stop('The new part is empty.');if(start+want>all+1)stop('The new part is '+clock(p.seconds)+' long. From '+clock(at)+' it goes past the end of the video ('+clock(i.seconds)+').');
+  const n=Math.min(want,all-start),end=start+n,{w,h}=i.video,W=w-w%2,H=h-h%2,out=target(i.file,to,'fixed','.mp4',{only,replace,exts:['.mov','.mkv']});if(path.resolve(p.file).toLowerCase()===out.toLowerCase())stop('Give the new file another name. The originals stay as they are.');
+  const same=',setsar=1,format=yuv420p,setpts=PTS-STARTPTS',cut=[];let s='[0:v:0]fps='+rate+(W!==w||H!==h?',scale='+W+':'+H:'')+',split=2[x][y];';
+  if(start){s+='[x]trim=end_frame='+start+same+'[a];';cut.push('[a]')}else s+='[x]nullsink;';
+  s+='[1:v:0]fps='+rate+',scale='+W+':'+H+':force_original_aspect_ratio=decrease,pad='+W+':'+H+':(ow-iw)/2:(oh-ih)/2,tpad=stop_mode=clone:stop=2,trim=end_frame='+n+same+'[b];';cut.push('[b]');
+  if(end<all){s+='[y]trim=start_frame='+end+same+'[c];';cut.push('[c]')}else s+='[y]nullsink;';
+  await make(['-i',i.file,'-i',p.file,'-filter_complex',s+cut.join('')+'concat=n='+cut.length+':v=1:a=0,fps='+rate+'[v]','-map','[v]','-map','0:a?'],out,{total:i.seconds,tell,signal,sameSound:/^(aac|mp3|ac3|eac3|alac)$/.test(i.audio?.codec||'')});
+  return {file:out,seconds:i.seconds,from:start/fps,to:end/fps};
 }
 export async function shrink(f,{mb=10,to,tell,signal,only,replace}={}){
   const i=await info(f);if(!i.video)stop('That file has no picture.');mb=+mb;if(!(mb>=1&&mb<=4000))stop('Choose a size from 1 to 4000 MB.');if(i.size<=mb*1e6)stop('It is '+(i.size/1e6).toFixed(1)+' MB already.');
@@ -250,13 +263,14 @@ export async function pageFilm(f,o={}){
   f=here(f,PAGE,'a web page (.html)');if(!ffmpeg())stop(NEED.ffmpeg);const {openPage}=await import('./page-film.mjs'),z=sizeOf(o,1920,1080),out=target(f,o.to,'film','.mp4',{...o,exts:['.gif']}),gif=/\.gif$/i.test(out),fps=o.fps===undefined?(gif?20:30):Math.round(+o.fps);if(!(fps>=5&&fps<=60))stop('Frames per second: 5 to 60.');if(o.sound)here(o.sound,{test:x=>SOUND.test(x)||VIDEO.test(x)},'a sound file');if(o.sound&&path.resolve(o.sound).toLowerCase()===out.toLowerCase())stop('Give the film another name. The sound file stays as it is.');
   const dir=fs.mkdtempSync(path.join(temp(),'film-')),open=()=>openPage(f,{root:o.root||process.cwd(),...z,signal:o.signal}),first=await open(),all=[first];let done=0;
   try{
-    const long=await lasts(first,o),n=Math.max(1,Math.round(long*fps)),team=n<60?1:Math.min(4,Math.max(1,Math.floor(os.cpus().length/4)));const more=await Promise.allSettled(Array.from({length:team-1},open));for(const x of more)if(x.value)all.push(x.value);const no=more.find(x=>x.reason);if(no)throw no.reason;
+    const long=await lasts(first,o),whole=Math.max(1,Math.round(long*fps)),head=o.from===undefined?0:Math.round(seconds(o.from)*fps),tail=o.until===undefined?whole:Math.min(whole,Math.round(seconds(o.until)*fps));if(head>=tail)stop('That part is empty or past the end ('+clock(long)+').');
+    const n=tail-head,team=n<60?1:Math.min(4,Math.max(1,Math.floor(os.cpus().length/4)));const more=await Promise.allSettled(Array.from({length:team-1},open));for(const x of more)if(x.value)all.push(x.value);const no=more.find(x=>x.reason);if(no)throw no.reason;
     // Each browser runs the whole clock, so movement that builds up stays right, and takes the pictures of its own part.
-    await Promise.all(all.map(async(p,k)=>{const a=Math.floor(n*k/team),b=Math.floor(n*(k+1)/team);for(let i=0;i<b;i++){if(o.signal?.aborted)stop('Stopped.');await p.to(i*1000/fps);if(i>=a){await p.shot(path.join(dir,String(i).padStart(6,'0')+'.jpg'));o.tell?.(.9*++done/n)}}}));
+    await Promise.all(all.map(async(p,k)=>{const a=head+Math.floor(n*k/team),b=head+Math.floor(n*(k+1)/team);for(let i=0;i<b;i++){if(o.signal?.aborted)stop('Stopped.');await p.to(i*1000/fps);if(i>=a){await p.shot(path.join(dir,String(i-head).padStart(6,'0')+'.jpg'));o.tell?.(.9*++done/n)}}}));
     for(const p of all)p.close();const put=['-framerate',String(fps),'-i',path.join(dir,'%06d.jpg')];
     if(gif)await make([...put,'-vf','scale='+Math.min(960,z.width)+':-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4'],out,o,true);
-    else await make([...put,...(o.sound?['-i',path.resolve(o.sound),'-map','0:v','-map','1:a:0?','-af','apad','-t',String(n/fps)]:[]),'-vf','scale=out_color_matrix=bt709:out_range=tv,setsar=1','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709'],out,o);
-    return {file:out,seconds:n/fps,frames:n,wrong:first.wrong};
+    else await make([...put,...(o.sound?[...(head?['-ss',String(head/fps)]:[]),'-i',path.resolve(o.sound),'-map','0:v','-map','1:a:0?','-af','apad','-t',String(n/fps)]:[]),'-vf','scale=out_color_matrix=bt709:out_range=tv,setsar=1','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709'],out,o);
+    return {file:out,seconds:n/fps,frames:n,...(n<whole?{from:head/fps,to:tail/fps}:{}),wrong:first.wrong};
   }finally{for(const p of all)p.close();fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:200})}
 }
 // How a video is cut: every shot with its length and how much moves in it, and whether the shots are too much alike.
@@ -270,7 +284,7 @@ export async function pace(f,o={}){
     const shots=[];for(const x of rows){if(!shots.length||x.cut&&x.t-shots.at(-1).from>.1)shots.push({from:x.t,d:[]});else shots.at(-1).d.push(x.d)}shots.forEach((s,k)=>{s.to=shots[k+1]?.from??i.seconds;s.long=s.to-s.from;const m=l=>l.length?l.reduce((a,b)=>a+b,0)/l.length:0,h=Math.ceil(s.d.length/2),a=m(s.d.slice(0,h)),b=m(s.d.slice(h));s.move=m(s.d);s.shape=s.move<.15?'still':a>b*1.6?'fast, then calm':b>a*1.6?'calm, then fast':'even'});
     const len=shots.map(s=>s.long).sort((a,b)=>a-b),mid=len[len.length>>1]||0,alike=shots.length?shots.filter(s=>Math.abs(s.long-mid)<=mid*.2).length/shots.length:0,most=[...new Set(shots.map(s=>s.shape))].map(k=>[k,shots.filter(s=>s.shape===k).length/shots.length]).sort((a,b)=>b[1]-a[1])[0]||['',0],says=[];
     if(shots.length>=5){if(alike>.6)says.push(Math.round(alike*100)+'% of the shots last about '+mid.toFixed(1)+' s. The rhythm is flat: make some much shorter and let one stay.');if(most[1]>.7)says.push(Math.round(most[1]*100)+'% of the shots move the same way ('+most[0]+').');if(!shots.some(s=>s.shape==='still'))says.push('Nothing ever rests: no shot is still.')}
-    else if(i.seconds>12)says.push('Only '+shots.length+' cut'+(shots.length===1?'':'s')+' found. Soft transitions are not counted.');
+    else if(i.seconds>12)says.push((shots.length<2?'No cuts':'Only '+(shots.length-1)+' cut'+(shots.length===2?'':'s'))+' found. Soft transitions are not counted.');
     return {file:i.file,seconds:i.seconds,shots,mid,says};
   }finally{try{fs.rmSync(log,{force:true})}catch{}}
 }
@@ -298,6 +312,7 @@ video words F [--language en]                            the spoken words with t
 video cut F [OUT] --keep 0:05-0:12,0:30-end | --drop 0:12-0:30 [--frame vertical|blur --at 0.5]
 video silence F [OUT] [--least 0.6]                      takes the silent parts out
 video join A B … --to OUT
+video patch F PART [OUT] --from 0:12                     puts PART over the pictures of F from that second. Length and sound stay
 video shrink F [OUT] --mb 10
 video subtitles F [OUT.srt] [--language en]
 video burn F SUBS.srt [OUT] [--size 20] [--top]          puts subtitles into the picture
@@ -306,6 +321,8 @@ page look F.html [--at 0,1.5,3] [--width 390] [--full]   a web page or animation
   --do 0.5:Space,1:ArrowRight+0.8,2:click=Play           plays it too: keys (+ holds), click=TEXT or 400x300, move=, type=, reload (is it saved?). Use it to test games and buttons
 page film F.html [OUT.mp4|.gif] [--seconds 8] [--fps 30] [--width 1920 --height 1080] [--sound music.mp3]
                                                          an animated page as a video, every frame exact
+  --from 0:12 --to 0:15                                  only those seconds. To correct a finished video, film just the part that
+                                                         changed, with the same --fps and size, then put it in with video patch
 page picture F.svg|F.html [OUT.png] [--width 2000] [--height] [--at 1]
                                                          a real PNG of a drawing or page (logo, icon, poster), see-through where it is empty. The same name again updates it
 page pdf F.html [OUT.pdf] [--paper a4|a5|letter]          a page as a PDF to print or send, and how many sheets it takes
@@ -314,10 +331,35 @@ blender run F.blend SCRIPT.py [--to OUT.blend]           runs your bpy script, s
   look and run also take: --object NAME (close up)  --frames 1,20,40,60 (an animation, four moments)  --camera (through the scene's camera)
 blender render F [OUT.png] [--width --height --samples --frame --engine eevee|cycles]
 blender export F [OUT.glb|.fbx|.obj|.stl|.ply]`;
+// What each command takes: how many names, then its options. A typo must fail here: ignored, it gives a wrong file that looks right.
+const TAKES={
+  video:{info:[1],watch:[1,'from','to','frames'],words:[1,'language'],cut:[2,'keep','drop','frame','at','to'],silence:[2,'least','to'],join:[Infinity,'to'],patch:[3,'from','to'],shrink:[2,'mb','to'],subtitles:[2,'language','to'],burn:[3,'size','top','to'],pace:[1]},
+  page:{look:[1,'at','width','height','full','seconds','do'],film:[2,'from','to','seconds','fps','width','height','sound'],picture:[2,'width','height','at','to'],pdf:[2,'paper','to']},
+  blender:{look:[1,'object','frames','camera'],run:[2,'to','object','frames','camera'],render:[2,'width','height','samples','frame','engine','to'],export:[2,'to']}},ALONE=new Set(['top','replace','camera','full']),NUMBER={'video watch':['frames'],'video cut':['at'],'video silence':['least'],'video burn':['size']};
+const apart=(a,b)=>{let row=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const now=[i];for(let k=1;k<=b.length;k++)now[k]=Math.min(row[k]+1,now[k-1]+1,row[k-1]+(a[i-1]===b[k-1]?0:1));row=now}return row[b.length]};
+const meant=(x,l)=>{const [best]=l.map(n=>[apart(String(x).toLowerCase(),n),n]).sort((a,b)=>a[0]-b[0]);return best&&best[0]<=Math.max(1,Math.floor(best[1].length/3))?best[1]:''};
+export function readArgs(argv){
+  const flags={},rest=[];if(!argv.length||argv.some(a=>a==='--help')||argv[0]==='help')return {help:true,flags,rest};
+  const pick=(x,l,what)=>{if(Object.hasOwn(l,x))return l[x];const n=Object.keys(l),m=meant(x,n);stop('There is no '+what+' "'+x+'".'+(m?' Did you mean '+m+'?':'')+' Choose from: '+n.join(', ')+'. Nothing was made.')};
+  const verbs=pick(argv[0],TAKES,'tool');if(argv.length===1)return {help:true,flags,rest};
+  const name=argv[0]+' '+argv[1],[most,...own]=pick(argv[1],verbs,argv[0]+' command'),all=[...own,'replace'];
+  for(let k=2;k<argv.length;k++){
+    const a=argv[k];if(!a.startsWith('--')){rest.push(a);continue}
+    const eq=a.indexOf('='),n=a.slice(2,eq<0?undefined:eq);
+    if(!all.includes(n)){const m=meant(n,all);stop(name+' has no option --'+n+'.'+(m?' Did you mean --'+m+'?':'')+' It takes: '+all.map(x=>'--'+x).join(', ')+'. Nothing was made.')}
+    if(Object.hasOwn(flags,n))stop('--'+n+' is there twice. Nothing was made.');
+    if(ALONE.has(n)){if(eq>=0)stop('--'+n+' takes no value. Nothing was made.');flags[n]=true;continue}
+    const v=eq<0?argv[++k]:a.slice(eq+1);if(v===undefined||v===''||v.startsWith('--'))stop('--'+n+' needs a value after it. Nothing was made.');
+    if(NUMBER[name]?.includes(n)&&!Number.isFinite(+v))stop('--'+n+' needs a number, not "'+v+'". Nothing was made.');flags[n]=v;
+  }
+  if(rest.length>most)stop(name+' does not know what to do with "'+rest[most]+'". Put a name with spaces in quotes. Nothing was made.');
+  if(flags.keep&&flags.drop)stop('Use --keep or --drop, not both. Nothing was made.');
+  return {flags,rest:[argv[0],argv[1],...rest]};
+}
 async function main(argv){
+  const {help,flags,rest}=readArgs(argv);if(help)return HELP;
   // Pictures go where the model may open them again: its own temporary folder, or a hidden folder in the project that Git leaves out.
   if(!process.env.TANDEM_STUDIO_OUT&&argv.length&&!/tandem-work/i.test(process.env.TMPDIR||'')){const d=path.join(process.cwd(),'.tandem');fs.mkdirSync(d,{recursive:true});if(!fs.existsSync(path.join(d,'.gitignore')))fs.writeFileSync(path.join(d,'.gitignore'),'*\n');process.env.TANDEM_STUDIO_OUT=d;try{for(const n of fs.readdirSync(path.join(d,'studio'))){const f=path.join(d,'studio',n);if(Date.now()-fs.statSync(f).mtimeMs>7*864e5)fs.rmSync(f,{force:true})}}catch{}}
-  const flags={},rest=[],ONE=new Set(['top','replace','camera','full']);for(let k=0;k<argv.length;k++){const a=argv[k];if(a.startsWith('--')){const n=a.slice(2);flags[n]=ONE.has(n)?true:argv[++k]}else rest.push(a)}
   const [part,verb,f,second,...more]=rest,only=[process.cwd(),temp()],o={only,replace:flags.replace};let last=0;const tell=p=>{if(Date.now()-last>20000){last=Date.now();console.error(Math.round(p*100)+'%')}};last=Date.now();o.tell=tell;
   const made=r=>'Made '+slash(r.file)+(r.seconds?' ('+clock(r.seconds)+', '+mbs(fs.statSync(r.file).size)+')':'');
   if(part==='video'){
@@ -328,6 +370,7 @@ async function main(argv){
     if(verb==='cut'){const i=await info(f);let keep=flags.keep?.replace(/end/g,'');if(flags.drop)keep=without(spans(flags.drop.replace(/end/g,''),i.seconds),i.seconds);if(!keep)keep=flags.frame?[[0,i.seconds]]:stop('Say what to --keep or --drop.');return made(await cut(f,keep,{...o,to:second||flags.to,frame:flags.frame,at:flags.at===undefined?.5:+flags.at||0,what:flags.frame&&!flags.keep&&!flags.drop?flags.frame:'cut'}))}
     if(verb==='silence'){const r=await silence(f,{...o,to:second||flags.to,least:+flags.least||.6});return made(r)+'. Took out '+r.cuts+' silent parts, '+r.saved.toFixed(1)+' seconds.'}
     if(verb==='join')return made(await join([f,second,...more].filter(Boolean),{...o,to:flags.to}));
+    if(verb==='patch'){if(!second)stop('Name the video and the new part: video patch OLD.mp4 PART.mp4 --from 0:12');const r=await patch(f,second,{...o,from:flags.from,to:more[0]||flags.to});return made(r)+'. New pictures from '+clock(r.from)+' to '+clock(r.to)+', the rest and the sound are as before.'}
     if(verb==='shrink')return made(await shrink(f,{...o,to:second||flags.to,mb:flags.mb||10}));
     if(verb==='subtitles'){const r=await subtitles(f,{...o,to:second||flags.to,language:flags.language});return 'Made '+slash(r.file)+' with '+r.lines+' lines.'}
     if(verb==='burn')return made(await burn(f,second,{...o,to:more[0]||flags.to,size:flags.size,top:flags.top}));
@@ -336,7 +379,7 @@ async function main(argv){
     if(verb==='look'){const r=await pageLook(f,{...o,at:flags.at,width:flags.width,height:flags.height,full:flags.full,seconds:flags.seconds,do:flags.do});return (r.times.length?'Seconds '+r.times.join(', ')+(r.cols?', left to right, '+r.cols+' in a row':'')+' (the animation lasts '+r.long.toFixed(1)+' s). ':'The whole page. ')+'Open the picture to see it:\n'+r.sheets.map(slash).join('\n')+sayWrong(r.wrong)}
     if(verb==='pdf'){const r=await pagePdf(f,{...o,to:second||flags.to,paper:flags.paper});return 'Made '+slash(r.file)+' ('+r.pages+(r.pages===1?' page':' pages')+').'+sayWrong(r.wrong)}
     if(verb==='picture'){const r=await pagePicture(f,{...o,to:second||flags.to,width:flags.width,height:flags.height,at:flags.at});return 'Made '+slash(r.file)+' ('+r.width+' x '+r.height+').'+sayWrong(r.wrong)}
-    if(verb==='film'){const r=await pageFilm(f,{...o,to:second||flags.to,seconds:flags.seconds,fps:flags.fps,width:flags.width,height:flags.height,sound:flags.sound});return made(r)+', '+r.frames+' frames.'+sayWrong(r.wrong)}
+    if(verb==='film'){const time=/^[\d:.]+$|^end$/.test(flags.to||''),r=await pageFilm(f,{...o,to:second||(time?undefined:flags.to),from:flags.from,until:time&&flags.to!=='end'?flags.to:undefined,seconds:flags.seconds,fps:flags.fps,width:flags.width,height:flags.height,sound:flags.sound});return made(r)+', '+r.frames+' frames.'+(r.to?' Only '+clock(r.from)+' to '+clock(r.to)+'. Put it into the finished video with: video patch VIDEO '+path.basename(r.file)+' --from '+r.from:'')+sayWrong(r.wrong)}
   }
   if(part==='blender'){
     if(verb==='look')return sayScene(await look(f,{...o,object:flags.object,frames:flags.frames,camera:flags.camera}));

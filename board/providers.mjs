@@ -33,13 +33,14 @@ export function claudeArgs({policy,session,extra,kind,shared}) {
   if (policy.pc) servers['tandem-pc']=pcServer(policy.pc);
   // Ask/plan/to-do cards in Tandem. Claude's own AskUserQuestion/ExitPlanMode cannot reach the user in print mode.
   const deny=policy.guide?['Edit','Write','NotebookEdit']:[]; // Planner and auditor turns guide; they never edit.
+  if (policy.chosenOnly) deny.push('Agent','Task','mcp__tandem__ask_agent');
   if (policy.tools) { servers.tandem=toolsServer(policy.tools); deny.push('AskUserQuestion','ExitPlanMode',...(policy.tools.noPlan?['mcp__tandem__propose_plan']:[])); }
   // More folders of this chat. Those that are only to look at stay unchanged.
   if(policy.more?.length){args.push('--add-dir',...policy.more.map(f=>f.path));for(const f of policy.more)if(!f.edit)for(const t of ['Edit','Write'])deny.push(t+'(//'+f.path[0].toLowerCase()+f.path.slice(2).replace(/\\/g,'/')+'/**)')}
   if (deny.length) args.push('--disallowedTools',...deny);
   const setups=[...(Object.keys(servers).length?[JSON.stringify({mcpServers:servers})]:[]),...(policy.links?[policy.links.file]:[])];if(setups.length)args.push('--mcp-config',...setups);
   const allow = policy.mode === 'ask' && !policy.discord ? [] : ['WebSearch','WebFetch'];
-  if (policy.tools) allow.push('mcp__tandem__ask_user',...(policy.tools.noPlan?[]:['mcp__tandem__propose_plan']),'mcp__tandem__update_todos','mcp__tandem__ask_agent');
+  if (policy.tools) allow.push('mcp__tandem__ask_user',...(policy.tools.noPlan?[]:['mcp__tandem__propose_plan']),'mcp__tandem__update_todos',...(policy.chosenOnly?[]:['mcp__tandem__ask_agent']));
   if(policy.full) allow.push('Read','Write','Edit','Glob','Grep','Bash','PowerShell','NotebookEdit');
   if (allow.length) {
     // --allowedTools is variadic. Do not override the existing Git allowlist.
@@ -50,7 +51,7 @@ export function claudeArgs({policy,session,extra,kind,shared}) {
 }
 
 export function toolsServer(t) {
-  return {command:process.execPath,args:[t.mcp],env:{TANDEM_TOOLS_URL:t.url,TANDEM_TOOLS_KEY:t.key,TANDEM_TOOLS_AGENT:t.agent,...(t.noPlan?{TANDEM_TOOLS_NOPLAN:'1'}:{})}};
+  return {command:process.execPath,args:[t.mcp],env:{TANDEM_TOOLS_URL:t.url,TANDEM_TOOLS_KEY:t.key,TANDEM_TOOLS_AGENT:t.agent,...(t.noPlan?{TANDEM_TOOLS_NOPLAN:'1'}:{}),...(t.noHelpers?{TANDEM_TOOLS_NOHELPERS:'1'}:{})}};
 }
 export function pcServer(pc) {
   return {command:process.execPath,args:[pc.mcp],env:{TANDEM_PC_AGENT:pc.agent,TANDEM_PC_STOP:pc.stop,...(pc.name?{TANDEM_PC_NAME:pc.name}:{})}};
@@ -94,6 +95,7 @@ export function codexOptions({policy,cwd,session,autoCompact,memDir,trim}) {
     opts.config.features={shell_tool:false,unified_exec:false,apps:false,plugins:false,computer_use:false,multi_agent:false};
     opts.config.mcp_servers={};
   }
+  if (policy.chosenOnly) opts.config.features={...opts.config.features,multi_agent:false};
   if (policy.pc) opts.config.mcp_servers={...(opts.config.mcp_servers||{}),'tandem-pc':{...pcServer(policy.pc),default_tools_approval_mode:'approve',tool_timeout_sec:300}};
   if (policy.tools) opts.config.mcp_servers={...(opts.config.mcp_servers||{}),tandem:{...toolsServer(policy.tools),tool_timeout_sec:3600}};
   if (policy.link) opts.config.mcp_servers={...(opts.config.mcp_servers||{}),connectors:{command:policy.link.command,args:policy.link.args,env:policy.link.env,default_tools_approval_mode:'approve',tool_timeout_sec:3600}};

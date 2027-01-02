@@ -62,7 +62,7 @@ try{
   await E("document.querySelector('#localChat [data-find]').click();true");
   await p.waitFor("localMain.duo.current()==='Trail-Test'");
   ok(requests.length===2&&await E("localStorage.lcModel==='Trail-Test'"),'the explicit Connect action still selects and saves a model');
-  await E("window.openLocalLLM();true");
+  await E("window.openLocalLLM();true");await p.click('#localChat [data-mode=connection]');
   await p.waitFor("document.querySelector('#localChat[open] [data-save-server]')");
   ok(!await width('#localChat [data-list]')&&!await width('#localChat [aria-label="Saved connections"]'),'a single model and an empty saved list need no duplicate selectors');
   await p.click('#localChat [data-save-server]');
@@ -148,21 +148,10 @@ try{
   await p.click('.cxKit');await wait(220);
   const footprint=await E(`(()=>{const r=document.querySelector('.cxMenu').getBoundingClientRect(),b=document.querySelector('.cxComposer').getBoundingClientRect();return r.bottom<=b.top&&r.width*r.height/(innerWidth*innerHeight)<.34})()`);
   ok(footprint&&await inside('.cxMenu'),'the tool picker uses less than a third of the screen and clears the draft');
-  ok(await E("document.querySelectorAll('.cxSections button').length>=6"),'tool categories have shortcuts');
-  await p.click('.cxSections button','Build and create');await wait(120);
-  ok(await E("document.activeElement.matches('.cxMenuList .cxOpt')&&document.activeElement.closest('section').querySelector('h6').textContent==='Build and create'"),'category shortcut reaches and focuses its first tool');
-  await p.click('.cxMenuQ');const top=await E("document.querySelector('.cxMenuQ').getBoundingClientRect().top");
-  await p.type('','project map');await wait(90);
-  ok(await E("document.querySelector('.cxMenuList .cxOptL').textContent==='Project map'&&document.querySelector('.cxSections').hidden"),'search still finds tools across categories');
-  ok(Math.abs((await E("document.querySelector('.cxMenuQ').getBoundingClientRect().top"))-top)<1,'search stays in place while results shrink');
-  await size(900,560);
-  ok(await inside('.cxMenu')&&await E("document.querySelector('.cxMenuQ').value==='project map'"),'resizing keeps menu and search text on screen');
-  await p.click('.cxMenuF button','Clear search');await p.click('.cxMenuClose');
-  ok(await E("document.activeElement.matches('.cxKit')&&document.querySelector('.cxMenu').hidden"),'Close returns keyboard focus to Tools');
-  await size(1250,770);await p.click('.cxKit');
-  await p.click('.cxDirectory .cxOpt','Project ›');await wait(170);
-  ok(await inside('.cxMenu')&&await E("document.querySelector('.cxMenuF').innerText.includes('All tools')"),'project submenu fits and has a route back');
-  await p.key('Escape');await wait(120);
+  ok(await E("document.querySelector('.cxMenu').innerText.includes('All tools')"),'the short list leads to all tools');
+  await size(900,560);ok(await inside('.cxMenu'),'resizing keeps the menu on screen');
+  await p.key('Escape');await wait(200);ok(await E("document.activeElement.matches('.cxKit')&&document.querySelector('.cxMenu').hidden"),'closing returns keyboard focus to Tools');
+  await size(1250,770);
 
   const activeMotion=()=>E("(()=>{const x=document.querySelector('.cxMenu');return getComputedStyle(x).animationName==='fbDrop'&&Math.max(...getComputedStyle(x).animationDuration.split(',').map(parseFloat))>.08})()");
   await E("document.documentElement.classList.remove('still')");await motion('no-preference');

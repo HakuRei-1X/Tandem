@@ -113,7 +113,7 @@ try{
     check(msgs.some(x=>x[1]===O.id&&x[0]===B.id)&&msgs.some(x=>x[1]===S.id&&x[0]===B.id),'backup handles both planning and building',msgs);
     check(l.filter(c=>c.who==='claude').length===1,'later tasks skip the exhausted account during this job',l.map(x=>x.who));
     check(await p.eval(cur+'.pipe.tasks.every(x=>x.by==='+JSON.stringify(B.id)+')'),'board credits the model that did the work');
-    await make([O,S],{planner:O.id,builders:[S.id],auditor:O.id,approve:false,fixes:0});await choose(B.id);ill({[S.model]:'limit'});l=await say('ALLPASS make the files');
+    await make([O,S],{planner:O.id,builders:[S.id],auditor:O.id,approve:false,fixes:0,chosenOnly:false});await choose(B.id);ill({[S.model]:'limit'});l=await say('ALLPASS make the files');
     check(await p.eval(cur+".pipe.stage==='done'&&"+cur+".pipe.tasks.every(x=>/^gpt-test-b$/i.test(x.who)&&x.by==="+JSON.stringify(B.id)+")"),'a backup from outside the team builds, and the board names it',await state());
     await make([S,A]);await choose('auto');ill({[S.model]:'limit'});
     l=await say('SAY(BOTH)');

@@ -92,8 +92,8 @@
       box.append(a,row(el('small','','Used in every chat with a team.'),r));return box;
     });
   }
-  function skillsFold(n,E,phase,picked,lock,whose=''){
-    return fold(n,'skills'+(whose&&phase),'Skills'+(whose&&' of '+whose)+(picked.length?' ('+picked.length+')':''),()=>{
+  function skillsFold(n,E,phase,picked,lock){
+    return fold(n,'skills'+phase,'Skills'+(picked.length?' ('+picked.length+')':''),()=>{
       const box=el('div','tnText');
       if(!skillList){box.append(el('small','','Loading…'));if(!askingSkills){askingSkills=true;E.skillsList().then(r=>{skillList=r}).catch(()=>{}).finally(()=>{askingSkills=false;n.sig='';n.again()})}return box}
       const have=new Set(picked||[]);
@@ -104,12 +104,17 @@
       return box;
     });
   }
-  function memoryFold(n,E,t,k,label,lock,whose=''){
+  function memoryFold(n,E,t,k,label,lock){
     const text=t.team.memory?.[k]||'';
-    return fold(n,'memory'+(whose&&k),'Memory'+(whose&&' of '+whose)+(text?' (on)':''),()=>{
+    return fold(n,'memory'+k,'Memory'+(text?' (on)':''),()=>{
       const box=el('div','tnText'),a=area(text,'What should '+label+' always remember?',v=>E.setMemory(k,v),'Memory of '+label);a.maxLength=4000;a.disabled=lock;
       const c=check(!!t.team.learns?.[k],'It can add to this itself',v=>E.setLearns(k,v));c.firstChild.disabled=lock;box.append(a,c,el('small','','Only this agent gets it, in every run of this team.'));return box;
     });
+  }
+  // One line for each member. Its skills and its memory are inside.
+  function memberFold(n,E,t,k,label,lock,title='Skills and memory'){
+    const s=(t.team.skills?.[k]||[]).length,has=[s&&s+(s===1?' skill':' skills'),t.team.memory?.[k]&&'memory on'].filter(Boolean).join(', ');
+    return fold(n,'kit'+k,title+(has?' ('+has+')':''),()=>{const box=el('div','tnText');box.append(skillsFold(n,E,k,t.team.skills?.[k]||[],lock),memoryFold(n,E,t,k,label,lock));return box});
   }
   const folds=(...k)=>{const d=el('div','tnFolds');d.append(...k);return d};
   function tasks(n,E,t,crew,lock,busy,more){
@@ -134,21 +139,26 @@
       const f=btn('tnFolder',E.folder||'Add a folder',b=>E.pickFolder(b),E.folder?'Change project folder: '+E.folder:'Choose a project folder');f.disabled=lock;
       return [row(el('b','','Work mode'),seg),row(el('small','','Project folder'),f),...(busy?[]:[window.tandemPlus?.coach?.(t,E)].filter(Boolean))];
     });
+    if(team)use('roster',[team.chosenOnly],()=>{
+      const only=check(team.chosenOnly!==false,'Only my chosen models',on=>E.team(v=>{v.chosenOnly=on}));
+      only.firstChild.disabled=busy;
+      return [row(only),el('small','',team.chosenOnly===false?'Models may use helpers and backups outside this team.':'No extra subagents or outside backups. Only team members can take over.')];
+    });
     const kit=(k,...more)=>[!!skillList,team.skills?.[k],team.memory?.[k],team.learns?.[k],team.effort?.[k],...more];
     const step=s=>use('s:'+s.id,[s,P(by(s.who)),kit('s:'+s.id)],n=>{
       const at=pickBox(s.when,WHEN,v=>E.step(s.id,{when:v}),'When '+s.name+' works');at.disabled=lock;
       const x=btn('tnX','',()=>E.step(s.id,null),'Remove '+s.name);x.innerHTML=X;x.disabled=lock;const files=check(!!s.edit,'May change files',v=>E.step(s.id,{edit:v}));files.firstChild.disabled=lock;
       return [row(grip(b,'s:'+s.id,s.name,E),name(s.name,'Helper',v=>E.step(s.id,{name:v||'Helper'}),lock),x),row(who(E,by(s.who),lock,a=>E.pick(a,[s.who],c=>E.step(s.id,{who:c.id},c)),null,'s:'+s.id),at),
-        folds(fold(n,'text','Instructions',()=>{const box=el('div','tnText'),a=area(s.text||'','What should '+s.name+' do?',v=>E.step(s.id,{text:v}),s.name+' instructions');a.disabled=lock;box.append(a,files);return box}),skillsFold(n,E,'s:'+s.id,team.skills?.['s:'+s.id]||[],lock),memoryFold(n,E,t,'s:'+s.id,s.name,lock))];
+        folds(fold(n,'text','Instructions',()=>{const box=el('div','tnText'),a=area(s.text||'','What should '+s.name+' do?',v=>E.step(s.id,{text:v}),s.name+' instructions');a.disabled=lock;box.append(a,files);return box}),memberFold(n,E,t,'s:'+s.id,s.name,lock))];
     },parts.cards.get('s:'+s.id)||[]);
     const steps=k=>{for(const s of team.steps||[])if(s.when===k)step(s)};
     if(team?.flow?.on){
       use('flow',[team.flow.nodes.length],()=>{const o=btn('tnGo','Open the flow',()=>window.tandemFlow.open(t)),x=btn('tnAdd','Use default order',()=>E.team(v=>{v.flow.on=false}));x.disabled=busy;return [el('b','','Flow'),el('p','','This team works in the order of the lines in its flow.'),row(o,x)]});
-      for(const s of [...team.flow.nodes].sort((a,b)=>a.x-b.x||a.y-b.y))use('s:'+s.id,[s,P(by(s.who)),kit('s:'+s.id)],n=>[row(el('b','',s.name)),row(who(E,by(s.who),busy,a=>E.pick(a,[],c=>E.team(v=>{v.flow.nodes.find(x=>x.id===s.id).who=c.id},c)),null,'s:'+s.id)),folds(skillsFold(n,E,'s:'+s.id,team.skills?.['s:'+s.id]||[],busy),memoryFold(n,E,t,'s:'+s.id,s.name,busy))],parts.cards.get('s:'+s.id)||[]);
+      for(const s of [...team.flow.nodes].sort((a,b)=>a.x-b.x||a.y-b.y))use('s:'+s.id,[s,P(by(s.who)),kit('s:'+s.id)],n=>[row(el('b','',s.name)),row(who(E,by(s.who),busy,a=>E.pick(a,[],c=>E.team(v=>{v.flow.nodes.find(x=>x.id===s.id).who=c.id},c)),null,'s:'+s.id)),folds(memberFold(n,E,t,'s:'+s.id,s.name,busy))],parts.cards.get('s:'+s.id)||[]);
     }else if(team){
       const no=team.no||{},core=(k,extra)=>{const [label,does]=CORE[k],m=by(team[k]);use(k,[names[k],P(m),team.fixes,team.approve,!!texts,kit(k)],n=>{
         const x=btn('tnX','',()=>E.team(v=>{(v.no||={})[k]=true;v[k]=''}),'Remove '+(names[k]||label));x.innerHTML=X;x.disabled=lock;
-        return [row(grip(b,k,names[k]||label,E),name(names[k],label,v=>E.team(o=>{(o.names||={})[k]=v}),lock),x),el('p','',does),row(who(E,m,lock,a=>E.pick(a,[team[k]],c=>E.team(v=>{v[k]=c.id},c)),null,k)),extra(),folds(instructions(n,E,k,names[k]||label,lock),skillsFold(n,E,k,team.skills?.[k]||[],lock),memoryFold(n,E,t,k,names[k]||label,lock))];
+        return [row(grip(b,k,names[k]||label,E),name(names[k],label,v=>E.team(o=>{(o.names||={})[k]=v}),lock),x),el('p','',does),row(who(E,m,lock,a=>E.pick(a,[team[k]],c=>E.team(v=>{v[k]=c.id},c)),null,k)),extra(),folds(instructions(n,E,k,names[k]||label,lock),memberFold(n,E,t,k,names[k]||label,lock))];
       },parts.cards.get(k)||[])};
       steps('plan');
       if(!no.planner)core('planner',()=>{const c=check(team.approve!==false,'Show me the plan before building',v=>E.team(o=>{o.approve=v}));c.firstChild.disabled=lock;return c});
@@ -156,7 +166,7 @@
       const crew=team.builders.map(by);
       use('builder',[names.builder,crew.map(P),team.tasks,!!texts,crew.map(m=>m&&kit('w:'+m.id))],n=>[row(grip(b,'builder',names.builder||'Workers',E),name(names.builder,crew.length>1?'Workers':'Worker',v=>E.team(o=>{(o.names||={}).builder=v}),lock)),el('p','',CORE.builder[1]),
         ...crew.map((m,i)=>row(who(E,m,lock,a=>E.pick(a,team.builders,c=>E.team(v=>{E.moveKit(v,'w:'+v.builders[i],'w:'+c.id);v.builders[i]=c.id},c)),crew.length>1&&(()=>E.team(v=>{v.builders.splice(i,1)})),m&&'w:'+m.id))),
-        tasks(n,E,t,crew.filter(Boolean),lock,busy,crew.length<4&&(()=>{const a=btn('tnAdd','Add worker',a=>E.addWorker(a));a.disabled=lock;return a})()),folds(instructions(n,E,'builder',names.builder||'Workers',lock),...crew.filter(Boolean).flatMap(m=>{const one=crew.length>1?m.label:'',k='w:'+m.id;return [skillsFold(n,E,k,team.skills?.[k]||[],lock,one),memoryFold(n,E,t,k,m.label,lock,one)]}))],[parts.kan,...(parts.cards.get('builder')||[])]);
+        tasks(n,E,t,crew.filter(Boolean),lock,busy,crew.length<E.maxWorkers&&(()=>{const a=btn('tnAdd','Add worker',a=>E.addWorker(a));a.disabled=lock;return a})()),folds(instructions(n,E,'builder',names.builder||'Workers',lock),...crew.filter(Boolean).map(m=>memberFold(n,E,t,'w:'+m.id,m.label,lock,crew.length>1?m.label:undefined)))],[parts.kan,...(parts.cards.get('builder')||[])]);
       steps('audit');
       if(!no.auditor)core('auditor',()=>{const s=pickBox(String(team.fixes??0),[['auto','Auto'],...[0,1,2,3,4,5].map(i=>[String(i),String(i)])],v=>E.team(o=>{o.fixes=v==='auto'?v:+v}),'Fix rounds');s.title='Auto: until the auditor is happy, 8 rounds at most';s.disabled=lock;return row(el('small','','Fix rounds'),s)});
       steps('end');

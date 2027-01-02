@@ -22,6 +22,8 @@ The first time you open Tandem, a welcome screen finds what you already have and
 - Local models: run them in Tandem, or connect an OpenAI-compatible server.
 - Antigravity: uses your Google account through Google's own program (`agy`), also on the free plan. Set it up in **Connect an AI**.
 - OpenCode: if it is installed, its models show up in the model list. Its free ones need no key.
+- Your chats: in `Documents\Tandem chats`, apart from the program. A backup is made once a day in `Documents\Tandem backups` when something changed.
+- Phone (optional, off until you turn it on): **Tools & settings > Phone** pairs a phone on your own network.
 - GitHub (optional): install the [GitHub CLI](https://cli.github.com) to push from Tandem and use your GitHub picture.
 
 ## Short tutorials

@@ -156,6 +156,8 @@ export function createSetup({agy=async()=>({installed:false}),choice={get:()=>''
     async claude(){const exe=tools().claude,from=where('claude',exe),[v,r]=await Promise.all([version(exe),exec(exe,['auth','status'])]);if(!v.ok)return {installed:false};let j=null;try{j=JSON.parse(r.out)}catch{}return {installed:true,from,version:v.version,signedIn:typeof j?.loggedIn==='boolean'?j.loggedIn:null}},
     async omp(){const exe=tools().omp;if(!exe)return {installed:false};const v=await version(exe);return {installed:v.ok,from:where('omp',exe),version:v.version}},
     async agy(){const exe=tools().agy;if(!exe)return {installed:false};const [v,s]=await Promise.all([version(exe),agy()]);return {installed:v.ok&&s.installed,from:where('agy',exe),version:v.version,signedIn:s.signedIn}},
+    // Some of its models need no account, so there is nothing to sign in to.
+    async opencode(){const exe=tools().opencode;if(!exe)return {installed:false};const v=await version(exe);return v.ok?{installed:true,from:where('opencode',exe),version:v.version,signedIn:null}:{installed:false}},
     async git(){const v=await version(findTool('git',env));return {installed:v.ok,version:v.version}},
     async gh(){const exe=findTool('gh',env),[v,r]=await Promise.all([version(exe),exec(exe,['api','user','--jq','.login'])]);if(!v.ok)return {installed:false};return {installed:true,version:v.version,signedIn:r.code===0?true:/gh auth login|HTTP 401/i.test(r.err)||r.code===4?false:null,login:r.code===0?r.out.trim():''}},
     async local(){return local()},

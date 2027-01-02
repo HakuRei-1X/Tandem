@@ -27,6 +27,7 @@ html:not(.inTab) #tabPage{display:none}
 .cxItem.dropOn{box-shadow:inset 0 0 0 1.5px var(--cx-accent);background:rgba(var(--acc),.1)}
 .cxIcons{display:flex;align-items:center}.cxIcons>*{margin-left:-5px}.cxIcons>:first-child{margin-left:0}
 .cxIcons svg{width:15px;height:15px}
+.cxIcons>.cxExtraMarks,.cxNow>.cxExtraMarks{display:inline-flex;align-items:center;align-self:center;flex:none;margin-left:3px;font-size:11px;line-height:1.4;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
 .cxTxt{display:grid;min-width:0}
 .cxTxt b{font:600 13px/1.35 var(--sans);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cxTxt small{font:12px/1.35 var(--sans);color:var(--cx-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -73,6 +74,10 @@ html:not(.inTab) #tabPage{display:none}
 .cxWho svg{width:16px;height:16px}
 .cxModelId{font-weight:500;color:var(--cx-dim)}
 .cxMsg.agentMsg{padding-left:12px;border-left:2px solid var(--line2)}
+.cxDelivery{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;align-items:center;margin-top:5px;font:12px/1.4 var(--sans);color:var(--cx-dim)}
+.cxDelivery[hidden]{display:none}.cxDelivery span{min-width:0;overflow-wrap:anywhere}
+.cxDelivery.failed{color:var(--red)}.cxDelivery button{padding:1px 6px;cursor:pointer;color:var(--cx-text);border:1px solid var(--line2);border-radius:var(--r,4px);font:600 12px var(--sans)}
+.cxDelivery button:is(:hover,:focus-visible){background:var(--cx-soft)}
 .cxMsg .xMeta{display:flex;gap:12px;align-items:center;margin-top:5px;font:12px var(--sans);color:var(--cx-dim)}
 .cxMsg.you .xMeta{position:absolute;top:100%;right:0;height:22px;margin:0;padding-right:2px;white-space:nowrap;justify-content:flex-end}
 .xMeta button{background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}
@@ -172,7 +177,11 @@ html:not(.inTab) #tabPage{display:none}
 .cxPaneForm{display:flex;align-items:flex-end;gap:6px;margin:0 8px 8px;padding:6px 6px 6px 12px;border:1px solid var(--a-inb);border-radius:var(--r-lg,6px);background:var(--a-in)}
 .cxPaneForm:focus-within{border-color:var(--a-focus)}
 .cxPaneForm textarea{flex:1;min-height:22px;max-height:160px;padding:4px 0;resize:none;background:none;border:0;outline:none;color:var(--cx-text);font:14px/1.5 var(--sans)}
-.cxPaneForm .cxSend{width:28px;height:28px}
+.cxPaneForm .cxSend{width:auto;height:28px;display:inline-flex;gap:4px;padding:0 8px;align-items:center;font:600 12px var(--sans)}
+.cxPaneForm .cxSend svg{display:none}
+.cxEnter{display:grid;place-items:center;width:25px;height:32px;cursor:pointer;margin-left:-5px;color:var(--a-sendfg,#141418);background:var(--a-send,var(--fg));border-radius:0 var(--r,4px) var(--r,4px) 0}
+.cxEnter svg{width:14px;height:14px}.cxEnter:is(:hover,[aria-expanded=true]){filter:brightness(1.14)}
+.cxActs .cxSend{border-top-right-radius:0;border-bottom-right-radius:0;white-space:nowrap}
 .live #app #tabPage :is(.cxComposer,.cxPaneForm){background:rgba(18,19,23,.67)}
 .live #app #tabPage :is(.cxCol,.cxPaneCol,.cxDockCol,.cxHead,.cxPane>header){text-shadow:0 1px 2px #000a}
 .live #app #tabPage .cxMsg .md{color:#fafafa}
@@ -294,8 +303,8 @@ html:not(.inTab) #tabPage{display:none}
 .cxQueue [data-q=edit] small{font:600 12px var(--sans);color:rgb(var(--acc))}
 .cxQueue [data-q=edit]:is(:hover,:focus-visible) small{text-decoration:underline;text-underline-offset:3px}
 @container (max-width:600px){
-  .cxActs .cxSend span,.cxBar .cxClip span{display:none}
-  .cxActs .cxSend{width:32px;padding:0}
+  .cxActs .cxSend svg,.cxBar .cxClip span{display:none}
+  .cxActs .cxSend{padding:0 8px}
   .cxBar{gap:4px;padding-inline:5px}
   .cxBar .cxPill{padding-inline:5px}
   .cxComposer .cxBar>.cxMode{margin-left:0}
@@ -394,9 +403,27 @@ html:not(.inTab) #tabPage{display:none}
 .cxAudience::after{content:" ▾"}
 .cxComposer.drop{outline:1.5px dashed rgb(var(--acc));outline-offset:-4px}
 .cxClip{padding:0 7px}
-.cxShots{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}.cxMsg.you .cxShots{justify-content:flex-end}
-.cxShots button{cursor:zoom-in}.cxShots img{display:block;max-width:240px;max-height:170px;border:1px solid var(--line2);border-radius:var(--r,4px)}
-.cxDockCol .cxShots img{max-width:110px;max-height:80px}
+.cxMsg:has(>.cxShots){width:100%}
+.cxShots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-bottom:8px;width:min(100%,460px)}
+.cxMsg.you .cxShots{margin-left:auto}
+.cxShots:has(>button:nth-child(3)):not(:has(>button:nth-child(4))),.cxShots:has(>button:nth-child(5)){grid-template-columns:repeat(3,minmax(0,1fr))}
+.cxShots:has(>button:only-child){display:flex;width:auto}
+.cxShots button{display:block;min-width:0;cursor:zoom-in;padding:0;overflow:hidden;border:1px solid var(--line2);border-radius:var(--r,4px);background:var(--cx-soft)}
+.cxShots button:is(:hover,:focus-visible){border-color:rgb(var(--acc))}
+.cxShots img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover}
+.cxShots button:only-child img{width:auto;max-width:100%;max-height:320px;aspect-ratio:auto;object-fit:contain}
+.cxMsg.you .cxShots button:only-child{margin-left:auto}
+.cxDockCol .cxShots{max-width:240px}.cxDockCol .cxShots button:only-child img{max-height:150px}
+.cxPaneForm{flex-wrap:wrap}.cxPaneForm .cxFiles{flex:1 0 100%;max-width:100%;gap:5px;padding:3px 0;max-height:140px;overflow:auto}.cxPaneForm textarea{min-width:0}
+.cxDecision{width:min(430px,90vw);box-sizing:border-box;padding:22px;background:var(--a-panel,#202126);color:var(--fg);border:1px solid var(--line2);border-radius:var(--r-lg,8px);font:14px/1.55 var(--sans)}
+.cxDecision.cxContinue{width:min(570px,94vw)}
+.cxContinue textarea{display:block;width:100%;min-height:86px;max-height:40vh;resize:vertical;padding:10px;box-sizing:border-box;border-radius:var(--r,4px);border:1px solid var(--line2);background:var(--a-in,#16171b);color:inherit;font:14px/1.5 var(--sans)}
+.cxContinue .cxRestoreNote{font-size:13px}.cxDecision :focus-visible{outline:2px solid rgb(var(--acc));outline-offset:2px}
+.cxDecision::backdrop{background:#0008}.cxDecision h2{font:650 18px/1.3 var(--sans);margin:0}.cxDecision p{margin:10px 0 18px;white-space:pre-line;overflow-wrap:anywhere}
+.cxDecision>div{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.cxDecision button{padding:7px 10px;font:600 13px var(--sans);cursor:pointer;color:inherit;border:1px solid var(--line2);border-radius:var(--r,4px)}
+.cxDecision button:hover{border-color:rgb(var(--acc))}.cxDecision button.primary{background:var(--a-send,var(--fg));color:var(--a-sendfg,#141418)}
+.cxDecision button:disabled{opacity:.5;cursor:default}
 .cxMsg .turnChanges{margin-top:8px}
 /* messages waiting for the current turn */
 .cxStorage:not([hidden]){display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 12px 6px;background:rgba(var(--acc),.09);border-radius:4px;padding:6px 9px;font:13px/1.4 var(--sans)}
@@ -407,6 +434,9 @@ html:not(.inTab) #tabPage{display:none}
 .cxResume button{height:26px;padding:0 8px;border-radius:var(--r,4px);color:var(--cx-dim);font:600 12px var(--sans);cursor:pointer}.cxResume button:hover{background:rgba(var(--acc),.14);color:var(--cx-text)}.cxResume .go{padding:0 12px;border:1px solid var(--line2);color:var(--cx-text)}
 .cxQueue{margin:10px 12px 0;border:1px solid var(--line2);border-radius:2px;font:13px var(--sans);max-height:180px;overflow:auto}
 .cxQueue header{display:flex;align-items:center;gap:8px;padding:4px 6px 4px 10px;border-bottom:1px solid var(--line)}
+.cxQueue button[data-q=move]{touch-action:none;cursor:grab;font-size:17px;padding-inline:4px}
+.cxQueue>div.moving{opacity:.55}.cxQueue>div.destination{box-shadow:inset 0 0 0 1px rgb(var(--acc));background:rgba(var(--acc),.12)}
+.cxQueue button:disabled{opacity:.6;cursor:default}
 .cxQueue header small{color:var(--cx-dim)}.cxQueue .sp{flex:1}
 .cxQueue>div{display:flex;align-items:center;gap:2px;padding:2px 6px 2px 10px}.cxQueue>div:hover{background:var(--cx-soft)}
 .cxQueue>div>button[data-q=edit]{cursor:pointer;text-align:left;font:inherit;padding:0 4px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--cx-text)}
@@ -811,9 +841,9 @@ html:not(.still) .cxGate .go{animation:fbCall .5s ease-out .2s 2}
 }
 /* A full row of models: Stop and Send sit beside the text, in one place, instead of dropping onto a row of their own. */
 #tabPage .cxComposer.actsUp .cxActs{position:absolute;right:8px;bottom:calc(var(--barh,46px) + 4px);z-index:2}
-#tabPage .cxComposer.actsUp :is(textarea,.cxHi>div){padding-right:176px}#tabPage .cxComposer.actsUp .tabHint{right:124px}
+#tabPage .cxComposer.actsUp :is(textarea,.cxHi>div){padding-right:var(--actions-width,192px)}#tabPage .cxComposer.actsUp .tabHint{right:var(--actions-width,192px)}
 #tabPage.expands.expands .cxComposer .garnish button{right:92px}
-@container (max-width:600px){#tabPage .cxComposer.actsUp :is(textarea,.cxHi>div){padding-right:130px}}
+@container (max-width:600px){#tabPage .cxComposer.actsUp :is(textarea,.cxHi>div){padding-right:var(--actions-width,160px)}}
 
 /* Quotes, also the message you reply to. */
 .md blockquote{margin:0 0 8px;padding:2px 0 2px 10px;border-left:2px solid color-mix(in srgb,var(--cx-text) 35%,transparent);color:var(--cx-dim)}

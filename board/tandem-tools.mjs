@@ -19,7 +19,7 @@ const TOOLS = [
   { name: 'ask_agent', description: 'Ask the other AI (codex or claude) as a read-only helper in the same project folder, and get its answer. Good for a second opinion, a review, or research in parallel. The helper cannot edit files. Takes up to 20 minutes.',
     annotations: { readOnlyHint: true },
     inputSchema: { type: 'object', required: ['agent', 'prompt'], properties: { agent: { type: 'string', enum: ['codex', 'claude'] }, prompt: { type: 'string', description: 'Full task. The helper does not see this chat.' } } } },
-].filter(t => t.name !== 'propose_plan' || !process.env.TANDEM_TOOLS_NOPLAN); // In a team Tandem itself asks about the plan.
+].filter(t => (t.name !== 'propose_plan' || !process.env.TANDEM_TOOLS_NOPLAN) && (t.name !== 'ask_agent' || !process.env.TANDEM_TOOLS_NOHELPERS)); // In a team Tandem itself asks about the plan.
 
 function call(name, args) {
   if (!URL_) return Promise.reject(new Error('Tandem is not running.'));

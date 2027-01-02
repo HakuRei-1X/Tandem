@@ -20,7 +20,7 @@ try{
   tandemConnect.name=id=>'DeepSeek';tandemConnect.credit=id=>({ok:true,rows:[{currency:'USD',total:7.5}]});
   return true
  })()`);
- await p.click('[data-tab=usage]');await p.waitFor("document.querySelector('.ugTotal strong')?.innerText==='$2.00'",4500);
+ await p.click('#moreTabs');await p.click('[data-tab=usage]');await p.waitFor("document.querySelector('.ugTotal strong')?.innerText==='$2.00'",4500);
  await check("document.querySelectorAll('.ugLocal').length===2",'same local model in agent and chat modes counted once');
  await check("document.querySelector('#pane-usage').textContent.includes('25% used')&&document.querySelector('#pane-usage').textContent.includes('52% used')",'both account windows');
  await check("document.querySelector('#pane-usage').textContent.includes('USD 7.5')&&document.querySelector('#pane-usage').textContent.includes('Credits left')",'cash and credit balances');

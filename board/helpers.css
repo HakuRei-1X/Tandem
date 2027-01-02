@@ -8,6 +8,11 @@
 #helperBox button:hover,.hlpCard button:hover{color:#fff}
 #helperBox button:focus-visible,.hlpCard button:focus-visible{outline:2px solid rgb(var(--acc));outline-offset:2px;border-radius:var(--r,4px)}
 #helperBox .hlpFold{flex:1}
+#helperBox header{cursor:grab;touch-action:none}#helperBox.moving,#helperBox.moving *{cursor:grabbing!important;user-select:none}
+#helperBox .hlpGrip{cursor:inherit;display:grid;place-items:center;padding:3px 2px;color:#7d7f8a}
+#helperBox .hlpFrom{min-width:0;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#9a9ca6;font:11px/1.5 var(--sans)}#helperBox button.hlpFrom:hover{text-decoration:underline}
+#helperBox .hlp{flex-wrap:wrap}#helperBox .hlp .hlpFrom{flex:0 1 100%}
+#helperBox .hlpEvery{display:block;width:100%;margin-top:8px;padding-top:7px;border-top:1px solid #ffffff10}
 #helperBox .hlpClose{font-size:18px;line-height:1;padding:0 4px}
 .hlpState{flex:none;font-size:11px;color:#9a9ca6}
 #helperBox .hlp{display:flex;align-items:center;gap:8px;margin-top:6px;padding-top:6px;border-top:1px solid #ffffff10}

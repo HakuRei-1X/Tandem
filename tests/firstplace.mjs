@@ -5,9 +5,9 @@ const t=await start({port:+process.argv[2]}),f=path.join(t.root,'board.cfg'),all
 const p=await open(t),cur='tandemTabs.find(tandemTabs.active)',low=s=>String(s||'').replace(/\//g,'\\').toLowerCase(),R=low(t.root);
 try{await p.waitFor('window.tandemTabs&&TOKEN');await sl(1500);
   const home=await p.eval('tandemTabs.kit.home()');ok(/[\\/]Tandem files$/.test(home)&&fs.existsSync(home),'there is a shared folder in Documents',home);
-  await p.eval('tandemTabs.newChat()');ok(await p.eval(cur+'.cwd')===home,'the first chat works there',await p.eval(cur+'.cwd'));
+  await p.eval('tandemTabs.newChat()');const own=s=>s.startsWith(home+'\\')&&/[\\/]Chat-[a-z0-9]+$/.test(s);ok(own(await p.eval(cur+'.cwd')),'the first chat works in its own folder there',await p.eval(cur+'.cwd'));
   await p.eval(cur+'.cwd='+JSON.stringify(t.root)+';tandemTabs.persist('+cur+')');const id=await p.eval('tandemTabs.active');await p.eval(cur+".msgs.push({id:'q',who:'you',text:'hi',time:Date.now()});tandemTabs.persist("+cur+");tandemTabs.newChat()");
-  ok(await p.eval(cur+'.cwd')===home&&low(await p.eval('tandemTabs.find('+JSON.stringify(id)+').cwd'))===R,'an older chat in the program folder keeps its place, the next one leaves it',[await p.eval(cur+'.cwd')]);
+  ok(own(await p.eval(cur+'.cwd'))&&low(await p.eval('tandemTabs.find('+JSON.stringify(id)+').cwd'))===R,'an older chat in the program folder keeps its place, the next one leaves it',[await p.eval(cur+'.cwd')]);
   // The last model is taken out of a chat with messages.
   await p.eval('tandemTabs.newChat()');const gone=await p.eval('tandemTabs.active');await p.eval('(()=>{const t='+cur+";tandemTabs.setMembers(t,[{id:'claude|x',kind:'model',provider:'claude',model:'x',label:'X'}]);t.msgs.push({id:'m1',who:'you',text:'keep me',time:Date.now()});tandemTabs.setMembers(t,[]);tandemTabs.persist(t);tandemTabs.paint()})()");await sl(1500);
   ok(low(await p.eval('S.agents.codex.cwd'))===low(home)&&low(await p.eval('S.agents.claude.cwd'))===low(home),'also for the agents',await p.eval('[S.agents.codex.cwd,S.agents.claude.cwd]'));

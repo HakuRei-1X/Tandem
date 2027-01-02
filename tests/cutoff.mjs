@@ -8,7 +8,7 @@ try{
   for(const mode of ['off','edit'])for(const w of ['length','stop','drop']){why=w;
     await p.eval("(()=>{tandemTabs.newChat();const t="+cur+";tandemTabs.setMembers(t,[{id:'cloud|"+c.id+":boss',kind:'model',provider:'cloud',model:'"+c.id+":boss',label:'Boss'}]);t.cwd="+JSON.stringify(t.project)+";t.tools='"+mode+"';tandemTabs.persist(t);tandemTabs.paint()})()");await sl(300);
     await p.click('.cxComposer textarea');await p.type('','why is the sky blue');await p.key('Enter');await sl(500);await p.waitFor('!tandemTabs.kit.runs.has(tandemTabs.active)',40000);await sl(200);
-    const m=await p.eval(cur+'.msgs.at(-1)');if(w==='drop'){ok(/connection to the model broke/.test(m.error),(mode==='off'?'chat only':'with tools')+': a broken connection is said',[m.text,m.error]);console.log('  '+m.error);continue}
+    const m=await p.eval(cur+'.msgs.at(-1)');if(w==='drop'){ok(/connection to the model broke|Connection lost/.test(m.error),(mode==='off'?'chat only':'with tools')+': a broken connection is said',[m.text,m.error]);console.log('  '+m.error);continue}
     ok(/first, that/.test(m.text)&&!m.error&&/length limit/.test(m.text)===(w==='length'),(mode==='off'?'chat only':'with tools')+': '+(w==='length'?'a cut answer says so':'a complete answer stays as it is'),[m.text,m.error]);
   }
   {why='once';broken=0;await p.click('.cxComposer textarea');await p.type('','and once more');await p.key('Enter');await sl(500);await p.waitFor('!tandemTabs.kit.runs.has(tandemTabs.active)',40000);await sl(200);const m=await p.eval(cur+'.msgs.at(-1)');ok(broken>1&&!m.error&&/first, that/.test(m.text),'with tools: a break that omp gets over is no error',[broken,m.text,m.error])}

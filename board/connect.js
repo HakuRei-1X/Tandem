@@ -3,10 +3,10 @@
   let list=[],changed=()=>{},open='',busy=false;
   const dlg=document.createElement('dialog');dlg.id='connectDlg';dlg.setAttribute('aria-labelledby','cnTitle');
   dlg.innerHTML='<header><h2 id="cnTitle">Connect an AI</h2><button type="button" class="cnClose" aria-label="Close"><svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></header>'+
-    '<label class="cnClaude"><input type="checkbox" id="claudeSetting">Enable Claude in Tandem</label>'+
     '<h3>Your accounts</h3><div class="cnMine"><button type="button" class="cnRow" data-ai="claude"><i></i><span><b>Claude Code</b><small>Uses your Claude account</small></span><em></em></button><button type="button" class="cnRow" data-ai="codex"><i></i><span><b>Codex</b><small>Uses your ChatGPT account</small></span><em></em></button></div>'+
-    '<h3>API connections</h3><p class="cnLead">Choose a provider and enter your API key. The provider bills your account and receives your messages, including other replies in a group chat.</p>'+
-    '<p class="cnWarn" role="note"><b>Most of these models are not tested.</b> The maker of Tandem has no subscriptions for them, so some may not work as they should. <a href="https://ko-fi.com/slvhakurei" target="_blank" rel="noreferrer">Support Tandem on Ko-fi</a></p>'+
+    '<label class="cnClaude"><input type="checkbox" id="claudeSetting"><span>Show Claude in Tandem<small>Turn this off if you do not use Claude. Its models then disappear from the lists.</small></span></label>'+
+    '<h3>On this PC</h3><div class="cnHere"><button type="button" class="cnRow"><i class="xDot"></i><span><b>Local models</b><small>Free and private. Runs on your own hardware</small></span><em>Open</em></button></div>'+
+    '<h3>API connections</h3><p class="cnLead">Choose a provider and enter your API key. The provider bills your account and receives your messages, including other replies in a group chat. Most of these are not tested by the maker of Tandem, so some may not work as they should.</p>'+
     '<div class="cnList"></div>'+
     '<section class="cxCx"><button type="button" class="cxCxBtn">+ Custom OpenAI-compatible endpoint…</button>'+
       '<form class="cxCxForm" hidden autocomplete="off">'+
@@ -17,8 +17,9 @@
         '<p class="cnErr" role="alert" hidden></p>'+
         '<div class="cnActs"><span class="sp"></span><button type="button" class="cxCxCancel">Cancel</button><button type="submit" class="primary">Test and add</button></div>'+
       '</form></section>'+
-    '<p class="cnFoot">Keys are encrypted for your Windows account and stay on this PC.</p>';
+    '<p class="cnFoot">Keys are encrypted for your Windows account and stay on this PC. <a href="https://ko-fi.com/slvhakurei" target="_blank" rel="noreferrer">Support Tandem on Ko-fi</a></p>';
   document.body.append(dlg);
+  $('.cnHere .cnRow',dlg).onclick=()=>{dlg.close();window.openLocalLLM('setup')};
   const box=$('.cnList',dlg);
   // Custom OpenAI-compatible endpoint: name, address, optional key, and a model name for servers that list none.
   const cxf=$('.cxCxForm',dlg),cxb=$('.cxCxBtn',dlg),cxF=n=>$('[data-cx='+n+']',cxf);
@@ -227,6 +228,6 @@
       // Endpoints saved before Tandem kept context and thinking details: ask the server once, quietly.
       for(const p of list.filter(p=>p.custom&&p.models.some(m=>!p.info?.[m])))try{await call({action:'saveCustom',id:p.id});changed()}catch{}
     },
-    async show(mode){enable.checked=!claudeOff();try{await call({action:'list'})}catch(e){return toast(e.message)}open=list.some(p=>p.custom&&p.id===mode)?mode:'';paint();if(mode==='custom')cxShow(true);dlg.showModal();mine()}
+    async show(mode){enable.checked=!claudeOff();try{await call({action:'list'})}catch(e){return toast(e.message)}open=list.some(p=>p.id===mode)?mode:'';paint();if(mode==='custom')cxShow(true);dlg.showModal();mine();if(open)[...box.children].find(r=>r.dataset.id===open)?.scrollIntoView({block:'center'})}
   };
 })();

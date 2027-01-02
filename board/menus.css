@@ -89,7 +89,7 @@ select.pickOpen{border-color:rgb(var(--acc))!important}
 #connectDlg h2{margin:0;font-size:18px}
 #connectDlg p{margin:0;color:var(--mn-dim);font-size:13px}
 #connectDlg .cnClaude input{width:17px;height:17px;flex:none;margin:0;padding:0;accent-color:rgb(var(--acc))}
-#connectDlg .cnClaude{display:flex;align-items:center;gap:8px;margin:15px 0;font-size:14px;cursor:pointer}
+#connectDlg .cnClaude small{display:block;color:var(--dim);font-size:12px}#connectDlg .cnFoot a{color:inherit}#connectDlg .cnClaude{display:flex;align-items:center;gap:8px;margin:15px 0;font-size:14px;cursor:pointer}
 #connectDlg h3{margin:14px 0 0;font-size:14px;padding-top:14px;border-top:1px solid var(--mn-line)}
 #connectDlg .cnLead{margin:6px 0 14px}#connectDlg .cnFoot{margin-top:14px}
 #connectDlg .cnClose{width:32px;height:32px;border-radius:var(--r,4px);font-size:18px;color:inherit;cursor:pointer}
@@ -148,3 +148,13 @@ select.pickOpen{border-color:rgb(var(--acc))!important}
 
 /* A model's box in Permissions: its name, then one line per thing it may do. */
 .pmPart{margin-top:8px}.pmLine{display:flex;align-items:center;gap:10px;min-height:28px;font-size:12.5px}.pmLine>span:first-child{flex:1;min-width:0}.pmOff{color:var(--dim)}.pmRow .pmPart p{margin-top:2px}.pmLine .btn,.pmNeed .btn{height:auto;padding:5px 10px;font-size:12px;border:1px solid var(--line2);border-radius:var(--r,4px)}.pmLine .btn:hover,.pmNeed .btn:hover{background:rgba(var(--acc),.14)}.pmNeed{margin-bottom:10px;border-color:rgb(var(--acc));font-size:13px}.pmNeed .btn{margin-top:9px}.pmNav button{padding-inline:4px}
+
+/* Phone */
+#phoneDlg{width:min(460px,94vw);max-height:88vh;overflow:auto;box-sizing:border-box;padding:22px;background:var(--mn-bg);color:var(--mn-text);border:1px solid var(--mn-line);border-radius:var(--r-lg,6px);font:14px/1.5 var(--sans)}
+#phoneDlg::backdrop{background:#0009}#phoneDlg header{display:flex;align-items:center;justify-content:space-between}#phoneDlg h2{margin:0;font-size:18px}#phoneDlg h3{margin:16px 0 8px;font-size:14px}
+#phoneDlg p{margin:8px 0 0}#phoneDlg>p,#phoneDlg .phNote{color:var(--mn-dim);font-size:13px}#phoneDlg .phErr{color:var(--amber,#f2c46d)}
+#phoneDlg .cnClose{width:32px;height:32px;border-radius:var(--r,4px);color:inherit;cursor:pointer}#phoneDlg .cnClose:hover{background:var(--mn-hover)}
+#phoneDlg .phSw{display:flex;align-items:center;gap:8px;margin:16px 0 0;cursor:pointer}#phoneDlg .phSw input{width:17px;height:17px;margin:0;accent-color:rgb(var(--acc))}
+#phoneDlg .phSeg{display:flex;margin-top:14px;border:1px solid var(--mn-line);border-radius:var(--r,4px);overflow:hidden}#phoneDlg .phSeg button{flex:1;padding:8px;color:var(--mn-dim);cursor:pointer}#phoneDlg .phSeg button:hover{background:var(--mn-hover)}#phoneDlg .phSeg [aria-pressed=true]{background:var(--mn-hover);color:var(--mn-text);font-weight:600}
+#phoneDlg .phRow{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:14px}#phoneDlg .phRow>span{flex:1}#phoneDlg .phSteps{margin:10px 0 0;padding-left:20px}
+#phoneDlg .phQr{width:220px;margin:0 auto}#phoneDlg .phQr svg{display:block;width:100%}#phoneDlg .phNum{text-align:center;font:700 20px var(--mono);letter-spacing:.08em}#phoneDlg .phCode{margin:10px 0;text-align:center;font:700 38px var(--mono);letter-spacing:.2em}

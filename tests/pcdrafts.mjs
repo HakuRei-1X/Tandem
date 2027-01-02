@@ -61,18 +61,19 @@ try{
   }
   const messageIds=()=>chat("return JSON.stringify(t.msgs.map(m=>m.id))");
   const order=await messageIds();
-  await p.click('.cxFeed .cxMsg button','Remove');
+  await p.click('.cxFeed .cxMsg button','More');await p.click('.cxFeed .cxMsg button','Remove');
   check(await messageIds()!==order&&await E("!!document.querySelector('[data-q=undo]')"),'removing a chat message offers Undo');
   await p.click('[data-q=undo]');
   check(await messageIds()===order&&!await chat('return T.kit.runs.has(t.id)'),'Undo restores the conversation order without sending anything');
-  await p.click('.cxFeed .cxMsg button','Edit');
-  check(await E("document.querySelector('.cxAudience')?.textContent==='To Opus'"),'editing a sent message also keeps its audience');
-  const prior=await chat('return t.msgs.length');
-  await p.type('',' @Sonnet');await p.key('Enter');await sleep(220);
-  check(await chat('return t.msgs.length')===prior&&(await value()).includes('@Sonnet'),'a conflicting mention keeps the draft for review');
-  await p.key('a',{ctrl:true});await p.type('','Review again');await p.key('Enter');
-  await p.waitFor(active+'.msgs.length>'+prior+'&&!tandemTabs.kit.runs.has(tandemTabs.active)',20000);
-  check(await chat("return t.msgs.length==="+(prior+2)+"&&t.msgs.at(-1).who===t.members[0].id"),'editing the sent message sends to exactly one model');
+  // Editing a sent message goes on in a new chat, for the same model. The old chat stays as it was.
+  const prior=await chat('return t.msgs.length'),above=await chat('return t.msgs.length-4');
+  await E("[...document.querySelectorAll('.cxFeed .cxMsg')].filter(x=>x.classList.contains('you')||x.dataset.who==='you').at(-1)?.querySelectorAll('button').forEach(b=>{if(b.textContent==='Edit')b.click()})");
+  await p.waitFor("!!document.querySelector('.cxContinue[open]')");
+  await E("(x=>{x.value='Review again';x.oninput()})(document.querySelector('.cxContinue textarea'))");await p.click('.cxContinue button','Continue from here');
+  await p.waitFor('tandemTabs.active!=='+JSON.stringify(id)+'&&!tandemTabs.kit.runs.has(tandemTabs.active)&&'+active+".msgs.at(-1)?.who!=='you'&&"+active+'.msgs.length>1',20000);
+  check(await chat("const m=t.msgs.slice(-2);return m[0].text==='Review again'&&m[1].who===t.members[0].id"),'the edited message goes to exactly the model it was for, in a new chat');
+  check(await E("tandemTabs.find("+JSON.stringify(id)+").msgs.length")===prior,'the old chat is unchanged');
+  await E('tandemTabs.open('+JSON.stringify(id)+')');await p.waitFor('tandemTabs.active==='+JSON.stringify(id));await sleep(300);
   await queue({...note,to:['removed-model']});
   const before=await chat('return t.msgs.length');
   check(await E("!document.querySelector('[data-q=hold]')&&document.querySelector('.cxQueue').innerText.includes('Choose a recipient')"),'a removed recipient blocks Resume');

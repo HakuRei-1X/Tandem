@@ -31,15 +31,16 @@
     {id:'claude',name:'Claude Code',about:'Uses your Claude account',from:'claude.ai',ai:1},
     {id:'codex',name:'Codex',about:'Uses your ChatGPT account',from:'chatgpt.com',ai:1},
     {id:'agy',name:'Antigravity',about:'Uses your Google account, also on the free plan',from:'antigravity.google',ai:1},
+    {id:'opencode',name:'OpenCode',about:'Models from many makers, some free and without an account',from:'opencode.ai',ai:1},
     {id:'local',name:'Local models',about:'Run on this PC. No account needed',ai:1},
-    {id:'cloud',name:'API providers',about:'OpenAI, Gemini, Grok, DeepSeek and more, with your own API key',ai:1},
+    {id:'cloud',name:'API providers',about:'With your own API key. Choose one:',ai:1},
     {id:'omp',name:'Tools for every model',about:'Local and connected models can edit files and run commands, with your OK (omp, free)',from:'omp.sh',hands:1},
     {id:'git',name:'Git',about:'Saves versions of your projects, so you can go back',from:'winget'},
     {id:'gh',name:'GitHub',about:'Puts projects online and brings in your picture',from:'winget'},
   ];
-  const TOOL={codex:'codex.exe',claude:'claude.exe',omp:'omp.exe',agy:'agy.exe'},FROM={app:' from its desktop app',editor:' from your code editor',chosen:', the one you chose'};
+  const TOOL={codex:'codex.exe',claude:'claude.exe',omp:'omp.exe',agy:'agy.exe',opencode:'opencode.exe'},FROM={app:' from its desktop app',editor:' from your code editor',chosen:', the one you chose'};
   const dlg=document.createElement('dialog');dlg.id='welcomeDlg';dlg.setAttribute('aria-labelledby','wlTitle');document.body.append(dlg);
-  let state={},first=false,folder='',timer=0,busy=false,waiting='';
+  let state={},clouds=null,first=false,folder='',timer=0,busy=false,waiting='';
   const call=async b=>{const r=await post('/setup',b),d=await r.json().catch(()=>({error:'Tandem did not answer.'}));if(d.error)throw Error(d.error);return d};
   const ready=id=>{const s=state[id];return !!s&&!s.failed&&(id==='cloud'?s.names?.length>0:id==='local'?s.ready:s.installed&&(id==='git'||id==='omp'||s.signedIn!==false))};
   function view(r){
@@ -55,9 +56,15 @@
     if(r.id==='omp')return {ok:1,text:s.newer?s.newer+' is out':'Ready'+(s.version?' · '+s.version:''),act:'Versions',tip:'Choose a version or go back to an earlier one'};
     return {ok:1,text:(r.id==='gh'&&s.login?'@'+s.login:s.signedIn===null?'Installed':'Ready')};
   }
+  // Every service with a key, by name, so nobody has to guess what is behind "API providers".
+  async function loadClouds(){try{const d=await(await post('/connect',{action:'list'})).json();if(Array.isArray(d.providers)){clouds=d.providers.filter(p=>!p.own&&!p.custom);paint()}}catch{}}
+  function paintClouds(){
+    const box=$('.wlClouds',dlg);if(!box||!clouds)return;const sig=clouds.map(p=>p.id+!!p.connected).join();if(box.sig===sig)return;box.sig=sig;
+    box.replaceChildren(...clouds.map(p=>{const b=document.createElement('button');b.type='button';b.textContent=p.name+(p.connected?' ✓':'');b.title=p.maker+(p.connected?'. Connected':'');b.setAttribute('aria-label',(p.connected?'Change ':'Connect ')+p.name);b.classList.toggle('on',!!p.connected);b.onclick=()=>{$('#connectDlg').addEventListener('close',()=>{check('cloud');loadClouds()},{once:true});window.tandemConnect.show(p.id)};return b}));
+  }
   const s0=id=>state[id]&&!state[id].failed&&waiting!==id;
   function paint(){
-    if(!dlg.open)return;
+    if(!dlg.open)return;paintClouds();
     for(const r of ROWS){
       const row=$('[data-row='+r.id+']',dlg),v=view(r),b=$('button',row),st=$('.wlState',row);
       row.classList.toggle('ok',!!v.ok);row.classList.toggle('wait',!!v.wait);st.textContent=v.text;b.hidden=!v.act;b.textContent=v.act||'';b.title=v.tip||'';b.setAttribute('aria-label',(v.act||'')+' '+r.name);
@@ -85,7 +92,7 @@
     const again=async()=>{delete state[id];paint();await check(id);const o=$('.wlOther',row);if(o){o.remove();$('.wlMore',row).setAttribute('aria-expanded','false')}};
     b('Choose '+TOOL[id],async x=>{const [f]=await window.tandemFiles.pick({anchor:x,title:'Choose '+TOOL[id],accept:'.exe'});if(!f)return;await call({action:'use',id,path:f.path});again().catch(fail)});
     if(s.from==='chosen')b('Find it automatically',async()=>{await call({action:'use',id});again().catch(fail)});
-    const steps=async(way,extra={})=>{const r=await call({action:'login',id,way,window:id==='agy'||undefined,...extra});if(!r.job)return watch(id);waiting=id;paint();const how=await window.tandemSteps({...r,kind:'login',id,way});if(how==='window')return watch(id);waiting='';again().catch(fail)};
+    const steps=async(way,extra={})=>{const r=await call({action:'login',id,way,window:id==='agy'||id==='opencode'||undefined,...extra});if(!r.job)return watch(id);waiting=id;paint();const how=await window.tandemSteps({...r,kind:'login',id,way});if(how==='window')return watch(id);waiting='';again().catch(fail)};
     if(id!=='omp'&&s.installed&&s.signedIn!==false)b('Use another account',()=>steps());
     if(id==='codex'&&s.installed){
       b('Sign in with a code',()=>steps('code'));
@@ -99,13 +106,13 @@
     if(!state[id])return;
     if(id==='local'&&state.local.found?.length){const x=state.local.found[0],r=await(await post('/connect',{action:'saveCustom',name:x.name,base:x.base})).json();if(!r.providers)throw Error(r.error||'Could not connect '+x.name+'.');await window.tandemConnect.load();delete state.local;delete state.cloud;paint();return Promise.all([check('local'),check('cloud')])}
     if(id==='cloud'||id==='local'){
-      const d=id==='cloud'?$('#connectDlg'):$('#localChat');d.addEventListener('close',()=>check(id),{once:true});
+      const d=id==='cloud'?$('#connectDlg'):$('#localChat');d.addEventListener('close',()=>{check(id);if(id==='cloud')loadClouds()},{once:true});
       return id==='cloud'?window.tandemConnect.show():window.openLocalLLM(true);
     }
     if(id==='omp'&&state.omp.installed&&waiting!==id){window.tandemPlus.care.ompVersions();const top=[...document.querySelectorAll('dialog[open]')].at(-1);if(top&&top!==dlg)top.addEventListener('close',()=>check(id),{once:true});return}
     if(waiting===id){clearTimeout(timer);waiting='';return check(id)}
     const s=state[id],r=await call({action:s.installed?'login':'install',id,window:id==='agy'&&s.installed||undefined});
-    if(r.page){post('/openext',{target:r.page});return fail(Error('Windows Package Manager is not on this PC, so the download page is opening instead.'))}
+    if(r.page){post('/openext',{target:r.page});return fail(Error(id==='opencode'?'OpenCode is installed with npm, which comes with Node.js and is not on this PC. Its download page is opening instead.':'Windows Package Manager is not on this PC, so the download page is opening instead.'))}
     if(!r.job)return watch(id);
     waiting=id;paint();const how=await window.tandemSteps({...r,kind:s.installed?'login':'install',id});
     if(how==='window')return watch(id);
@@ -132,7 +139,7 @@
   const guard=fn=>async()=>{if(busy)return;busy=true;try{await fn()}catch(e){fail(e)}finally{busy=false}};
   window.showWelcome=(isFirst=false)=>{
     if(dlg.open)return;first=isFirst;state={};waiting='';folder='';
-    const row=r=>'<li data-row="'+r.id+'"><i aria-hidden="true"></i><span class="wlText"><b>'+r.name+'</b><small>'+r.about+'</small></span><span class="wlState" role="status"></span><button type="button"></button>'+(TOOL[r.id]?'<button type="button" class="wlMore" aria-expanded="false" aria-label="Other ways to add '+r.name+'" title="Other ways" hidden>⋯</button>':'')+'</li>';
+    const row=r=>'<li data-row="'+r.id+'"><i aria-hidden="true"></i><span class="wlText"><b>'+r.name+'</b><small>'+r.about+'</small></span><span class="wlState" role="status"></span><button type="button"></button>'+(TOOL[r.id]?'<button type="button" class="wlMore" aria-expanded="false" aria-label="Other ways to add '+r.name+'" title="Other ways" hidden>⋯</button>':'')+(r.id==='cloud'?'<div class="wlClouds" role="group" aria-label="API providers"></div>':'')+'</li>';
     dlg.innerHTML='<header><h2 id="wlTitle">'+(first?'Welcome to Tandem':'Set up Tandem')+'</h2><p>Choose what to set up now. You can return from Settings at any time.</p></header><div class="wlBody">'+
       '<label class="wlField">What should we call you?<input class="wlName" maxlength="48" placeholder="Your name" autocomplete="nickname"></label>'+
       '<h3>Models and accounts</h3><ul>'+ROWS.filter(r=>r.ai).map(row).join('')+'</ul><h3>File and command access</h3><ul>'+ROWS.filter(r=>r.hands).map(row).join('')+'</ul><h3>Version history and sharing</h3><ul>'+ROWS.filter(r=>!r.ai&&!r.hands).map(row).join('')+'</ul>'+
@@ -144,7 +151,7 @@
     $('.wlDir button',dlg).onclick=guard(choose);$('.wlGo',dlg).onclick=guard(()=>finish(false));
     $('.wlName',dlg).onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('.wlGo',dlg).click()}};
     dlg.showModal();$(first?'.wlName':'.wlGo',dlg).focus({preventScroll:true}); // With a name already there, stray typing must not land in it.
-    paint();checkAll();
+    clouds=null;paint();checkAll();loadClouds();
   };
   dlg.oncancel=e=>{if(e.target!==dlg)return;e.preventDefault();guard(()=>finish(true))()};
   dlg.addEventListener('close',e=>{if(e.target===dlg){clearTimeout(timer);waiting=''}});

@@ -233,7 +233,7 @@ export function createConnect(file,dpapi){
     if(typeof b.model!=='string'||!b.model||b.model.length>200)return json({error:'Choose a model.'},400);
     if(!Array.isArray(b.messages)||!b.messages.length||b.messages.length>1000||b.messages.some(m=>!['user','assistant'].includes(m?.role)||typeof m.content!=='string')||JSON.stringify(b.messages).length>12000000)return json({error:'Shorten the message or start a new chat.'},400);
     const key=keyOf(p.id);if(!key&&!p.custom)return json({error:'Windows could not read the saved '+p.name+' key. Add it again in Connect an AI.'},409);
-    const pics=b.images===undefined?[]:b.images;if(!Array.isArray(pics)||pics.length>3||pics.some(x=>typeof x!=='string'||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/]+=*$/.test(x)))return json({error:'Those pictures cannot be sent.'},400);
+    const pics=b.images===undefined?[]:b.images;if(!Array.isArray(pics)||pics.length>10||pics.some(x=>typeof x!=='string'||x.length>5500000||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/]+=*$/.test(x)))return json({error:'Those pictures cannot be sent.'},400);
     const effort=saved[p.id].set?.[b.model]?.effort;
     const stop=new AbortController();res.once('close',()=>stop.abort());
     const messages=[{role:'system',content:nameHint+'You are '+b.model+' by way of '+p.name+', in Tandem. '+ABOUT+' Text only: you cannot open files, run commands or see the screen, so do not claim to.'},...b.messages.map(({role,content})=>({role,content}))];

@@ -131,11 +131,11 @@ try{
   check(await E("document.activeElement===document.querySelector('.cxKit')"),'Escape returns focus to Tools');
   await p.click('.cxKit');await p.key('Tab',{shift:true});
   check(await E("document.querySelector('.cxMenu').hidden"),'tabbing out dismisses the Tools menu');
-  await p.click('.cxKit');await p.click('.cxDirectory .cxOpt','Keyboard shortcuts');
+  await p.tool('Keyboard shortcuts');
   await p.waitFor("!!document.querySelector('.dyKeys')");
   await p.click('.dyKey','Ctrl+F');await p.key('u',{ctrl:true,alt:true});await sleep(220);await dismiss();
-  await p.click('.cxKit');
-  check(await E("[...document.querySelectorAll('.cxDirectory button')].find(e=>e.textContent.includes('Find in this chat')).innerText.includes('Ctrl+Alt+U')"),'Tools shows the current shortcut for Find');
+  await E("tandemDaily.palette('','Tools')");await p.type('.dyPal input','Find in this');await sleep(250);
+  check(await E("[...document.querySelectorAll('.dyHit')].find(e=>e.textContent.includes('Find in this chat')).innerText.includes('Ctrl+Alt+U')"),'Tools shows the current shortcut for Find');
   await dismiss();await p.key('k',{ctrl:true});await p.click('.dyScope','Tools');
   check(await E("document.querySelector('.dyList h6').textContent==='Recent tools'&&document.querySelector('.dyHit span').textContent==='Keyboard shortcuts'&&[...document.querySelectorAll('.dyHit span')].filter(b=>b.textContent==='Keyboard shortcuts').length===1"),'recent tools appear first and only once');
   await p.click('.dyScope','All');await p.type('.dyPal input','New project');await p.key('Enter');

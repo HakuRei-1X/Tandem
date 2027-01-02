@@ -23,6 +23,7 @@ export async function open(t,{width=1600,height=900,url='/',init=''}={}){
   await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
   if(!process.env.LEARN)await send('Page.addScriptToEvaluateOnNewDocument',{source:'window.tandemLearnWait=1e9'});
   if(!process.env.RECAP)await send('Page.addScriptToEvaluateOnNewDocument',{source:"localStorage.tandemRecap='off'"});
+  await send('Page.addScriptToEvaluateOnNewDocument',{source:"try{localStorage.tandemHomeDaily??='off'}catch{}"}); // The main menu of the day would lie over the page.
   if(init)await send('Page.addScriptToEvaluateOnNewDocument',{source:init});
   const evaluate=async x=>{const r=await send('Runtime.evaluate',{expression:x,awaitPromise:true,returnByValue:true,userGesture:true});if(r.exceptionDetails)throw Error((r.exceptionDetails.exception?.description||r.exceptionDetails.text)+' in: '+x.slice(0,120));return r.result.value};
   const waitFor=async(x,ms=10000)=>{const end=Date.now()+ms;for(;;){const v=await evaluate(x).catch(()=>false);if(v)return v;if(Date.now()>end)throw Error('waitFor timed out: '+x.slice(0,200));await sleep(60)}};
@@ -41,5 +42,7 @@ export async function open(t,{width=1600,height=900,url='/',init=''}={}){
   const reload=async()=>{const p=new Promise(r=>loads.push(r));await send('Page.reload');await Promise.race([p,sleep(15000)])};
   const close=async()=>{try{await Promise.race([send('Browser.close'),sleep(800)])}catch{}try{ws.close()}catch{}if(edge.exitCode===null)kill()};
   try{await goto(url)}catch(e){await close();throw e}
-  return {eval:evaluate,waitFor,click,wheel,key,type,screenshot,resize,reload,goto,send,errors,close};
+  // Any tool, the way a person finds it: All tools, its name, Enter.
+  const tool=async name=>{await evaluate("tandemDaily.palette('','Tools')");await waitFor("!!document.querySelector('.dyPal input')",5000);await type('.dyPal input',name);await sleep(250);await key('Enter');await sleep(300)};
+  return {tool,eval:evaluate,waitFor,click,wheel,key,type,screenshot,resize,reload,goto,send,errors,close};
 }

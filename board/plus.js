@@ -107,7 +107,14 @@
     const w=words(text);if(w.size<4||/^(yes|no|ok|and|also|but|now|then|it|this|that|continue|go on|fix|why|do it)\b/i.test(text.trim()))return false;
     const old=words(t.msgs.slice(-30).map(m=>m.text).join(' ')+' '+t.name);let same=0;for(const x of w)if(old.has(x))same++;return same/w.size<.15;
   }
+  // Say it before the first edit: without a safety copy there is no Undo. Once for each folder in a chat.
+  async function undoNote(t){
+    if(!t.cwd||t.mode==='team'||t.undoTold===t.cwd||!K().members(t).some(m=>K().mode(t,m)!=='off'))return;
+    const d=await Promise.race([post('/team',{action:'undo-check',cwd:t.cwd}).then(r=>r.json()),new Promise(r=>setTimeout(r,2000,{}))]).catch(()=>({}));
+    if(typeof d.why!=='string')return;t.undoTold=t.cwd;if(d.why)toast('No Undo in this chat: '+d.why+'. A model can change files, but Tandem cannot put them back.');
+  }
   async function before(t,text){
+    await undoNote(t);
     if(!flag('tandemTopic')||t.keepTopic===t.msgs.length||t.queue?.length||K().runs.has(t.id)||t.mode==='team'||!newSubject(t,text))return false;
     if(!await askUser('This looks like something new. This chat is long, so a clean one uses far fewer tokens. Your models and folder come along, and this chat stays as it is.','New subject?','Start a clean chat')){t.keepTopic=t.msgs.length;return false}
     const list=K().members(t).map(m=>({...m})),n=T().create({name:'New chat',type:list.length===1?'model':'group',...(list.length===1?{member:list[0]}:{members:list}),mode:t.mode,cwd:t.cwd});if(!n)return false;
@@ -190,13 +197,36 @@
       f.onsubmit=e=>{e.preventDefault();const at=new Date(w.value).getTime(),text=a.value.trim();if(!text)return a.focus();if(!(at>Date.now()))return toast('Choose a time that is still to come.');if(!K().members(t).length)return toast('Choose a model for this chat first.');if(T().box.value.trim()===text){T().box.value='';T().box.dispatchEvent(new Event('input',{bubbles:true}))}later(t,at,text);draw()};s.append(f);
     };draw();
   }
+  // Every timed message of every chat. Any model can answer them, once or again and again.
+  const EVERY={hour:['Every hour',3600000],day:['Every day',86400000],week:['Every week',604800000]};
+  // The same time of day, also when the clock changes. Times that passed are skipped.
+  const again=x=>{const d=new Date(x.at);do{if(x.every==='hour')d.setTime(d.getTime()+3600000);else d.setDate(d.getDate()+(x.every==='week'?7:1))}while(d<=Date.now());return d.getTime()};
+  function schedules(){
+    const s=dialog('Schedules'),draw=()=>{
+      const t=cur(),all=T().tabs().filter(x=>!x.closed),rows=all.flatMap(t=>(t.later||[]).map(x=>({t,x}))).sort((a,b)=>a.x.at-b.x.at);
+      s.replaceChildren(el('p','plNote','Tandem sends the message in its chat, to the models of that chat. Tandem has to be open at that time.'));
+      for(const {t,x} of rows){const row=el('div','plRow');row.append(el('b','',day(x.at)+' '+hhmm(x.at)),el('span','plText',oneLine(t.name,40)+': '+oneLine(x.text)+(EVERY[x.every]?' · '+EVERY[x.every][0].toLowerCase():'')),btn('Open chat',()=>{shut(s);T().open(t.id)}),btn('Remove',()=>{t.later=(t.later||[]).filter(y=>y!==x);T().persist(t);T().paint();draw()}));s.append(row)}
+      if(!rows.length)s.append(el('p','plNote','Nothing is planned yet.'));
+      const ready=all.filter(x=>K().members(x).length);
+      if(!ready.length)s.append(el('p','plNote','Choose a model in a chat first. Then you can plan a message for it here.'));
+      else{
+        const f=el('form','plAdd col'),c=el('select'),w=el('input'),e=el('select'),a=el('textarea'),d=new Date(Date.now()+3600000),go=el('button','btn','Add');
+        d.setMinutes(d.getMinutes()-d.getTimezoneOffset());w.type='datetime-local';w.value=d.toISOString().slice(0,16);w.setAttribute('aria-label','When to send');c.setAttribute('aria-label','Chat');e.setAttribute('aria-label','Repeat');
+        for(const x of ready){const o=el('option','',x.name);o.value=x.id;c.append(o)}if(ready.includes(t))c.value=t.id;
+        for(const [v,n] of [['','Once'],...Object.entries(EVERY).map(([k,v])=>[k,v[0]])]){const o=el('option','',n);o.value=v;e.append(o)}
+        a.rows=3;a.placeholder='What to send';a.setAttribute('aria-label','What to send');go.type='submit';f.append(c,w,e,a,go);
+        f.onsubmit=ev=>{ev.preventDefault();const at=new Date(w.value).getTime(),text=a.value.trim(),to=T().find(c.value);if(!text)return a.focus();if(!to)return draw();if(!(at>Date.now()))return toast('Choose a time that is still to come.');later(to,at,text,e.value?{every:e.value}:undefined);draw();toast('Planned.')};s.append(f);
+      }
+      if(window.localMain?.duo?.ids?.().length)s.append(btn('Jobs of the local model…',()=>{shut(s);window.localMain.agent('tasks')},'btn ghost'));
+    };draw();
+  }
   const late=new WeakMap(); // Messages that were already waiting while Tandem was open.
   function due(){
     for(const t of T().tabs()){const x=t.later?.find(x=>x.at<=Date.now());for(const y of t.later||[])if(y.at<=Date.now()&&!late.has(y))late.set(y,Date.now()-y.at>12*3600000);if(!x||K().runs.has(t.id)||!K().members(t).length)continue;
       const still=x.why==='limit'&&S.agents?.[x.p]?.blockedUntil;if(still>Date.now()&&!late.get(x)){x.at=still+60000;late.delete(x);T().persist(t);continue} // The limit lasts longer than it said.
       const to=x.to&&K().members(t).filter(m=>x.to.includes(m.id));if(to&&!to.length){t.later=t.later.filter(y=>y!==x);T().persist(t);continue}
       if(t.mode==='team'&&!t.cwd&&!K().home()){if(!x.told){x.told=true;toast('"'+oneLine(x.text,40)+'" waits: choose a project folder in the chat "'+oneLine(t.name,40)+'" first.')}continue}
-      t.later=t.later.filter(y=>y!==x);T().persist(t);
+      t.later=x.every?t.later.map(y=>y===x?{...x,at:again(x),told:undefined}:y):t.later.filter(y=>y!==x);T().persist(t);
       if(late.get(x)){toast('"'+oneLine(x.text,40)+'" was not sent: its time passed while Tandem was closed.');continue}
       K().send(t,x.text,undefined,to&&to.length<K().members(t).length?to:undefined)}
   }
@@ -296,22 +326,14 @@
   };
   function menu(anchor){
     const t=cur();if(!t)return;
-    const tools=flat(t),groups=window.tandemPlus.groups.filter(g=>g.items.length);
-    const pending=(t.todos||[]).filter(x=>!x.done).length;
-    const hints={find:window.tandemKeys?.get('find'),todo:pending?pending+' open':'Tasks from this chat',rules:t.rules?.length?t.rules.length+' pinned':'Include in every message',
-      later:t.later?.length?t.later.length+' waiting':'Schedule a message'};
-    const option=x=>({id:x.id,label:x.n,hint:hints[x.id]||x.h,group:x.section||x.g,parent:x.g,keywords:x.k,run:x.f});
-    const all=tools.map(option);
-    const home=()=>{
-      const items=tools.filter(x=>!x.section).map(option);
-      for(const g of groups)items.push({id:g.id,label:g.label+' ›',hint:g.hint,group:'More',run:()=>sub(g)});
-      const ids=[...order.keys()];
-      items.sort((a,b)=>ids.indexOf(a.id)-ids.indexOf(b.id));
-      show(items,'All tools');
-    };
-    const sub=g=>show(tools.filter(x=>x.g===g.label).map(option),g.label,home);
-    const show=(items,title,back)=>K().openMenu(anchor,{items,directory:{title,back,all},done:x=>x.run()});
-    home();
+    const tools=flat(t),byId=new Map(tools.map(x=>[x.id,x]));
+    const quick=['prompts','side','later','picture','snip','control'];
+    const items=quick.map(id=>byId.get(id)).filter(Boolean).map(x=>({
+      id:x.id,label:x.n,hint:x.id==='later'&&t.later?.length?t.later.length+' waiting':x.h,
+      run:x.f
+    }));
+    items.push({id:'browse',label:'All tools…',hint:window.tandemKeys?.get('menu')||'Search',run:()=>window.tandemDaily.palette('','Tools')});
+    K().openMenu(anchor,{title:'Chat tools',items,done:x=>x.run()});
   }
   const COMMANDS={'/btw':(t,a)=>side(t,a),'/pin':(t,a)=>a?pin(t,a):rules(t),'/todo':(t,a)=>{if(a){todo(t,a);toast('Added.')}else todos(t)},'/find':(t,a)=>search(a),'/prompts':()=>prompts(),'/later':t=>sendLater(t),'/snip':()=>snip(),'/compare':t=>compare(t),'/card':t=>card(t)};
   const command=(t,cmd,arg)=>{const f=COMMANDS[cmd];if(!f)return false;f(t,arg);return true};
@@ -336,5 +358,5 @@
       if(m.streaming&&!m.asks?.length&&Date.now()-(m.heard||m.time)>300000&&!told.has(m.id)){told.add(m.id);const text=m.label+' has been silent for 5 minutes. Press Stop, then Retry, if it does not go on.';document.hasFocus()?toast(text):tell(t.name+' may be stuck',text)}
     }
   },15000);
-  window.tandemPlus={settingsPage:settings,buttons,command,before,done,menu,forecast,runsOut,dialog,quiet,small,put,show,tell,el,btn,oneLine,autoPick,due,newSubject,top:[],settings:more,items:flat,recentTools,items0:{push:(...l)=>{for(const x of l){PLACE[x[0]]=x[4];ITEMS.push(x.slice(0,4))}}},groups:[{id:'gProject',label:'Project',hint:'Apps, notes and sharing',items:[]},{id:'gTandem',label:'Tandem',hint:'Backup, safety and help',items:[]}],COMMANDS};
+  window.tandemPlus={schedules,settingsPage:settings,buttons,command,before,done,menu,forecast,runsOut,dialog,quiet,small,put,show,tell,el,btn,oneLine,autoPick,due,newSubject,top:[],settings:more,items:flat,recentTools,items0:{push:(...l)=>{for(const x of l){PLACE[x[0]]=x[4];ITEMS.push(x.slice(0,4))}}},groups:[{id:'gProject',label:'Project',hint:'Apps, notes and sharing',items:[]},{id:'gTandem',label:'Tandem',hint:'Backup, safety and help',items:[]}],COMMANDS};
 })();

@@ -30,16 +30,16 @@ try{
   // Appearance > Wallpaper on Home.
   const box=async()=>{await p.click('#themeBtn');await wait(150);return p.eval("(()=>{const b=document.querySelector('#homeWallSetting');return {on:b.checked,off:b.disabled}})()")};
   let b=await box();ok(!b.on&&b.off,'without a wallpaper the setting is off and cannot be used');await p.key('Escape');
-  await p.eval("localStorage.wallpaper='1';localStorage.tandemHomeStart='on';sessionStorage.removeItem('tandemEntered')");await p.reload();await wait(600);await p.waitFor('window.homeHexes?.ready');
+  await p.eval("localStorage.tandemHomeDaily='';localStorage.wallpaper='1';localStorage.tandemHomeStart='on';sessionStorage.removeItem('tandemEntered')");await p.reload();await wait(600);await p.waitFor('window.homeHexes?.ready');
   if(await p.eval("document.querySelector('#tHome').hidden"))await p.click('#goHome');await wait(500);
   ok(await p.eval("homeHexes.running&&!wallSent.includes('open')"),'with a wallpaper chosen, Home still shows the hexagons and starts no scene');
   b=await box();ok(!b.on&&!b.off,'the setting can now be used');await p.click('#homeWallSetting');await p.waitFor("document.documentElement.classList.contains('nativeWall')",4000);await wait(200);await p.key('Escape');await wait(200);
   // A picture under the page, where the desktop app puts the scene.
   await p.eval("document.body.insertAdjacentHTML('afterbegin','<div style=\"position:fixed;inset:0;z-index:-1;background:linear-gradient(160deg,#3b82a0,#d9a066)\"></div>')");
   ok(await p.eval("!homeHexes.running&&!homeHexes.shown&&!document.querySelector('#tHome').hidden&&getComputedStyle(document.documentElement).backgroundColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(document.body).backgroundColor==='rgba(0, 0, 0, 0)'"),'switched on, the wallpaper shows on Home and the hexagons stop');await shot('hex-wall');
-  await p.click('[data-go=chats]');await wait(300);ok(await p.eval("[...document.querySelectorAll('#app>*')].some(e=>!e.matches('.top')&&e.offsetHeight>200&&getComputedStyle(e).visibility==='visible')"),'chats show again after leaving Home');await p.click('#goHome');await wait(300);
+  await p.click('[data-go=resume]');await wait(300);ok(await p.eval("[...document.querySelectorAll('#app>*')].some(e=>!e.matches('.top')&&e.offsetHeight>200&&getComputedStyle(e).visibility==='visible')"),'chats show again after leaving Home');await p.click('#goHome');await wait(300);
   await box();await p.click('#homeWallSetting');await wait(300);await p.key('Escape');ok(await p.eval("homeHexes.running&&homeHexes.shown&&wallSent.at(-1)!=='open'&&wallSent.includes('park')"),'switched off, the hexagons are back and the scene rests');
-  await p.click('[data-go=chats]');await wait(300);ok(!await p.eval('homeHexes.running'),'it stops when Home closes');
+  await p.click('[data-go=resume]');await wait(300);ok(!await p.eval('homeHexes.running'),'it stops when Home closes');
   await p.click('#goHome');await wait(300);ok(await p.eval('homeHexes.running'),'and starts again');
   await p.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});await wait(300);ok(!await p.eval('homeHexes.running'),'reduced motion holds it still');
   await p.send('Emulation.setEmulatedMedia',{features:[]});await wait(200);

@@ -319,7 +319,10 @@
         reconnectNotified=true;
         return;
       }
-      parked=false;reconnectNotified=false;scene=item.id;send('open',scene);loading(running?'Starting live scene':'Starting Wallpaper Engine');
+      parked=false;reconnectNotified=false;scene=item.id;loading(running?'Starting live scene':'Starting Wallpaper Engine');
+      // Started alone it would also put your last wallpapers on the desktop. Tandem's server starts it and closes those.
+      const id=scene,go=()=>{if(scene===id)send('open',id)};
+      if(running)go();else post('/wallpaper-start',{}).catch(()=>{}).then(go);
     }
   }
   photo.onload=()=>{
@@ -664,7 +667,7 @@
     const dlg=document.createElement('dialog');
     dlg.className='tandemKeys';dlg.setAttribute('aria-label','Keyboard shortcuts');
     dlg.innerHTML='<form method="dialog"><div><h3>Keyboard shortcuts</h3><button class="winbtn" aria-label="Close">✕</button></div></form>'+
-      [['Sandbox','Ctrl + 5'],['Send / new line','Enter / Shift + Enter'],['Close menu or stop','Esc'],['Wallpaper library','Ctrl + Shift + L'],['Mute wallpaper','Ctrl + Shift + M'],['Chat list','Ctrl + B'],['Side panel','Ctrl + Shift + D'],['Full screen','F11'],['Refresh','F5 / Ctrl + R'],['Keyboard shortcuts','Ctrl + /']].map(([label,key])=>'<div>'+label+'<kbd>'+key+'</kbd></div>').join('');
+      [['Chats','Ctrl + 5'],['Send / new line','Enter / Shift + Enter'],['Close menu or stop','Esc'],['Wallpaper library','Ctrl + Shift + L'],['Mute wallpaper','Ctrl + Shift + M'],['Chat list','Ctrl + B'],['Side panel','Ctrl + Shift + D'],['Full screen','F11'],['Refresh','F5 / Ctrl + R'],['Keyboard shortcuts','Ctrl + /']].map(([label,key])=>'<div>'+label+'<kbd>'+key+'</kbd></div>').join('');
     document.body.append(dlg);dlg.onclose=()=>dlg.remove();dlg.showModal();
   }
   document.addEventListener('keydown',e=>{
@@ -737,7 +740,7 @@
   brand.querySelector('.mark').before(entry);
   entry.append(brand.querySelector('.mark'),brand.querySelector('.wm'));
   home.id='tHome';home.hidden=true;home.setAttribute('aria-label','Tandem main menu');
-  home.innerHTML="<div class=\"homeCore\"><div class=\"homeMain\">\n<h1><svg aria-hidden=\"true\" viewBox=\"0 0 84 78\"><path d=\"M22 6h25L25 72H0zM58 6h25L61 72H36z\"/></svg>Tandem</h1>\n<nav aria-label=\"Open a workspace\">\n<button data-go=\"chats\"><svg viewBox=\"0 0 24 24\"><path d=\"M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V16A1.5 1.5 0 0 1 4 14.5z\"/><path d=\"M8 9h8M8 12h5\"/></svg><span>Sandbox<small>Talk to one model or a team</small></span><kbd>Ctrl 5</kbd></button>\n<button data-go=\"older\"><svg viewBox=\"0 0 24 24\"><path d=\"M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5\"/><path d=\"M12 8v4.5l3 1.8\"/></svg><span>Older chats<small>Continue or import a conversation</small></span></button>\n<button data-go=\"setup\"><svg viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"5\" width=\"18\" height=\"13\" rx=\"2\"/><path d=\"m7 9 3 2.5L7 14m6 0h4M9 21h6\"/></svg><span>Local models<small>Hardware, downloads and connection</small></span></button>\n<div class=\"homeExtras\"><button data-go=\"new\">New chat</button><button data-go=\"fun\">Fun AI</button><button data-go=\"wall\">Wallpaper</button></div>\n</nav></div><footer><label><input type=\"checkbox\">Show at startup</label><button data-go=\"resume\">Back to workspace <kbd>Esc</kbd></button></footer></div>\n";
+  home.innerHTML="<div class=\"homeCore\"><div class=\"homeMain\">\n<h1><svg aria-hidden=\"true\" viewBox=\"0 0 84 78\"><path d=\"M22 6h25L25 72H0zM58 6h25L61 72H36z\"/></svg>Tandem</h1>\n<nav aria-label=\"Open a workspace\">\n<button data-go=\"new\"><svg viewBox=\"0 0 24 24\"><path d=\"M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V16A1.5 1.5 0 0 1 4 14.5z\"/><path d=\"M8 9h8M8 12h5\"/></svg><span>New chat<small>Talk to one model or a team</small></span></button>\n<button data-go=\"older\"><svg viewBox=\"0 0 24 24\"><path d=\"M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5\"/><path d=\"M12 8v4.5l3 1.8\"/></svg><span>Older chats<small>Continue or import a conversation</small></span></button>\n<button data-go=\"connect\"><svg viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"5\" width=\"18\" height=\"13\" rx=\"2\"/><path d=\"m7 9 3 2.5L7 14m6 0h4M9 21h6\"/></svg><span>Connect an AI<small>Accounts, API keys and models on this PC</small></span></button>\n<div class=\"homeExtras\"><button data-go=\"fun\">Fun AI</button><button data-go=\"wall\">Wallpaper</button></div>\n</nav></div><footer><label><input type=\"checkbox\">Show once a day</label><button data-go=\"resume\">Back to workspace <kbd>Esc</kbd></button></footer></div>\n";
   const main=home.querySelector('.homeMain'), extras=home.querySelector('.homeExtras');
   main.querySelector('h1').innerHTML='<button class="homeProfile" aria-label="View profile"><span aria-hidden="true"></span><strong></strong></button><time></time>';
   const identity=main.querySelector('.homeProfile');
@@ -748,16 +751,15 @@
     const greeting=({'1-1':'Happy New Year','2-14':'Happy Valentine’s Day','10-31':'Happy Halloween','12-24':'Happy holidays','12-25':'Merry Christmas','12-31':'Happy New Year’s Eve'})[date]||
       (h<5?'Welcome back':h<12?'Good morning':h<18?'Good afternoon':'Good evening');
     identity.querySelector('strong').textContent=greeting+(preferredName?', '+preferredName:'');
-    identity.querySelector('span').textContent=name.trim().split(/\s+/).slice(0,2).map(w=>Array.from(w)[0]).join('').toUpperCase();
+    identity.querySelector('span').textContent=window.meInitials?.()||'?';
   };
-  setInterval(()=>{if(!home.hidden)refreshHome()},60000);
+  setInterval(()=>{if(!home.hidden&&!document.hidden)refreshHome()},1000); // It can open before the name and the chats are there.
   const shelf=document.createElement('section');
   shelf.className='homeShelf';
   shelf.innerHTML='<div><h2>Recent chats</h2><div class="homeRows"></div></div><aside><h2>Shortcuts</h2></aside>';
   main.append(shelf);
   shelf.querySelector('aside').append(extras);
-  extras.insertAdjacentHTML('afterbegin','<button data-go="split">Split view</button><button data-go="jobs">Schedules</button>');
-  extras.prepend(extras.querySelector('[data-go=new]'));
+  extras.insertAdjacentHTML('afterbegin','<button data-go="jobs">Schedules</button>');
   function refreshHome(){
     if(home.hidden)return;
     window.refreshHomeIdentity();main.querySelector('time').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
@@ -791,14 +793,14 @@
   }
   document.body.append(home);
   const pref=home.querySelector('input');
-  pref.checked=localStorage.tandemHomeStart==='on';
-  pref.onchange=()=>localStorage.tandemHomeStart=pref.checked?'on':'off';
+  pref.checked=localStorage.tandemHomeDaily!=='off';
+  pref.onchange=()=>localStorage.tandemHomeDaily=pref.checked?'on':'off';
   function show(open){
     home.hidden=!open;if(open)refreshHome();
     document.documentElement.classList.toggle('atHome',open);
     window.TandemSurface.sync();
     for(const el of document.querySelectorAll('#tabPage'))el.inert=open;
-    if(open)home.querySelector('[data-go=chats]').focus({preventScroll:true});
+    if(open)home.querySelector('[data-go=new]').focus({preventScroll:true});
     else{sessionStorage.tandemEntered='1';entry.focus({preventScroll:true})}
   }
   entry.onclick=()=>show(home.hidden);
@@ -811,8 +813,8 @@
     if(action==='new')return tabs.newChat();
     if(action==='older')return tabs.older();
     if(action==='split')$('#viewTabs [data-view=split]').click();
-    if(action==='setup')window.openLocalLLM('setup');
-    if(action==='jobs')window.localMain.agent('tasks');
+    if(action==='connect')window.tandemConnect.show();
+    if(action==='jobs')window.tandemPlus.schedules();
     if(action==='wall')window.TandemSurface.choose();
     if(action==='resume')$('#tabPage .cxComposer textarea')?.focus();
     if(action==='fun')window.openFunAI();
@@ -820,7 +822,10 @@
   document.addEventListener('keydown',e=>{if(!home.hidden&&e.key==='Escape'&&!document.querySelector('dialog[open],.appmenu,#pop:not([hidden])')){e.preventDefault();e.stopImmediatePropagation();show(false)}},true);
   
   
-  if(pref.checked&&!sessionStorage.tandemEntered)show(true);
+  // The first time you open Tandem on a day. Coming back to a window left open counts too, unless you are in the middle of something.
+  function daily(){const day=new Date().toDateString();if(!pref.checked||localStorage.tandemHomeDay===day)return;localStorage.tandemHomeDay=day;show(true)}
+  daily();
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!document.querySelector('dialog[open]')&&!$('#tabPage .cxComposer textarea')?.value&&!window.tandemTabs?.kit?.runs.size)daily()});
 })();
 
 (()=>{
@@ -969,7 +974,7 @@
   status.after(setup);
   const modes=document.createElement('section');
   modes.className='inferenceModes';
-  modes.innerHTML='<strong>How models run</strong><div role="group" aria-label="How models run"><button data-mode="auto">Automatic</button><button data-mode="cpu">CPU only</button><button data-mode="manual">Choose GPUs</button><button data-mode="connection">Existing server</button></div><p role="status"></p>';
+  modes.innerHTML='<strong>How models run</strong><div role="group" aria-label="How models run"><button data-mode="auto">Automatic</button><button data-mode="cpu">CPU only</button><button data-mode="manual">Choose GPUs</button><button data-mode="connection">My own server</button></div><p role="status"></p>';
   get('details').before(modes);
   const profiles=document.createElement('div');
   profiles.className='lcRow';
@@ -1022,7 +1027,7 @@
     currentPolicy=value;
     const external=value.mode==='connection';
     for(const b of modes.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.mode===value.mode));
-    setup.hidden=external;
+    setup.hidden=external;get('details').hidden=!external&&!servers.length;
     if(external){
       stopSetup();setup.open=false;get('details').open=true;
       if(base.value==='http://127.0.0.1:1234/v1'&&!localStorage.lcConnected&&!get('[data-key]').value){
@@ -1116,7 +1121,7 @@
       const active=data.jobs.some(pending);
       noticeBox.textContent=active?'Downloads continue if you close this window.':
         data.engine&&data.wanted!==data.engine?'Using '+data.engine+' because '+data.wanted+' is unavailable for this GPU.':
-        !data.engine?'Install an engine and a model to chat on this PC.':!data.models.some(m=>m.installed)?'Download a model below.':'Choose Use beside an installed model. It starts on your first message.';
+        !data.engine?'One click installs what you need to chat on this PC.':!data.models.some(m=>m.installed)?'Download a model below.':'Choose Use beside an installed model. It starts on your first message.';
       if(active)poll=setTimeout(()=>loadSetup(),1300);
     }catch(err){
       if(current())noticeBox.textContent=err.message+' Try Refresh.';
@@ -1124,15 +1129,16 @@
       if(current()){inventory.inert=false;refresh.disabled=false}
     }
   }
+  const more=new Set();
   function displaySetup(data){
     const focused=inventory.contains(document.activeElement)?document.activeElement.dataset.item:null;
     const make=(parent,tag,text='')=>{const el=document.createElement(tag);el.textContent=text;parent.append(el);return el};
-    const body=document.createDocumentFragment(),gpu=make(body,'div');gpu.className='lcDevice';
+    let body=document.createDocumentFragment();const gpu=make(body,'div');gpu.className='lcDevice';
     for(const g of data.gpus)make(gpu,'div',g.name+(g.vram?' · '+Number((g.vram/1024).toFixed(1))+' GB':'')+(g.integrated?' · integrated':''));
     if(!data.gpus.length)make(gpu,'div','No graphics card detected');
     const devices=data.devices||[];
     drawDevices(gpu,data);
-    make(gpu,'p',data.selectionError|| (data.policy?.mode==='cpu'?'CPU only · GPU offload disabled':!data.engine?'Install an engine to run a model.':!devices.length?'CPU mode · No compatible GPU detected by this engine.':
+    make(gpu,'p',data.selectionError|| (data.policy?.mode==='cpu'?'CPU only · GPU offload disabled':!data.engine?'Ready to set up.':!devices.length?'CPU mode · No compatible GPU detected by this engine.':
       devices.length===1?'Selected device · '+devices[0].id:'Layers split across '+devices.map(d=>d.id).join(' + ')+' by video memory.'));
     const item=(id,label,detail,action,click,primary,job)=>{
       const row=make(body,'div');row.className='lcItem';
@@ -1168,23 +1174,29 @@
         parts.push(starter.id+' ('+starter.gb+' GB)');
       }
       const waiting=data.jobs.some(pending);
-      item('starter','Set up local chat',parts.join(' + '),waiting?'Downloading…':'Install',waiting?null:()=>loadSetup(false,steps),true);
+      item('starter','Set up local chat',parts.join(' + '),waiting?'Downloading…':'Install',waiting?null:()=>loadSetup(false,steps),true,(!starter.installed&&pending(starter.job)?starter.job:null)||(!data.engine&&pending(recommended.job)?recommended.job:null));
     }
-    make(body,'h3','Inference engine');
-    const engineBusy=data.engines.some(e=>pending(e.job));
-    for(const e of data.engines.sort((a,b)=>Number(b.id===data.best)-Number(a.id===data.best))){
-      const selected=data.engine===e.id,recommended=data.best===e.id;
-      item(e.id,e.label,[recommended?'Recommended':'',e.installed?'Installed':e.mb+' MB'].filter(Boolean).join(' · '),
-        selected?'Selected':e.installed?'Use':'Install',selected||engineBusy?null:()=>changeEngine(e),!selected&&recommended,e.job);
-    }
-    make(body,'h3','Models');
+    // The single parts are for people who want another engine or model. They open by themselves while one of them is loading.
+    const ready=!!data.engine&&data.models.some(m=>m.installed),top=body,mine=new Set([starter?.file,recommended?.id]);
+    const fold=(name,open)=>{const d=make(top,'details'),s=make(d,'summary',name);d.className='lcMore';d.open=open||more.has(name);s.onclick=()=>{d.open?more.delete(name):more.add(name)};body=d};
+    const models=()=>{
     for(const m of data.models){
       const selected=!!data.engine&&model.value===m.id&&base.value===m.base&&m.installed;
       item(m.id,m.id,[m.installed?'Installed':m.gb+' GB',m.agent?'Chat and agent tools':'Local chat'].join(' · '),
         !m.installed?'Download':selected?'Selected':data.engine?'Use':'Installed',
         !m.installed?()=>downloadModel(m):selected||!data.engine?null:()=>useLocal(m,data.models),false,m.job);
+    }};
+    if(ready){make(body,'h3','Models');models()}
+    fold(ready?'Engine':'Choose another engine or model',data.jobs.some(j=>pending(j)&&!mine.has(j.name)));
+    if(!ready)make(body,'h3','Engine');
+    const engineBusy=data.engines.some(e=>pending(e.job));
+    for(const e of data.engines.sort((a,b)=>Number(b.id===data.best)-Number(a.id===data.best))){
+      const selected=data.engine===e.id,recommended=data.best===e.id;
+      item(e.id,e.label,[recommended?'Recommended':'',e.installed?'Installed':e.mb+' MB'].filter(Boolean).join(' · '),
+        selected?'Selected':e.installed?'Use':'Install',selected||engineBusy?null:()=>changeEngine(e),false,e.job);
     }
-    inventory.replaceChildren(body);
+    if(!ready){make(body,'h3','Models');models()}
+    inventory.replaceChildren(top);
     if(focused)Array.from(inventory.querySelectorAll('button')).find(b=>b.dataset.item===focused)?.focus({preventScroll:true});
   }
   function useLocal(m,models){
@@ -1199,8 +1211,8 @@
   panel.onclose=()=>{stopSetup();setup.open=false;config()};
   // 'setup' opens it at the hardware and downloads part.
   window.openLocalLLM=what=>{
-    get('details').open=true;panel.showModal();readPolicy();base.focus();
-    if(what==='setup'&&!setup.hidden){get('details').open=false;setup.open=true;setup.querySelector('summary').focus()}
+    get('details').hidden=currentPolicy.mode!=='connection'&&!servers.length;get('details').open=true;panel.showModal();readPolicy();base.focus();
+    if((what==='setup'||get('details').hidden)&&!setup.hidden){get('details').open=false;setup.open=true;setup.querySelector('summary').focus()}
   };
   panel.classList.add('connectionOnly');
   $('header strong',panel).textContent='Local models';

@@ -191,7 +191,8 @@ html:not([data-theme=dark]) .pop { background: color-mix(in srgb, rgb(var(--acc)
 .md pre { background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: var(--r,4px); padding: 10px 12px; overflow-x: auto; font: 13px/1.5 var(--mono); }
 .chatSyntax .hv{color:color-mix(in srgb,rgb(var(--acc)) 45%,#e6e7ec)}.chatSyntax .hp{color:#c586c0}
 .md pre code { background: none; padding: 0; color: #d6d6dc; font-size: 1em; }
-.md table { border-collapse: collapse; margin: .4em 0 .7em; font: 13px var(--sans); } .md td, .md th { border: 1px solid var(--line2); padding: 4px 9px; text-align: left; } .md th { background: rgba(255,255,255,.05); }
+.md table { border-collapse: collapse; margin: .4em 0 .7em; font: 13px var(--sans); } .md td, .md th { border: 1px solid var(--line2); padding: 4px 9px; text-align: left; } .md th { background: rgba(255,255,255,.05); } .md :is(td,th).end { text-align: right; } .md :is(td,th).mid { text-align: center; } .md td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.md li.task { list-style: none; margin-left: -1.35em; } .md li.task > input { width: 14px; height: 14px; margin: 0 .35em 0 0; vertical-align: -2px; accent-color: rgb(var(--acc)); } .md li > :is(ul,ol) { margin: .1em 0 .2em; }
 .md strong { font-weight: 700; color: #fff; } .claude .md strong { color: #f3f1e8; }
 .md a { color: var(--mint); }
 
@@ -387,7 +388,7 @@ select.pick { display: none !important; }
 @supports (field-sizing:content){.predict textarea{field-sizing:content}}
 .predict textarea{display:block;position:relative;z-index:1}
 .predict textarea.ghosted::placeholder {color:transparent!important}
-.prediction{white-space:pre-wrap;overflow-wrap:break-word;pointer-events:none;position:absolute;inset:0;overflow:hidden;color:color-mix(in srgb,var(--a-fg,var(--fg)) 55%,transparent);mask-image:linear-gradient(to right,#000 calc(100% - 62px),transparent calc(100% - 38px))}
+.prediction{white-space:pre-wrap;overflow-wrap:break-word;pointer-events:none;position:absolute;inset:0;overflow:hidden;color:color-mix(in srgb,var(--a-fg,var(--fg)) 48%,transparent);mask-image:linear-gradient(to right,#000 calc(100% - 62px),transparent calc(100% - 38px))}
 .tabHint{position:absolute;right:2px;top:2px;z-index:2;color:var(--a-fg,var(--fg));border:1px solid var(--line2);border-radius:var(--r,4px);padding:1px 5px;background:var(--a-in,var(--page));font:11px/16px var(--sans)}
 .tabHint:hover{border-color:var(--dim)}
 /* Identical expandable command log in the chat and the Commands panel. */
@@ -555,7 +556,6 @@ dialog #accept{background:var(--accent);color:var(--page)}dialog #accept.danger{
     <div class="status" id="status"></div>
     <button type="button" class="upd" id="updNote" hidden></button>
     <button class="ghbtn" id="dcBtn" title="Discord"><svg width="15" height="15" viewBox="0 0 24 24"><path fill="currentColor" d="M19.6 5.2A17 17 0 0 0 15.4 4l-.5 1a15.6 15.6 0 0 0-5.8 0L8.6 4a17 17 0 0 0-4.2 1.3C1.7 9.2 1 13.1 1.3 16.9a17 17 0 0 0 5.2 2.6l1.1-1.8c-.6-.2-1.2-.5-1.8-.9l.4-.3a12.2 12.2 0 0 0 10.4 0l.4.3c-.6.4-1.2.7-1.8.9l1.1 1.8a17 17 0 0 0 5.2-2.6c.4-4.4-.7-8.3-1.9-11.7zM8.7 14.6c-1 0-1.9-.9-1.9-2.1s.8-2.1 1.9-2.1 1.9.9 1.9 2.1-.8 2.1-1.9 2.1zm6.6 0c-1 0-1.9-.9-1.9-2.1s.8-2.1 1.9-2.1 1.9.9 1.9 2.1-.8 2.1-1.9 2.1z"/></svg><span id="dcName">Discord</span></button>
-    <button class="ghbtn" id="phBtn" style="display:none" disabled title="Phone access"><svg width="14" height="14" viewBox="0 0 16 16"><rect x="4" y="1.5" width="8" height="13" rx="2" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M7 12.2h2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span id="phName">Phone</span><span class="badge" id="phBadge" hidden>approve?</span></button>
     <button class="ghbtn" id="ghBtn" title="GitHub"><svg width="15" height="15" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span id="ghName">GitHub</span><span class="badge" id="ghBadge" hidden></span></button>
     <button id="wallAudio" class="winbtn" aria-label="Wallpaper sound" title="Wallpaper sound" hidden><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l5-4v14l-5-4H2z"/><path class="soundOn" d="M13 7q2 3 0 6M16 4q4 6 0 12"/><path class="soundOff" d="M13 8l5 5m0-5-5 5"/></svg></button>
     <button class="winbtn panelSwitch" id="dockBtn" aria-controls="logDock" title="Hide the side panel" aria-label="Hide the side panel"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M13 3v14"/><rect class="fill" x="14.7" y="5" width="1.3" height="10" fill="currentColor" stroke="none"/></svg></button>
@@ -572,16 +572,17 @@ dialog #accept{background:var(--accent);color:var(--page)}dialog #accept.danger{
     <aside class="panel side" id="logDock">
       <div class="tabs" role="group" aria-label="Side panel views">
         <button class="foldPanel" id="foldLog" title="Hide the side panel" aria-label="Hide the side panel"><svg width="15" height="15" viewBox="0 0 16 16"><path d="M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
-        <button class="tab on" data-tab="shared" title="Read all replies together in Split view" aria-controls="pane-shared" aria-pressed="true">Group chat</button>
+        <button class="tab on" data-tab="shared" title="Read all messages and replies in order" aria-controls="pane-shared" aria-pressed="true">Group chat</button>
         <button class="tab" data-tab="work" title="Set up models, team roles and tasks" aria-controls="pane-work" aria-pressed="false">Work <span class="badge" id="workbadge" hidden></span></button>
-        <button class="tab" data-tab="usage" title="Usage, account limits, credits and local model savings" aria-controls="pane-usage" aria-pressed="false">Usage</button>
-        <button class="tab" data-tab="cmds" title="See commands, file access and tool activity" aria-controls="pane-cmds" aria-pressed="false">Commands <span class="badge" id="runbadge" hidden></span></button>
+        <button class="tab rare" data-tab="usage" title="Usage, account limits, credits and local model savings" aria-controls="pane-usage" aria-pressed="false">Usage</button>
+        <button class="tab rare" data-tab="cmds" title="See commands, file access and tool activity" aria-controls="pane-cmds" aria-pressed="false">Commands <span class="badge" id="runbadge" hidden></span></button>
         <button class="tab" data-tab="display" title="Preview files, websites and apps" aria-controls="pane-display" aria-pressed="false">Display <span class="badge" id="dispbadge" hidden>new</span></button>
         <button class="tab" data-tab="diff" title="Compare file changes in this chat (diff)" aria-controls="pane-diff" aria-pressed="false">Changes</button>
-        <button class="tab" data-tab="checks" title="Review test results and page checks" aria-controls="pane-checks" aria-pressed="false">Checks</button>
-        <button class="tab" data-tab="memory" title="Manage remembered details and shared notes" aria-controls="pane-memory" aria-pressed="false">Memory <span class="badge" id="membadge" hidden>new</span></button>
-        <button class="tab" data-tab="skills" title="Edit Tandem skills saved on this PC" aria-controls="pane-skills" aria-pressed="false">Skills <span class="badge" id="skbadge" hidden>new</span></button>
-        <button class="tab" data-tab="perms" title="Manage access, command approvals and token limits" aria-controls="pane-perms" aria-pressed="false">Permissions</button>
+        <button class="tab rare" data-tab="checks" title="Review test results and page checks" aria-controls="pane-checks" aria-pressed="false">Checks</button>
+        <button class="tab rare" data-tab="memory" title="Manage remembered details and shared notes" aria-controls="pane-memory" aria-pressed="false">Memory <span class="badge" id="membadge" hidden>new</span></button>
+        <button class="tab rare" data-tab="skills" title="Edit Tandem skills saved on this PC" aria-controls="pane-skills" aria-pressed="false">Skills <span class="badge" id="skbadge" hidden>new</span></button>
+        <button class="tab rare" data-tab="perms" title="Manage access, command approvals and token limits" aria-controls="pane-perms" aria-pressed="false">Permissions</button>
+        <button type="button" id="moreTabs" aria-expanded="false">More</button>
       </div>
       <div class="pane on" id="pane-shared" aria-label="Chat log"><div class="cxDockCol"></div></div>
       <div class="pane" id="pane-usage" aria-label="Model usage"></div>
@@ -593,7 +594,7 @@ dialog #accept{background:var(--accent);color:var(--page)}dialog #accept.danger{
       <div class="pane" id="pane-perms" aria-label="What each model may do"></div>
       <div class="pane mem" id="pane-memory"><section id="learned" aria-label="What your AIs remember"></section><div class="memhead"><div><b>Shared memory</b><div class="mempath" id="memPath"></div></div><span class="sp"></span><span class="memst" id="memSt"></span><button class="btn primary" id="memSave" disabled>Save</button></div>
         <div class="acnote">Codex and Claude agents can read and update this text. For all models, use the notes above or Project notes in Tools.</div><textarea writingsuggestions="false" data-gramm="false" id="memText" aria-label="Shared memory" spellcheck="true"></textarea></div>
-      <div class="pane skills" id="pane-skills" aria-label="Your skills"><div class="memhead"><div><b>Tandem skills</b><div class="mempath">board/skills</div></div><span class="sp"></span><button class="btn" id="skOpen" title="Open the board/skills folder in Explorer">Open folder</button><span class="memst" id="skSt"></span></div><div id="skList" class="skList"></div></div>
+      <div class="pane skills" id="pane-skills" aria-label="Your skills"><div class="memhead"><div><b>Tandem skills</b><div class="mempath">Saved on this PC</div></div><span class="sp"></span><button class="btn" id="skOpen" title="Open the skills folder in Explorer">Open folder</button><span class="memst" id="skSt"></span></div><div id="skList" class="skList"></div></div>
     </aside>
 </div>
 <div class="pop" id="pop" hidden></div>
@@ -653,6 +654,25 @@ function inline0(s) {
   s = s.replace(/(^|[\s(>])((?:https?:\/\/[^\s<)]+)|(?:[A-Za-z]:[\\/][^\s<>"'`)]+))/g, (m, pre, t) => { const tail = (t.match(/[.,;:]+$/) || [''])[0]; t = t.slice(0, t.length - tail.length); return pre + `<a class="ref" data-open="${t}" title="${t}">${shortRef(t)}</a>` + tail + (isImg(t) ? refImg(t) : ''); });
   return s.replace(/\u0000([^\u0001]*)\u0001/g, (m, c) => looksFile(c) ? `<code class="ref" data-open="${c}" title="Open ${c}">${c}</code>` + (isImg(c) && /^[A-Za-z]:|^https?:/.test(c) ? refImg(c) : '') : '<code>' + c + '</code>');
 }
+// Lists inside lists, task boxes, and numbers that go on after a code block.
+const LI = /^(\s*)([-*]|\d+[.)])\s+(.*)$/, liAt = m => m[1].replace(/\t/g, '    ').length;
+function mdList(lines, i, format) {
+  const first = LI.exec(lines[i]), at = liAt(first), ordered = /\d/.test(first[2]); let items = '';
+  const next = j => { while (j < lines.length && !lines[j].trim()) j++; const m = j < lines.length && LI.exec(lines[j]); return m ? { j, m, at: liAt(m) } : null; };
+  while (i < lines.length) {
+    const n = next(i); if (!n || n.at < at || n.at < at + 2 && /\d/.test(n.m[2]) !== ordered) break;
+    let text = n.m[3], sub = ''; i = n.j + 1;
+    while (i < lines.length) {
+      const k = next(i);
+      if (k && k.at >= at + 2) { const r = mdList(lines, k.j, format); sub += r.html; i = r.i; continue; }
+      if (!/^\s{2,}\S/.test(lines[i]) || /^\s*```/.test(lines[i]) || LI.test(lines[i])) break;
+      text += ' ' + lines[i++].trim();
+    }
+    const box = /^\[([ xX])\]\s+(.*)$/.exec(text);
+    items += box ? `<li class="task"><input type="checkbox" disabled${box[1] === ' ' ? '' : ' checked'}> ${format(box[2])}${sub}</li>` : `<li>${format(text)}${sub}</li>`;
+  }
+  const start = ordered && parseInt(first[2], 10); return { i, html: ordered ? `<ol${start === 1 ? '' : ` start="${start}"`}>${items}</ol>` : `<ul>${items}</ul>` };
+}
 function md(text,format=inline) {
   const lines = String(text || '').replace(/\r/g, '').split('\n'); let out = '', i = 0;
   while (i < lines.length) {
@@ -660,17 +680,14 @@ function md(text,format=inline) {
     if (/^\s*```/.test(l)) { let code = []; const end = new RegExp('^\\s*`{' + /`{3,}/.exec(l)[0].length + ',}'); i++; while (i < lines.length && !end.test(lines[i])) code.push(lines[i++]); i++; const lang=l.trim().replace(/^`+/,'').trim().split(/\s/)[0].replace(/[^a-zA-Z0-9#+-]/g,'').toLowerCase(); const pic = lang === 'mermaid' && window.tandemDraw?.diagram(code.join('\n')); const rev = lang === 'review' && window.tandemReview?.(code.join('\n')); if (rev) { out += rev; continue; } if (pic) { out += `<div class="tdPic">${pic}<details><summary>Code</summary><pre><code>${esc(code.join('\n'))}</code></pre></details></div>`; continue; } out += `<div class="canvasBar"><span>${esc(l.trim().slice(3).trim().split(/\s/)[0]||"code")}</span><button type="button" class="openCanvas" data-lang="${esc(l.trim().slice(3).trim().split(/\s/)[0].replace(/[^a-zA-Z0-9#+-]/g,""))}">Open in Canvas</button>${window.tandemRunnable?.(code.join('\n'),lang)?'<button type="button" class="runShell" title="Runs in the terminal of this chat">Run in PowerShell</button>':''}</div><pre><code class="chatSyntax">${chatSyntax(code,lang)}</code></pre>`; continue; }
     if (/^\s*\|.*\|\s*$/.test(l) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1])) {
       const row = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+      const way = row(lines[i + 1]).map(c => /^:-+:$/.test(c) ? 'mid' : /-:$/.test(c) ? 'end' : ''), cls = (c, k) => { const n = [way[k], /^[-+−]?\W?\d[\d.,\s]*\W?$/.test(c) ? 'num' : ''].filter(Boolean).join(' '); return n ? ` class="${n}"` : ''; };
       let h = row(l); i += 2; let body = '';
-      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) body += '<tr>' + row(lines[i++]).map(c => `<td>${format(c)}</td>`).join('') + '</tr>';
-      out += `<table><tr>${h.map(c => `<th>${format(c)}</th>`).join('')}</tr>${body}</table>`; continue;
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) body += '<tr>' + row(lines[i++]).map((c, k) => `<td${cls(c, k)}>${format(c)}</td>`).join('') + '</tr>';
+      out += `<table><tr>${h.map((c, k) => `<th${cls('', k)}>${format(c)}</th>`).join('')}</tr>${body}</table>`; continue;
     }
     let m;
     if ((m = l.match(/^(#{1,4})\s+(.*)/))) { out += `<h${m[1].length}>${format(m[2])}</h${m[1].length}>`; i++; continue; }
-    if (/^\s*([-*]|\d+[.)])\s+/.test(l)) {
-      const ordered = /^\s*\d/.test(l); let items = '';
-      while (i < lines.length && /^\s*([-*]|\d+[.)])\s+/.test(lines[i])) { let it = lines[i++].replace(/^\s*([-*]|\d+[.)])\s+/, ''); while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !/^\s*([-*]|\d+[.)])\s+/.test(lines[i])) it += ' ' + lines[i++].trim(); items += `<li>${format(it)}</li>`; }
-      out += ordered ? `<ol>${items}</ol>` : `<ul>${items}</ul>`; continue;
-    }
+    if (LI.test(l)) { const r = mdList(lines, i, format); out += r.html; i = r.i; continue; }
     if (/^\s{0,3}>(\s|$)/.test(l)) { const q = []; while (i < lines.length && /^\s{0,3}>/.test(lines[i])) q.push(lines[i++].replace(/^\s{0,3}>\s?/, '')); out += `<blockquote>${md(q.join('\n'), format)}</blockquote>`; continue; }
     if (!l.trim()) { i++; continue; }
     if (window.tandemDraw && /^\s*(\$\$|\\\[)/.test(l)) {
@@ -1009,6 +1026,8 @@ $('#logDock .tabs').addEventListener('keydown',e=>{
   e.preventDefault();const next=buttons[(to+buttons.length)%buttons.length];
   next.focus();next.click();
 });
+{ const b=$('#moreTabs'),row=b.parentElement,set=on=>{row.classList.toggle('all',on);b.setAttribute('aria-expanded',String(on));b.textContent=on?'Fewer':'More';b.title=on?'Show only the main tabs':'Usage, Commands, Checks, Memory, Skills and Permissions';};
+  set(localStorage.sideTabs==='all');b.onclick=()=>{const on=!row.classList.contains('all');localStorage.sideTabs=on?'all':'main';set(on);}; }
 $$('.tab').forEach(b => b.onclick = () => { tab = b.dataset.tab; if(tab!=='cmds')$('#cmdlist').replaceChildren(); if (tab === 'display') { $('#dispbadge').hidden = true; Display.ensure(); } if (tab === 'memory') Mem.show(); if (tab === 'skills') Skills.show(); if (tab === 'perms') window.tandemPermits.load(); $$('.tab').forEach(x => { x.classList.toggle('on', x===b); x.setAttribute('aria-pressed',String(x===b)); }); $$('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + tab)); Display.position(); if(tab==='cmds')renderCmds(); if (tab === 'shared') { const el = $('#pane-shared'); el.scrollTop = el.scrollHeight; } });
 
 // ---------- messages ----------
@@ -1057,40 +1076,6 @@ const GH = (() => {
   $('#ghBtn').onclick = e => { e.stopPropagation(); if (popFor === 'gh') return closeCtx(); popFor = 'gh'; anchorPop(e.currentTarget); render(); positionPop(); load(); };
   setInterval(load, 60000);
   return { load, get login() { return st.login || ''; }, set(reqs) { st.requests = reqs; paintBtn(); if (popFor === 'gh') render(); } };
-})();
-
-// ---------- phone ----------
-const Phone = (() => {
-  let st = null, qrLib = null, err = '';
-  const ago2 = t => t ? ago(t) : 'never';
-  async function qrSvg(text) {
-    if (!qrLib) qrLib = new Promise((ok, bad) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'; sc.onload = () => ok(window.qrcode); sc.onerror = bad; document.head.appendChild(sc); });
-    const q = (await qrLib)(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
-  }
-  function paintBtn() { if (!st) return; $('#phName').textContent = st.devices.length ? (st.on ? 'Phone ●' : 'Phone') : 'Phone'; $('#phBtn').classList.toggle('on', st.on && !!st.devices.length); $('#phBadge').hidden = !(st.pairing && st.pairing.state === 'waiting'); }
-  async function render() {
-    const pop = $('#pop'); pop.classList.add('gh', 'ph'); const p = st || { on: false, devices: [] };
-    const anyw = p.mode === 'anywhere', ts = p.ts || {};
-    let html = '<h4>Phone access</h4><div class="sw"><button class="tog ' + (p.on ? 'on' : '') + '" id="phTog" title="Turn phone access on or off"></button><span>' + (p.on ? (p.listening ? 'On · ' + (anyw ? 'anywhere via Tailscale' : 'home Wi-Fi only') + ' (' + esc(p.ip) + ')' : anyw ? 'Waiting for Tailscale...' : 'Starting...') : 'Off') + '</span></div>' +
-      '<div class="mode"><button data-mode="wifi" class="' + (anyw ? '' : 'on') + '">Home Wi-Fi</button><button data-mode="anywhere" class="' + (anyw ? 'on' : '') + '">Anywhere (Tailscale)</button></div>' +
-      (anyw ? (ts.ip ? '<div class="acnote">Works on Wi-Fi and mobile data through Tailscale\'s encrypted network. Only devices signed in to your Tailscale account can reach it; nothing is opened to the internet.</div>' :
-        '<ol class="steps">' + (ts.installed ? '' : '<li>Install Tailscale on this PC <button class="btn" id="tsGet" style="height:24px;margin-left:4px">Get it</button></li>') + '<li>' + (ts.installed ? 'Open Tailscale on this PC and sign in' : 'Sign in to Tailscale on this PC') + '</li><li>Install <b>Tailscale</b> on your phone and sign in with the <b>same account</b></li><li>Come back here and pair your phone</li></ol>') : '') +
-      (p.devices.length ? '<div class="acnote" style="margin-top:6px">Switching between Home Wi-Fi and Anywhere means pairing the phone again.</div>' : '') +
-      (err ? '<div class="acnote" style="color:var(--red)">' + esc(err) + '</div>' : '') +
-      '<div class="acnote">Only a phone you approve here can connect. Turning this off disconnects it at once.</div>';
-    if (p.on && p.pairing && p.pairing.state === 'new') html += '<div class="sec">SCAN WITH YOUR PHONE CAMERA</div><div class="qr" id="phQr">Making code...</div><div class="acnote" style="text-align:center">Valid for 3 minutes, one use. ' + (anyw ? 'Your phone must be signed in to Tailscale. ' : 'If Windows asks about the firewall, allow <b>Private networks</b> only.') + '</div>';
-    else if (p.pairing && p.pairing.state === 'waiting') html += '<div class="sec">APPROVE THIS PHONE?</div><div class="acnote">A phone scanned the code. Approve only if your phone shows:</div><div class="code">' + esc(p.pairing.code) + '</div><div class="acts"><button class="btn" id="phNo">Reject</button><span class="sp"></span><button class="btn primary" id="phOk">Approve</button></div>';
-    else if (p.on && p.listening) html += '<div class="acts" style="border:0;padding-top:4px"><span class="acnote" style="margin:0">' + (p.devices.length ? 'Pairing a new phone replaces the current one.' : 'No phone paired yet.') + '</span><span class="sp"></span><button class="btn primary" id="phPair">Pair a phone</button></div>';
-    html += p.devices.length ? '<div class="sec">PAIRED PHONE</div>' + p.devices.map(d => '<div class="dev"><span>📱 ' + esc(d.name) + '</span><span class="acnote" style="margin:0">last used ' + ago2(d.seen) + '</span><span class="sp"></span><button class="btn" data-rev="' + d.id + '">Revoke</button></div>').join('') : '';
-    pop.innerHTML = html;
-    const on = (sel, fn) => $$(sel, pop).forEach(b => b.onclick = e => { e.stopPropagation(); fn(b); });
-    on('#phTog', () => call({ on: !p.on })); on('[data-mode]', b => { if (b.dataset.mode !== p.mode) call({ mode: b.dataset.mode }); }); on('#tsGet', () => post('/openext', { target: 'https://tailscale.com/download/windows' })); on('#phPair', () => call({ pair: true })); on('#phOk', () => call({ approve: true })); on('#phNo', () => call({ reject: true }));
-    on('[data-rev]', async b => { if (await askUser('Revoke this phone? It will need to pair again.')) call({ revoke: b.dataset.rev }); });
-    const qr = $('#phQr', pop); if (qr && p.pairing.url) { try { qr.innerHTML = await qrSvg(p.pairing.url); } catch { qr.textContent = 'Could not load the QR maker. Open this on your phone: ' + p.pairing.url; qr.style.color = '#111'; qr.style.fontSize = '12px'; } }
-  }
-  async function call(b) { err = ''; try { st = await (await post('/phone', b)).json(); } catch {} paintBtn(); if (popFor === 'phone') render(); }
-  $('#phBtn').onclick = e => { e.stopPropagation(); if (popFor === 'phone') return closeCtx(); popFor = 'phone'; anchorPop(e.currentTarget); render(); positionPop(); };
-  return { set(p, e) { const wasWaiting = st && st.pairing && st.pairing.state === 'waiting'; st = p; if (e) err = e; paintBtn(); if (popFor === 'phone') render(); if (!wasWaiting && p.pairing && p.pairing.state === 'waiting') toast('A phone wants to pair. Open Phone to approve.'); } };
 })();
 
 function askUser(message,title,accept) {
@@ -1265,7 +1250,7 @@ const Ghost=(()=>{
     ghost.style.lineHeight=style.lineHeight;
     const prefix=document.createElement('span');
     prefix.textContent=ta.value;prefix.style.visibility='hidden';
-    ghost.replaceChildren(prefix,document.createTextNode(rest));
+    const words=document.createElement('i');words.textContent=(ta.value?'':'Suggestion: ')+rest;ghost.replaceChildren(prefix,words);
     ghost.scrollTop=ta.scrollTop;ghost.scrollLeft=ta.scrollLeft;
     hint.title='Tab to insert · Esc to dismiss';
   }
@@ -1651,7 +1636,7 @@ function connect() {
     if (d.t === 'snapshot' && d.ui) { if (uiSeen && uiSeen !== d.ui) softReload(); uiSeen = d.ui; }
     switch (d.t) {
       case 'style': applyStyle(d.version);break;
-      case 'snapshot': { applyStyle(d.style); const first = !TOKEN, prev = S, changed = FILE_BASE !== d.fileBase; TOKEN = d.token; DESKTOP=d.desktop||''; /* Before anything paints: painting already sends requests. */ pageReady(); preferredName=d.displayName||"";window.refreshHomeIdentity?.();window.paintMe?.(); if(first&&d.displayName===null)addEventListener('load',()=>showWelcome(true),{once:true}),document.readyState==='complete'&&setTimeout(()=>showWelcome(true),0); FILE_BASE = d.fileBase; if(first||changed)window.TandemSurface?.connect(); approvals.restore(d.approvals||[]); commandOutput=new Map(Object.entries(d.outputs||{})); setTimeout(() => Ghost.all(d.suggestions)); Mem.load(); if (d.discord) Disc.set(d.discord); if (d.phone) Phone.set(d.phone); setTimeout(() => { GH.load(); if (tab === 'display') Display.render(); if(first) restoreScroll(); }, 60); reportVis(); S = { agents: d.agents, hist: d.hist, files: d.files, models: d.models, root: d.root, appFolder: d.appFolder || '', defaults: d.defaults || {} };
+      case 'snapshot': { applyStyle(d.style); const first = !TOKEN, prev = S, changed = FILE_BASE !== d.fileBase; TOKEN = d.token; DESKTOP=d.desktop||''; /* Before anything paints: painting already sends requests. */ pageReady(); preferredName=d.displayName||"";window.refreshHomeIdentity?.();window.paintMe?.(); if(first&&d.displayName===null)addEventListener('load',()=>showWelcome(true),{once:true}),document.readyState==='complete'&&setTimeout(()=>showWelcome(true),0); FILE_BASE = d.fileBase; if(first||changed)window.TandemSurface?.connect(); approvals.restore(d.approvals||[]); commandOutput=new Map(Object.entries(d.outputs||{})); setTimeout(() => Ghost.all(d.suggestions)); Mem.load(); if (d.discord) Disc.set(d.discord); setTimeout(() => { GH.load(); if (tab === 'display') Display.render(); if(first) restoreScroll(); }, 60); reportVis(); S = { agents: d.agents, hist: d.hist, files: d.files, models: d.models, root: d.root, appFolder: d.appFolder || '', defaults: d.defaults || {} };
         for (const k of ['codex','claude']) renderAgent(k);
         if(first || JSON.stringify(prev.hist.commands)!==JSON.stringify(S.hist.commands)) renderCmds();
         renderFiles(first || changed || JSON.stringify(prev.files)!==JSON.stringify(S.files) ? null : 'status'); break; }
@@ -1672,7 +1657,6 @@ function connect() {
       case 'dismiss': approvals.remove(d.key);break;
       case 'output': setOutput(d.id,d.text);break;
       case 'reload': softReload(); break;
-      case 'phone': Phone.set(d.phone, d.error); break;
       case 'discord': Disc.set(d.discord); break;
       case 'memory': Mem.set(d, true); break;
       case 'learned': window.tandemLearned?.changed(); break;
@@ -1684,8 +1668,11 @@ function connect() {
     }
     window.dispatchEvent(new CustomEvent('tandem',{detail:d}));
   };
-  es.onerror = () => { saveScroll(); $('#status').textContent = 'Reconnecting to Tandem...'; };
-  es.onopen = () => { if (reloadWanted) softReload(); else $('#updNote').hidden = true; };
+  // A short restart is normal, so the banner waits a moment. Messages stay in the box while it shows.
+  let lost = 0;
+  const banner = on => { clearTimeout(lost); lost = 0; if (!on) { window.tandemOffline = false; $('#offline')?.remove(); return; } lost = setTimeout(() => { window.tandemOffline = true; if ($('#offline')) return; const d = document.createElement('div'); d.id = 'offline'; d.setAttribute('role', 'alert'); d.innerHTML = '<b>Tandem lost its connection.</b> <span>It keeps trying. New messages stay in the box until it is back. If this does not go away, close Tandem and open it again.</span>'; document.body.append(d); }, 2500); };
+  es.onerror = () => { saveScroll(); $('#status').textContent = 'Reconnecting to Tandem...'; if (!lost && !window.tandemOffline) banner(true); };
+  es.onopen = () => { banner(false); if (reloadWanted) softReload(); else $('#updNote').hidden = true; };
 }
 connect();
 // The copy itself. Chats are saved elsewhere, and speeds are measured again.
@@ -1723,7 +1710,7 @@ addEventListener('keydown', e => { if (e.key === 'F5' || (e.ctrlKey && e.key.toL
 
 // Tell the server when the board is minimised or hidden, so the always-on-top pop-up can show.
 const viewId = Math.random().toString(36).slice(2);
-const reportVis = () => TOKEN && post('/vis', { id: viewId, wallpaper:window.TandemSurface?.stats, visible: localStorage.tandemGame !== 'on' && (typeof hostVisible === 'boolean' ? hostVisible : true) && document.visibilityState === 'visible' });
+const reportVis = () => TOKEN && post('/vis', { id: viewId, wallpaper:window.TandemSurface?.stats, visible: localStorage.tandemGame !== 'on' && (typeof hostVisible === 'boolean' ? hostVisible : true) && document.visibilityState === 'visible' }).catch(() => {});
 document.addEventListener('visibilitychange', reportVis); setInterval(reportVis, 8000);
 addEventListener('pagehide', () => post('/vis', { id: viewId, closing: true }, { keepalive: true }));
 
@@ -1853,7 +1840,7 @@ addEventListener('blur', () => document.documentElement.classList.add('unfocused
 <script src="/team-view.js"></script>
 <link rel="stylesheet" href="/team-dialog.css">
 <script src="/team-dialog.js"></script>
-<link rel="stylesheet" href="/ai.css"><script src="/ai.js"></script><script src="/profiles.js"></script><script src="/connect.js"></script><link rel="stylesheet" href="/versions.css"><script src="/versions.js"></script><script src="/guide.js"></script><script src="/tabs.js"></script>
+<link rel="stylesheet" href="/ai.css"><script src="/ai.js"></script><script src="/profiles.js"></script><script src="/connect.js"></script><script src="/phone.js"></script><link rel="stylesheet" href="/versions.css"><script src="/versions.js"></script><script src="/guide.js"></script><script src="/tabs.js"></script>
 <link rel="stylesheet" href="/usage.css"><script src="/usage.js"></script><script src="/home-hexes.js"></script>
 <script src="/spelling.js"></script>
 <link rel="stylesheet" href="/asks.css">
@@ -1884,11 +1871,11 @@ html:not(.live) #app :is(#logDock){background:#101011;border:1px solid #252528;b
 dlg.setAttribute('aria-label','Profile and settings');
  dlg.innerHTML='<aside><button type="button" class="pfMe" data-view="stats"><span class="pfFace" aria-hidden="true"></span><span><b></b><small></small></span></button><nav aria-label="Profile">'+
    [['You',[['stats','Activity','<path d="M3 13V8M8 13V3M13 13V6"/>'],['photo','Picture and banner','<circle cx="8" cy="6" r="2.6"/><path d="M3 13.500c.7-2.700 2.600-4 5-4s4.300 1.300 5 4"/>'],['projects','Projects','<path d="M1.800 3.500h4.400l1.500 1.800h6.500v7.700H1.800z"/>']]],
-    ['Appearance',[['colors','Accent and colors','<path d="M8 2.200S3.500 7 3.500 9.800a4.500 4.500 0 0 0 9 0C12.500 7 8 2.200 8 2.200z"/>'],['fonts','Fonts','<path d="M3 13 7.200 3h1.600L13 13M4.700 9.300h6.600"/>'],['style','Wallpaper and cursor','<path d="M2 3h12v10H2zM2 11l3.500-3.500L8 10l2-2 4 4"/>']]],
+    ['Appearance',[['colors','Accent and colors','<path d="M8 2.200S3.500 7 3.500 9.800a4.500 4.500 0 0 0 9 0C12.500 7 8 2.200 8 2.200z"/>'],['fonts','Fonts','<path d="M3 13 7.200 3h1.600L13 13M4.700 9.300h6.600"/>'],['style','Background and cursor','<path d="M2 3h12v10H2zM2 11l3.500-3.500L8 10l2-2 4 4"/>']]],
     ['App settings',[['mini','Corner window','<path d="M2 3h12v10H2zM8.500 8.500h4v3h-4z"/>'],['browser','Browser','<circle cx="8" cy="8" r="5.600"/><path d="M2.400 8h11.200M8 2.400c3 3.400 3 7.800 0 11.200M8 2.400c-3 3.400-3 7.800 0 11.200"/>']]]]
    .map(([t,l])=>'<h4>'+t+'</h4>'+l.map(([k,n,d])=>'<button type="button" title="'+n+'" data-view="'+k+'"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>'+n+'</button>').join('')).join('')+
    '</nav></aside><section class="pfBody"><header><div><h2></h2><p></p></div><button type="button" data-close aria-label="Close profile" title="Close"><svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></header><main tabindex="-1"></main></section>';
- const TITLES={stats:['Activity','Your chats and model usage.'],photo:['Picture and banner','Shown in Tandem only. Saved on this PC.'],projects:['Projects','Organize chats by project name without moving any files.'],colors:['Accent and colors','Color changes apply immediately.'],fonts:['Fonts','Preview and choose fonts for messages and code. Changes apply immediately.'],style:['Wallpaper and cursor','Customize the background and pointer on this PC.'],mini:['Corner window','Choose what appears when you minimize Tandem.'],browser:['Browser','Choose where links from Tandem open.']};
+ const TITLES={stats:['Activity','Your chats and model usage.'],photo:['Picture and banner','Shown in Tandem only. Saved on this PC.'],projects:['Projects','Organize chats by project name without moving any files.'],colors:['Accent and colors','Color changes apply immediately.'],fonts:['Fonts','Preview and choose fonts for messages and code. Changes apply immediately.'],style:['Background and cursor','Use your own picture behind Tandem, and change the pointer. Moving wallpapers are under Theme.'],mini:['Corner window','Choose what appears when you minimize Tandem.'],browser:['Browser','Choose where links from Tandem open.']};
  const main=dlg.querySelector('main'),el=(p,t,s='')=>{const n=document.createElement(t);n.textContent=s;p.append(n);return n};
  const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}};
  const projects=read('chatProjects',{}),prefs=read('personalStyle',{});
@@ -1996,7 +1983,7 @@ dlg.setAttribute('aria-label','Profile and settings');
    const hero=el(parent,'div');hero.className='pfIdentity';if(hasBanner)hero.classList.add('hasBanner');
    if(hasBanner)el(hero,'div').className='pfBanner';
    const avatar=el(hero,'div');avatar.className='pfAvatar';
-   avatar.textContent=name.trim().split(/\s+/).slice(0,2).map(w=>Array.from(w)[0]).join('').toUpperCase();
+   avatar.textContent=window.meInitials?.()||'?';
    el(hero,'h2',name);if(handle)el(hero,'span','@'+handle);
    return hero;
  }
@@ -2499,7 +2486,7 @@ dlg.setAttribute('aria-label','Profile and settings');
    const id=++ticket;main.replaceChildren();dlg.dataset.view=view;main.scrollTop=0;
    for(const b of dlg.querySelectorAll('nav button'))b.dataset.view===view?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
    const [title,note]=TITLES[view]||['',''];dlg.querySelector('.pfBody h2').textContent=title;dlg.querySelector('.pfBody header p').textContent=note;
-   const me=dlg.querySelector('.pfMe'),name=preferredName||'Your profile';me.querySelector('.pfFace').textContent=name.trim().split(/\s+/).slice(0,2).map(w=>Array.from(w)[0]).join('').toUpperCase();me.querySelector('b').textContent=name;me.querySelector('small').textContent=prefs.handle?'@'+prefs.handle:'Saved on this PC';
+   const me=dlg.querySelector('.pfMe'),name=preferredName||'Your profile';me.querySelector('.pfFace').textContent=window.meInitials?.()||'?';me.querySelector('b').textContent=name;me.querySelector('small').textContent=prefs.handle?'@'+prefs.handle:'Saved on this PC';
    main.classList.remove('in');void main.offsetWidth;main.classList.add('in');
    if(view==='stats')main.innerHTML='<div class="pfWait"></div><div class="pfWait short"></div><div class="pfWait"></div>';
    if(!dlg.open){dlg.tabIndex=-1;dlg.showModal();dlg.focus({preventScroll:true})} // Focus the window, not its first button.

@@ -2,10 +2,10 @@
 import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {randomBytes} from 'node:crypto';
 import {place} from './names.mjs';
 import {RISKY} from './allow.mjs';
-const FILES=['state.json','history.json','history-meta.json','learned.json','profiles.json','allow-rules.json','activity.json','kept.json'],DIRS=['chats','local-chats','memory','skills','kept-pictures'],NAME=/^(Tandem|Orbitry) backup [\d-]+ [\d.]+\.zip$/;
+const FILES=['state.json','history.json','history-meta.json','learned.json','profiles.json','allow-rules.json','activity.json','kept.json'],DIRS=['chats','local-chats','memory','skills','kept-pictures'],NAME=/^(Tandem|Orbitry) backup [\d-]+ [\d.]+(?: auto)?\.zip$/;
 const readJson=(f,d)=>{try{return JSON.parse(fs.readFileSync(f,'utf8'))}catch{return d}};
 function size(p){let n=0;try{const s=fs.lstatSync(p);if(s.isSymbolicLink())return 0;if(s.isFile())return s.size;for(const f of fs.readdirSync(p))n+=size(path.join(p,f))}catch{}return n}
-export function createCare({here,spawn,ckpt,chatLog,every,flush=()=>{},wallInUse=()=>[],docs=path.join(os.homedir(),'Documents')}){
+export function createCare({here,store:kept={chats:path.join(here,'chats'),local:path.join(here,'local-chats')},spawn,ckpt,chatLog,every,flush=()=>{},wallInUse=()=>[],docs=path.join(os.homedir(),'Documents')}){
   const file=path.join(here,'safety.json'),store=place(docs,'Tandem backups'),cks=path.join(here,'checkpoints');
   const run=(exe,args)=>new Promise(ok=>{let err='',p;try{p=spawn(exe,args,{windowsHide:true})}catch(e){return ok({code:-1,err:e.message})}p.stderr?.on('data',d=>err=(err+d).slice(-400));p.on('error',e=>ok({code:-1,err:e.message}));p.on('close',code=>ok({code,err}))});
   // Before a risky command runs without a question, the project's files are saved so it can be undone.
@@ -33,11 +33,12 @@ export function createCare({here,spawn,ckpt,chatLog,every,flush=()=>{},wallInUse
       flush();const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'tandem-backup-'));
       try{
         for(const f of FILES)if(fs.existsSync(path.join(here,f)))fs.copyFileSync(path.join(here,f),path.join(tmp,f));
-        for(const d of DIRS)if(fs.existsSync(path.join(here,d)))fs.cpSync(path.join(here,d),path.join(tmp,d),{recursive:true});
+        const at=d=>d==='chats'?kept.chats:d==='local-chats'?kept.local:path.join(here,d);
+        for(const d of DIRS)if(fs.existsSync(at(d)))fs.cpSync(at(d),path.join(tmp,d),{recursive:true,filter:p=>d!=='chats'||path.resolve(p)!==path.resolve(kept.local)});
         fs.writeFileSync(path.join(tmp,'settings.json'),JSON.stringify(Object.fromEntries(Object.entries(b.settings||{}).filter(([k,v])=>/^(tandem|cx)/.test(k)&&typeof v==='string'&&v.length<2e6))));
         const d=new Date(),p=n=>String(n).padStart(2,'0'),base=`Tandem backup ${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}`;let name,to;
         // Two backups in one second get two files.
-        fs.mkdirSync(store,{recursive:true});for(let i=1;;i++){name=base+(i>1?'.'+i:'')+'.zip';to=path.join(store,name);try{fs.writeFileSync(to,'',{flag:'wx'});break}catch(e){if(e.code!=='EEXIST'||i>50)throw e}}
+        fs.mkdirSync(store,{recursive:true});for(let i=1;;i++){name=base+(i>1?'.'+i:'')+(b.auto?' auto':'')+'.zip';to=path.join(store,name);try{fs.writeFileSync(to,'',{flag:'wx'});break}catch(e){if(e.code!=='EEXIST'||i>50)throw e}}
         const r=await run(path.join(process.env.SystemRoot||'C:/Windows','System32','tar.exe'),['-a','-c','-f',to,'-C',tmp,...fs.readdirSync(tmp)]);
         if(r.code!==0){fs.rmSync(to,{force:true});return {error:'Could not make the backup. '+r.err.slice(0,200)}}
         return {ok:true,name,folder:store,size:fs.statSync(to).size};
@@ -54,11 +55,17 @@ export function createCare({here,spawn,ckpt,chatLog,every,flush=()=>{},wallInUse
         return {ok:true,chats:n,left,settings:readJson(path.join(tmp,'settings.json'),{})};
       }finally{fs.rmSync(tmp,{recursive:true,force:true})}
     },
-    space(){const old=oldCopies();return {all:size(cks),chats:size(path.join(here,'chats')),pictures:size(path.join(here,'attachment-cache')),wallpapers:size(path.join(here,'wall-cache')),idleWall:sum(idleWall()),oldBrowser:sum(oldBrowser()),old}},
+    space(){const old=oldCopies();return {all:size(cks),chats:size(kept.chats),pictures:size(path.join(here,'attachment-cache')),wallpapers:size(path.join(here,'wall-cache')),idleWall:sum(idleWall()),oldBrowser:sum(oldBrowser()),old}},
     clean(b){const l=b.what==='wall'?idleWall():b.what==='browser'?oldBrowser():[];let n=0,stuck=0;for(const f of l){const s=sum([f]);try{fs.rmSync(f,{recursive:true,force:true});n+=s}catch{stuck++}}return stuck&&!n?{error:'Windows is still using it. Try again after a restart.'}:{ok:true,freed:n}},
     clear(b){let n=0;for(const x of oldCopies())if(Array.isArray(b.ids)&&b.ids.includes(x.id)){fs.rmSync(path.join(cks,x.id),{recursive:true,force:true});n+=x.size}return {ok:true,freed:n}},
     health(){let free=null;try{const s=fs.statfsSync(here);free=s.bavail*s.bsize}catch{}return {free,error:errors(),version:readJson(path.join(here,'version.json'),{}).version,windows:os.release(),memory:Math.round(process.memoryUsage().rss/1048576)}},
     news:()=>({version:readJson(path.join(here,'version.json'),{}).version,...readJson(path.join(here,'whatsnew.json'),{items:[]})})
   };
-  return {guard,async handle(b){if(!Object.hasOwn(act,b.action))return {error:'Unknown action.'};try{return await act[b.action](b)}catch(e){return {error:e.message}}}};
+  // Once a day when a chat changed. Only the last three stay, so they do not fill the disk. Backups you make yourself are never removed.
+  async function daily(){
+    const mine=()=>act.backups().list.filter(x=>/ auto\.zip$/.test(x.name)),last=mine()[0]?.time||0;if(Date.now()-last<20*3600000)return;
+    const newest=Math.max(0,...[kept.chats,kept.local].flatMap(d=>{try{return fs.readdirSync(d).filter(f=>f.endsWith('.json')).map(f=>fs.statSync(path.join(d,f)).mtimeMs)}catch{return []}}));if(newest<=last)return;
+    const r=await act.backup({auto:true});if(r.ok)for(const x of mine().slice(3))fs.rmSync(path.join(store,x.name),{force:true});return r;
+  }
+  return {guard,daily,async handle(b){if(!Object.hasOwn(act,b.action))return {error:'Unknown action.'};try{return await act[b.action](b)}catch(e){return {error:e.message}}}};
 }

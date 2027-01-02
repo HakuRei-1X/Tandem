@@ -460,7 +460,7 @@ dialog.tandemKeys{width:min(450px,92vw);max-height:90vh;overflow:auto}
 
 #app .panel:is(.side,.agent){border-radius:var(--r-lg,6px)}
 #app .top .kbd,#app .brand .sub{display:none}
-.atHome #todoBox,.atHome #app :is(#spaces,#viewTabs,#railBtn,#dockBtn,#ghBtn,#phBtn,#dcBtn){display:none!important}
+.atHome #todoBox,.atHome #app :is(#spaces,#viewTabs,#railBtn,#dockBtn,#ghBtn,#dcBtn){display:none!important}
 .atHome #status{visibility:hidden}
 
 
@@ -780,3 +780,16 @@ html.atHome.homeWall.live #tHome .homeCredit{color:#a0a0a8}
   html #tHome .homeMain nav>button[data-go]{grid-column:auto;flex-direction:column;align-items:flex-start;justify-content:space-between;height:128px;gap:0;padding:18px}
   #tHome .homeMain nav>button kbd{position:absolute;right:16px;top:18px;margin:0}
 }
+
+/* The side panel: the main tabs first, the others behind More. A tab with news or the open one always shows. */
+#app #logDock .tabs.tabs{position:relative;display:flex;flex-wrap:wrap;gap:2px;padding:5px 32px 5px 6px}
+#app #logDock .tabs.tabs .tab{flex:0 1 auto;min-height:28px;padding:1px 9px}
+#app #logDock .tabs.tabs #foldLog{position:absolute;top:6px;right:6px}
+#app #logDock .tabs:not(.all)>.tab.rare:not(.on):not(:has(.badge:not([hidden]))){display:none}
+#moreTabs{min-height:28px;padding:1px 9px;border:0;border-radius:var(--r,4px);background:none;color:var(--dim);font:500 12px var(--sans);cursor:pointer}#moreTabs:hover{color:var(--fg);background:#ffffff0d}
+/* Small buttons stay easy to hit. */
+#tabPage .cxMsg .xMeta button:not(.cxStopOne){min-width:24px;min-height:24px}
+/* On a very wide screen the message box stays near the text. */
+@media(min-width:1900px){#app #tabPage:not(.split) .cxComposer{max-width:1100px;margin-inline:auto}}
+#offline{position:fixed;z-index:99999;top:44px;left:50%;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:min(680px,94vw);padding:10px 16px;border:1px solid #e2b45c;border-radius:var(--r,4px);background:#2a2214;color:#f6ead2;font:14px/1.45 var(--sans);box-shadow:0 8px 30px #000a}
+.lcMore{border-top:1px solid var(--line2);margin-top:6px}.lcMore>summary{padding:12px 0;cursor:pointer;font-weight:600}

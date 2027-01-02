@@ -67,7 +67,7 @@ const real=p=>{for(let d=p,rest='';;){try{return path.join(fs.realpathSync.nativ
 // The words after studio.mjs.
 export function fits(w,cwd){
   if(w.includes('--replace'))return false;if(!w.length||w.length===1&&/^(video|blender|page)$/.test(w[0]))return true;
-  if(!(w[0]==='video'&&/^(info|watch|words|cut|silence|join|shrink|subtitles|burn|pace)$/.test(w[1])||w[0]==='page'&&/^(look|film|picture|pdf)$/.test(w[1])||w[0]==='blender'&&/^(look|render|export)$/.test(w[1])))return false;
+  if(!(w[0]==='video'&&/^(info|watch|words|cut|silence|join|patch|shrink|subtitles|burn|pace)$/.test(w[1])||w[0]==='page'&&/^(look|film|picture|pdf)$/.test(w[1])||w[0]==='blender'&&/^(look|render|export)$/.test(w[1])))return false;
   const ok=[cwd,path.join(os.tmpdir(),'tandem-work')].map(d=>real(path.resolve(d)));
   return w.slice(2).every(x=>{if(/^--[a-z]+$/.test(x))return true;if(/^[\\/]{2}/.test(x)||x.startsWith('-'))return false;const p=real(path.resolve(cwd,drive(x)));return ok.some(d=>p===d||p.startsWith(d.endsWith(path.sep)?d:d+path.sep))});
 }

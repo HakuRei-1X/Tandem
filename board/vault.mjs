@@ -1,6 +1,11 @@
 // Library: every file the agents made or changed, and every file the user sent, gathered from chat history.
 import fs from 'node:fs';
 import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const HERE=path.dirname(fileURLToPath(import.meta.url));
+// Where a picture from a chat is kept: by its own number in new chats.
+const picture=(ref,id,chats)=>{const p=/^[a-f0-9]{64}$/.test(ref||'')&&/^[\w-]{1,80}$/.test(id||'')?path.join(chats,'pictures',id,ref+'.jpg'):'';return p&&fs.existsSync(p)?p:''};
 
 const KINDS={'.png':'image','.jpg':'image','.jpeg':'image','.gif':'image','.webp':'image','.bmp':'image','.svg':'image',
   '.mp4':'video','.webm':'video','.mov':'video','.mp3':'audio','.wav':'audio','.ogg':'audio',
@@ -11,8 +16,8 @@ const isPath=p=>typeof p==='string'&&/^[a-z]:[\\/]/i.test(p)&&p.length<400;
 
 const AGENT={codex:{provider:'codex',model:'codex',label:'Codex'},claude:{provider:'claude',model:'claude',label:'Claude'}};
 const say=t=>{const s=String(t||'').split('Attached local files (paths only):')[0].replace(/\s+/g,' ').trim();return s.length>70?s.slice(0,68).trimEnd()+'…':s};
-export function library(hist,showFile,chats=[]){
-  const items=new Map();
+export function library(hist,showFile,chats=[],dir=HERE,kept=path.join(dir,'chats')){
+  const items=new Map(),lost=[];
   function add(p,origin,by,time,created,chat,caption){
     if(!isPath(p))return;
     p=path.normalize(p);const id=p.toLowerCase();
@@ -44,11 +49,17 @@ export function library(hist,showFile,chats=[]){
   }
   for(const c of chats)for(const m of c.msgs){
     if(m.who==='you'){
-      for(const s of m.shots||[])add(s.full,'user',null,m.time,false,c.name,say(m.text));
+      for(const s of m.shots||[]){const p=s.full||picture(s.ref,c.id,kept);if(p)add(p,'user',null,m.time,false,c.name,say(m.text));else lost.push({m,c})}
       const block=String(m.prompt||m.text||'').split('Attached local files (paths only):\n')[1];
       if(block)for(const line of block.split('\n')){try{add(JSON.parse(line),'user',null,m.time,false,c.name)}catch{}}
     }else for(const f of m.files||[])add(isPath(f.path)?f.path:path.join(m.cwd||c.cwd||'',f.path||''),'ai',{provider:m.provider||'',model:m.model||'',label:m.label||'AI'},m.time,!f.del&&f.add>0,c.name);
   }
   try{for(const line of fs.readFileSync(showFile,'utf8').split(/\r?\n/)){const p=line.trim().replace(/^["']|["']$/g,'');if(isPath(p))try{add(p,'ai',null,fs.statSync(p).mtimeMs,true)}catch{}}}catch{}
-  return [...items.values()].sort((a,b)=>b.time-a.time).slice(0,1500);
+  // Older chats kept only a small preview. The copy the model got was written within two minutes of the message.
+  if(lost.length)try{
+    const cache=path.join(dir,'attachment-cache'),files=fs.readdirSync(cache).filter(n=>/^[a-f0-9]{64}\.jpg$/.test(n)).map(n=>({p:path.join(cache,n),at:fs.statSync(path.join(cache,n)).mtimeMs})).filter(f=>!items.has(path.normalize(f.p).toLowerCase())).sort((a,b)=>a.at-b.at);
+    for(const {m,c} of lost.sort((a,b)=>a.m.time-b.m.time)){const i=files.findIndex(f=>f.at>=m.time-5000&&f.at<=m.time+120000);if(i>=0)add(files.splice(i,1)[0].p,'user',null,m.time,false,c.name,say(m.text))}
+  }catch{}
+  // The limit counts only files made by AI, so they never push out what you sent.
+  const all=[...items.values()].sort((a,b)=>b.time-a.time);let n=0;return all.filter(i=>i.origin==='user'||n++<1500);
 }

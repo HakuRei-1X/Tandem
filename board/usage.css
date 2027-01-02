@@ -52,4 +52,11 @@
 .ugSwap .ugFind{width:100%;min-width:0;background:transparent;color:inherit;border:1px solid var(--line2);padding:9px;border-radius:var(--r,4px)}
 .ugSwap .ugStatus{color:var(--fg);font-weight:600}
 .ugSwap .plBar{justify-content:flex-end}
+.ugSwap .ugManual,.ugSwap .ugMissing{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.ugSwap .ugManual .btn{flex:none;white-space:nowrap}
+.ugSwap .ugManual select{min-width:0;color-scheme:inherit}
+.ugSwap .ugManual b,.ugSwap .ugMissing{overflow-wrap:anywhere;min-width:0}
+.ugSwap .ugWhy summary{cursor:pointer;font-size:13px;padding:6px 0}
+.ugSwap .ugMissing{padding:7px 6px;border-bottom:1px solid var(--line2);font-size:13px}
+.ugSwap .ugMissing small{font-size:12px;color:var(--mut);text-align:right}
 .ugSwap button[data-save=hot]{min-width:90px;justify-content:center;text-align:center}

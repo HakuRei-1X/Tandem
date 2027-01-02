@@ -286,7 +286,7 @@ class Setup {
  static int Uninstall(string dir,bool deleteData){
   if(!File.Exists(Path.Combine(dir,"Tandem.exe"))&&!File.Exists(Path.Combine(dir,Manifest))) throw new IOException("Tandem is not installed in "+dir);
   if(!silent){
-   var r=Ask("Remove Tandem?\n\nIf you keep your chats and settings, a later install picks them up. \"Remove everything\" deletes them for good. Your projects and downloaded local models stay.\n\n"+dir,"Cancel","Remove everything","Remove, keep my chats");
+   var r=Ask("Remove Tandem?\n\nIf you keep your chats and settings, a later install picks them up. \"Remove everything\" deletes the settings for good. Your chats and backups in Documents, your projects and downloaded local models stay.\n\n"+dir,"Cancel","Remove everything","Remove, keep my chats");
    if(r=="Cancel"){ Record("Uninstall cancelled"); return 1; }
    deleteData=r=="Remove everything";
   }
@@ -322,7 +322,7 @@ class Setup {
   Record("Uninstalled"+(deleteData?" with data":", data kept"));
   // This program cannot delete itself while running: a hidden cmd finishes after it exits.
   string selfIn=self.StartsWith(root,StringComparison.OrdinalIgnoreCase)?"del /f /q \""+self+"\" & ":"";
-  if(!silent) Ask("Tandem was removed."+(deleteData?left?"\n\nFiles that are not Tandem's are still in\n"+dir:"":"\n\nYour chats and settings are still in\n"+dir),"OK");
+  if(!silent) Ask("Tandem was removed."+(deleteData?left?"\n\nFiles that are not Tandem's are still in\n"+dir:"":"\n\nYour settings are still in\n"+dir+"\n\nYour chats are in Documents, in the folder \"Tandem chats\"."),"OK");
   Process.Start(new ProcessStartInfo("cmd.exe","/c ping -n 3 127.0.0.1 >nul & "+selfIn+"rmdir \""+dir.TrimEnd('\\')+"\" 2>nul"){CreateNoWindow=true,UseShellExecute=false,WindowStyle=ProcessWindowStyle.Hidden});
   return 0;
  }

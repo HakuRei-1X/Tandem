@@ -254,8 +254,8 @@ export async function localChat(b,res,json,notes='',nameHint=''){
       return json({error:'Use a local address such as http://127.0.0.1:1234/v1.'},400);
     const list=b.action==='models',discover=list&&b.discoverOnly===true;
     if(!list&&(!b.model||typeof b.model!=='string'||b.model.length>300||!Array.isArray(b.messages)||!b.messages.length||
-       b.messages.length>20||b.messages.some(m=>!['user','assistant'].includes(m.role)||typeof m.content!=='string')||
-       JSON.stringify(b.messages).length>100000))return json({error:'Shorten the message or start a new chat.'},400);
+       b.messages.length>1000||b.messages.some(m=>!['user','assistant'].includes(m.role)||typeof m.content!=='string')||
+       JSON.stringify(b.messages).length>2000000))return json({error:'Shorten the message or start a new chat.'},400);
     const headers={'content-type':'application/json'};
     if(b.key)headers.authorization='Bearer '+b.key;
     const spec=managed()&&!b.key&&models.find(m=>m.origin===url.origin&&(m.id===b.model||(list&&!b.model&&b.startQwen===true)));
@@ -294,7 +294,7 @@ export async function localChat(b,res,json,notes='',nameHint=''){
     });
     if(body)body.stream_options={include_usage:true};
     if(!list&&b.images?.length){
-      if(!Array.isArray(b.images)||b.images.length>4||b.images.some(x=>typeof x!=='string'||x.length>4000000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(x)))return json({error:'Invalid image attachment.'},400);
+      if(!Array.isArray(b.images)||b.images.length>10||b.images.some(x=>typeof x!=='string'||x.length>5500000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(x)))return json({error:'Invalid image attachment.'},400);
       if(spec&&!spec.endpoint)return json({error:'This built-in model is text only. Connect a vision model or remove the images.'},400);
       const last=body.messages.at(-1);
       last.content=[{type:'text',text:last.content},...b.images.map(url=>({type:'image_url',image_url:{url}}))];
@@ -325,11 +325,22 @@ export async function localChat(b,res,json,notes='',nameHint=''){
       await r.body?.cancel();delete body.stream_options;delete payload.stream_options;
       r=await request(payload);
     }
-    if(!r.ok&&b.images?.length&&[400,422,415].includes(r.status))return json({error:'Engine rejected images. Select a vision model with image support.'},502);
-    if(!r.ok&&enabled&&[400,422].includes(r.status))return json({error:"Check tool support or switch off local tools."},502);
+    let why='';
+    if(!r.ok){
+      const raw=(await r.text().catch(()=>'')).slice(0,20000);
+      try{const d=JSON.parse(raw),e=d?.error??d;why=typeof e==='string'?e:e?.message||d?.message||d?.detail||''}catch{why=/^\s*</.test(raw)?'':raw}
+      why=(typeof why==='string'?why:JSON.stringify(why)).replace(/\s+/g,' ').trim();if(b.key)why=why.replaceAll(String(b.key),'[key]');
+      why=why?' It said: '+why.slice(0,300):'';
+    }
+    if(!r.ok&&b.images?.length&&[400,422,415].includes(r.status))return json({error:'Engine rejected images. Select a vision model with image support.'+why},502);
+    if(!r.ok&&enabled&&[400,422].includes(r.status))return json({error:"The model server refused this message. Check tool support or switch off local tools."+why},502);
     if(list&&r.status===404)return json({error:'This engine does not expose /v1/models. Check the port or enter its model ID manually.'},502);
-    if([401,403].includes(r.status))return json({error:'The server rejected access. Check whether your engine requires an API key.'},502);
-    if(!r.ok)return json({error:'Local server returned '+r.status+'. Check your model and API key.'},502);
+    if([401,403].includes(r.status))return json({error:'The server rejected access. Check whether your engine requires an API key.'+why},502);
+    if(!r.ok)return json({error:(r.status===429?'The model server has too many requests right now (429). Wait a moment, then send it again.'
+      :r.status===503?'The model server is not ready (503). It may still be loading the model. Try again in a moment.'
+      :r.status>=500?'The model server had a problem ('+r.status+'). Your message is fine. Check the server, then try again.'
+      :r.status===404?'The model server does not have this model or address (404). Choose the model again in Local models.'
+      :'The model server refused this message ('+r.status+').')+why},502);
     if(list){
       const result=await r.json().catch(()=>null);
       if(!Array.isArray(result?.data))return json({error:'This address did not return an OpenAI-compatible model list. Check the API port.'},502);

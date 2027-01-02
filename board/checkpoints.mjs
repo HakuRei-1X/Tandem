@@ -127,7 +127,7 @@ async function alsoSave(cwd, hash, undo) {
 // Resolves to {ok, undo, error}; undo is a snapshot taken just before, so the rewind itself can be undone.
 export const restore = (cwd, hash) => queued(cwd, async () => {
   if (!HASH.test(String(hash || ''))) return { ok: false, error: 'No checkpoint for that message.' };
-  if (!ready(cwd)) return { ok: false, error: 'Checkpoints are off for this folder (' + (skip.get(cwd) || 'missing') + ').' };
+  if (!ready(cwd)) return { ok: false, error: 'There is no Undo for this folder: ' + (WHY[skip.get(cwd)] || 'it is missing') + '.' };
   if ((await git(cwd, ['cat-file', '-e', hash + '^{commit}'])).code !== 0) return { ok: false, error: 'That checkpoint no longer exists.' };
   let undo; try { undo = await commit(cwd, 'before rewind', true); } catch (e) { return { ok: false, error: 'A file could not be saved first, so nothing was changed. Close the program that uses it, then try again. ' + e.message.slice(0, 200) }; }
   // Files the project leaves out now, but that were part of it at `hash`, would be written over: save them too.
@@ -183,6 +183,9 @@ export async function exportAt(cwd, hash, dir) {
 }
 
 export const why = cwd => skip.get(cwd) || '';
+// Why there is no Undo in this folder, in words, or '' when there is. Asked before a model starts to edit.
+const WHY = { 'folder too broad': 'this is a whole drive or a main folder such as Desktop or Downloads', 'git unavailable': 'Git is not installed on this PC', 'folder too slow to snapshot': 'saving a copy of this folder takes too long' };
+export const noUndo = cwd => !on ? 'rewind checkpoints are off in Permissions' : ready(cwd) ? '' : WHY[skip.get(cwd)] || 'this folder could not be saved';
 
 // Reply badges describe source edits only. Rewind and the project Diff tab keep their full snapshots.
 const generated = /(?:^|\/)(?:node_modules|dist|build|out|target|coverage|__pycache__|\.venv|\.cache|\.next|\.nuxt|\.gradle|\.pytest_cache|test-results|playwright-report|webview-data|PrivateSetup|(?:edge|chrome|chromium)(?:-[^/]*)?\/(?:Default|Profile \d+|ShaderCache)|[^/]*-profile|Default\/(?:Cache|Code Cache|Extensions|Service Worker))(?:\/|$)/i;

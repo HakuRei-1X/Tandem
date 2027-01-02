@@ -24,26 +24,28 @@
   size.observe(bar);
   addEventListener('resize',dock);
   window.redockAsks=dock;
+  window.tandemAsks={answer,list:()=>[...cards.values()].filter(c=>!c.inert).map(c=>({...c.view}))};
   window.dropAsks=chat=>{for(const [key,c] of cards)if(c.sendReply&&c.chat===chat)remove(key)}; // The chat was deleted.
   async function answer(key,body){
     const card=cards.get(key);
-    if(!card||card.inert)return;
-    if(card.sendReply){const f=card.sendReply;remove(key);if(!body.skip)f('My answer: '+body.answers[0]);return}
+    const ended={error:'That question already ended.'};
+    if(!card||card.inert)return ended;
+    if(card.sendReply){const f=card.sendReply;remove(key);if(!body.skip)f('My answer: '+body.answers[0]);return {ok:true}}
     card.inert=true;
     try{
       const reply=await post('/asks',{key,...body});
       const r=await reply.json();
       if(!reply.ok)throw Error();
-      if(!r.ok)toast('That question already ended.');
+      if(!r.ok)toast(ended.error);
       else if(r.outcome==='skipped')toast('Skipped questions from '+NAMES[card.dataset.agent]+'.');
-      remove(key);
-    }catch{card.inert=false;toast('Could not send your response.')}
+      remove(key);return r.ok?{ok:true}:ended;
+    }catch{card.inert=false;toast('Could not send your response.');return {error:'Could not send your response.'}}
   }
   function remove(key){cards.get(key)?.remove();cards.delete(key);dock()}
   function addAsk(v){
     if(cards.has(v.key))return;
     const c=document.createElement('section');c.className='askCard '+v.kind;c.dataset.agent=v.agent;c.dataset.key=v.key;cards.set(v.key,c);
-    c.sendReply=v.send;c.chat=v.chat;c.by=v.model;
+    c.sendReply=v.send;c.chat=v.chat;c.by=v.model;c.view=v;
     const who=`<span class="askWho">${esc(v.model||NAMES[v.agent]||v.agent)}</span>`;
     if(v.kind==='plan'){
       c.innerHTML=`<header>${who}<b>${esc(v.title)}</b><small>wants approval before changing anything</small></header>

@@ -3,6 +3,7 @@
   const btn=$('#usageBtn');
   window.meName=()=>preferredName||'You';
   const initials=()=>(preferredName||'').trim().split(/\s+/).filter(Boolean).slice(0,2).map(w=>Array.from(w)[0]).join('').toUpperCase()||'?';
+  window.meInitials=initials;
   window.paintMe=()=>{
     btn.innerHTML='<span class="meFace" aria-hidden="true"></span><span class="meName"></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m8 2 4 0 .6 2.2 1.8 1 2.2-.5 2 3.4-1.7 1.6v1.2l1.7 1.6-2 3.4-2.2-.5-1.8 1L12 18H8l-.6-1.8-1.8-1-2.2.5-2-3.4 1.7-1.6V9.5L1.4 8l2-3.4 2.2.5 1.8-1Z"/><circle cx="10" cy="10" r="3"/></svg>';
     $('.meFace',btn).textContent=initials();$('.meName',btn).textContent=preferredName||'Profile';
@@ -28,14 +29,14 @@
     const part=(cls,name,list)=>'<div class="'+cls+'" role="group" aria-label="'+name+'">'+list.map(item).join('')+'</div>';
     pop.innerHTML='<div class="meMenu" role="menu" tabindex="-1" aria-label="Profile and settings"><section class="meCard"><header><span class="meFace" aria-hidden="true"></span><span><strong></strong><small></small></span></header>'+
       part('meTiles','Profile',[['name','Name'],['photo','Picture'],['github','GitHub']])+'</section><h4>Appearance</h4>'+
-      part('meTiles','Appearance',[['colors','Colors'],['fonts','Fonts'],['style','Wallpaper']])+'<h4>Settings</h4>'+
+      part('meTiles','Appearance',[['colors','Colors'],['fonts','Fonts'],['style','Background']])+'<h4>Settings</h4>'+
       part('meRows','Settings',[['helpers','Chat helpers'],['keys','Keyboard shortcuts'],['permissions','Permissions'],['memory','Memory'],['browser','Browser'],['mini','Corner window']])+
       part('meFoot','Activity and projects',[['stats','Activity'],['projects','Projects']])+
       part('meFoot','Setup',[['setup','Set up'],['update','Updates']])+'</div>';
     $('.meFace',pop).textContent=initials();$('strong',pop).textContent=preferredName||'Add your name';
     const h=handle();$('header small',pop).textContent=h?'@'+h:'Saved on this PC';
     const note=(k,v)=>{const s=document.createElement('small');s.textContent=v;$('[data-me='+k+']',pop).append(s)},tip=(k,v)=>{$('[data-me='+k+']',pop).title=v};
-    tip('helpers','Notifications, game mode and chat behavior');tip('permissions','File access, commands and token limits');tip('setup','Install or connect models');tip('github',window.photoFrom?.()?'GitHub picture in use':GH.login?'Use the picture of @'+GH.login:'Connect GitHub');tip('photo','Picture and banner');tip('style','Wallpaper and cursor');tip('stats','Activity and usage');note('update',window.tandemVersion?'v'+window.tandemVersion:'');
+    tip('helpers','Notifications, game mode and chat behavior');tip('permissions','File access, commands and token limits');tip('setup','Install or connect models');tip('github',window.photoFrom?.()?'GitHub picture in use':GH.login?'Use the picture of @'+GH.login:'Connect GitHub');tip('photo','Picture and banner');tip('style','Your own background picture, and the cursor');tip('stats','Activity and usage');note('update',window.tandemVersion?'v'+window.tandemVersion:'');
     $('.meMenu',pop).onclick=ev=>{const k=ev.target.closest('[data-me]')?.dataset.me;if(!k)return;closeCtx();
       if(k==='keys')return window.tandemKeys.show();
       if(k==='helpers')return window.tandemPlus.settingsPage();

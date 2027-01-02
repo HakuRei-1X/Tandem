@@ -44,11 +44,12 @@ import { createKids } from './kids.mjs';
 import { claudeArgs, claudeTurn, codexTool, codexTurn, learnClaude } from './providers.mjs';import { noHits } from './shellwords.mjs';
 import {createPlus} from './plus.mjs';
 import {createCare} from './care.mjs';
+import {openStore} from './store.mjs';
 import {createKept} from './kept.mjs';
 import {createProject} from './project.mjs';
 import {createLab} from './lab.mjs';import {createStudio} from './studio-desk.mjs';
 import {createDesk} from './desk.mjs';import {createWork,createShells} from './work.mjs';import {createMcp} from './mcp.mjs';import {createPc,PC_NOTE} from './pc.mjs';
-import {nda} from './nda.mjs';
+import {nda} from './nda.mjs';import {createPhone} from './phone.mjs';
 import {capOf} from './think.mjs';
 import {makesMedia} from './save-media.mjs';
 import {createPlugins} from './plugins.mjs';import {pickNote} from './library.mjs';
@@ -76,12 +77,14 @@ const arg = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i
 const HOME = os.homedir(), CODEX_DIR = codexHome();
 // Programs the user picked by hand in Set up Tandem. The others are found by themselves.
 const TOOLS=path.join(HERE,'tools.json'),picked=()=>{try{return JSON.parse(fs.readFileSync(TOOLS,'utf8'))||{}}catch{return {}}},toolChoice={get(id,all=picked()){const f=all[id];return typeof f==='string'&&path.isAbsolute(f)&&fs.existsSync(f)?f:''},set(id,f){const all=picked();if(f)all[id]=f;else delete all[id];writeAtomic(TOOLS,JSON.stringify(all))}};
-const localHistory=createLocalHistory(path.join(HERE,'local-chats'));
-const chatLog=createChatLog(path.join(HERE,'chats'));
-const recall=createRecall(path.join(HERE,'chats'),{secret:x=>!!nda.find(x)});
+const store=openStore(HERE);
+if(store.error)try{fs.appendFileSync(path.join(HERE,'server-error.txt'),new Date().toISOString()+' Chats stay in the program folder for now: '+store.error+'\n\n')}catch{}
+const localHistory=createLocalHistory(store.local);
+const chatLog=createChatLog(store.chats);
+const recall=createRecall(store.chats,{secret:x=>!!nda.find(x)});
 const team=createTeam(path.join(HERE,'skills')),profiles=createProfiles(path.join(HERE,'profiles.json')),connect=createConnect(path.join(HERE,'connections.json'),dpapi),learned=createLearned(path.join(HERE,'learned.json')),skills=createSkills(path.join(HERE,'skills'));
 // Rust backend (../core). Ported routes go there first and fall back to Node if it is down.
-startCore(HERE,PORT+4,{TANDEM_LOCAL_CHATS:path.join(HERE,'local-chats')});
+startCore(HERE,PORT+4,{TANDEM_LOCAL_CHATS:store.local});
 const localAgent=createAgent(path.join(place(process.env.LOCALAPPDATA||HOME,'Tandem'),'local-agent-'+PORT+'.json'));
 
 // ---------- config ----------
@@ -150,7 +153,9 @@ const omp=createOmp({dir:path.join(HERE,'omp-versions'),choice:f=>f===undefined?
   test:f=>trial(f,{guard:path.join(HERE,'harness-guard.mjs'),env:cliEnv,spawn,kill:p=>{try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}}})});
 setTimeout(()=>omp.auto(),90000).unref();setInterval(()=>omp.auto(),3600000).unref();
 const kept=createKept({here:HERE});
-const care=createCare({here:HERE,spawn,ckpt,every:()=>harness.every(),chatLog:{list:()=>chatLog.list(),handle:b=>chatLog.handle(b)},flush:()=>flushState(),wallInUse:()=>[...wallUsed]});
+const care=createCare({here:HERE,store,spawn,ckpt,every:()=>harness.every(),chatLog:{list:()=>chatLog.list(),handle:b=>chatLog.handle(b)},flush:()=>flushState(),wallInUse:()=>[...wallUsed]});
+// One backup a day by itself.
+if(fs.existsSync(path.join(ROOT,'Tandem.exe')))for(const [f,ms] of [[setTimeout,+process.env.TANDEM_BACKUP_WAIT||180000],[setInterval,3600000]])f(()=>care.daily().catch(()=>{}),ms).unref();
 const project=createProject({here:HERE,spawn,run:(...x)=>run(...x),ckpt,nda,tools:()=>{const c=readCfg();return {claude:c.claude_exe,codex:c.codex_exe}}});
 const studio=createStudio({folder:project.folder,ckpt,spawn});
 const lab=createLab({spawn,run:(...x)=>run(...x),folder:project.folder,browser:project.browser,picture:project.picture,own:()=>PORT});
@@ -444,7 +449,7 @@ function flushState() {
     clearTimeout(saveT);saveT=null;
     const L = hist.codex.length + ',' + hist.claude.length + ',' + hist.commands.length + ',' + (hist.codex.at(-1)?.text?.length||0) + ',' + (hist.claude.at(-1)?.text?.length||0); if (L !== flushState.last) { flushState.last = L; persistHist(); }
     const keep = a => ({ __: 0, draft:a.draft, permission:a.permission==='full'?'ask':a.permission, cwd: a.cwd, prefaced: a.prefaced, model: a.model, effort: a.effort, usage: a.usage, ctx: a.ctx, autoCompact: a.autoCompact, carry: a.carry, chatOnly: !!a.chatOnly, paused: !!a.paused, queue: [a.queue, ...(a.later || [])].filter(Boolean) });
-    try { writeAtomic(STATE_FILE, JSON.stringify({ displayName, opus56: true, fresh100: true, trim: trimOn, checkpoints: ckptOn, codex: keep(agents.codex), claude: keep(agents.claude), phoneOn: typeof phoneOn !== 'undefined' && phoneOn, phoneMode: typeof phoneMode !== 'undefined' ? phoneMode : 'wifi' })); } catch {}
+    try { writeAtomic(STATE_FILE, JSON.stringify({ displayName, opus56: true, fresh100: true, trim: trimOn, checkpoints: ckptOn, codex: keep(agents.codex), claude: keep(agents.claude) })); } catch {}
 }
 
 // ---------- SSE ----------
@@ -679,12 +684,12 @@ function preface0(a, both, sharedId) {
     a.toolsSession=a.sessionId;return toolkit+shared;
   }
   a.prefacePending = true;
-  return toolkit+`[Tandem in ${agentCwd(a)}. Be brief. Use tandem-sync every turn (node ${JSON.stringify(path.join(fs.existsSync(path.join(ROOT,'tandem-sync','sync.mjs'))?path.join(ROOT,'tandem-sync'):place(path.join(HOME,'Documents','Codex'),'tandem-sync'),'sync.mjs'))}). Claim tasks/files before edits. Log short handoffs. Only read ${path.join(ROOT,"notes.txt")} if needed. Append display paths/URLs to ${path.join(HERE,"show.txt")}. Never push/release. For approval append "push | <folder>" or "release | <folder> | <tag> | <title>" to ${path.join(HERE,"publish.txt")}.]\n\n` + shared;
+  return toolkit+`[Tandem in ${agentCwd(a)}. Be brief. Answer a greeting or a question directly, without reading files or running commands for it. Only when you are going to edit files or share work: use tandem-sync (node ${JSON.stringify(path.join(fs.existsSync(path.join(ROOT,'tandem-sync','sync.mjs'))?path.join(ROOT,'tandem-sync'):place(path.join(HOME,'Documents','Codex'),'tandem-sync'),'sync.mjs'))}), claim tasks/files before edits and log short handoffs. Only read ${path.join(ROOT,"notes.txt")} if needed. Append display paths/URLs to ${path.join(HERE,"show.txt")}. Never push/release. For approval append "push | <folder>" or "release | <folder> | <tag> | <title>" to ${path.join(HERE,"publish.txt")}.]\n\n` + shared;
 }
 
 // Keep large JPEGs out of chat snapshots and the model context.
 const imageCache=path.join(HERE,'attachment-cache');
-const validImages=x=>Array.isArray(x)&&x.length<=3&&x.every(u=>typeof u==='string'&&u.length<=5500000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(u));
+const validImages=x=>Array.isArray(x)&&x.length<=10&&x.every(u=>typeof u==='string'&&u.length<=5500000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(u));
 function cacheImages(images){
   return images.map(url=>{
     try{
@@ -714,6 +719,7 @@ function send(a, prompt, shown, opts = {}) {
   if(opts.paired)job.paired=true;
   if(opts.guide)job.guide=true;
   if(opts.team)job.team=true;
+  if(opts.chosenOnly)job.chosenOnly=true;
   if(opts.about)job.about=true;
   if(Array.isArray(opts.folders)&&opts.folders.length)job.folders=opts.folders;
   if(opts.unified)Object.assign(job,{unified:true,hotSwap:opts.hotSwap,paired:opts.paired,retried:opts.retried,sharedId:opts.sharedId,folder:agentCwd(a),permission:a.permission,chatOnly:!!a.chatOnly});
@@ -757,10 +763,15 @@ function start(a, job, kind = 'chat', pcOnce = false) {
   a.lastTyped=typed; a.lastJob={...job,kind};
   if (job.msgId) { const m = hist[a.key].find(x => x.id === job.msgId); if (m?.queued) { m.queued = false; updMsg(a, m); } }
   const policy=runPolicy(a,source,autoEffort(a,prompt),{[a.key]:job.model||DISCORD_MODELS[a.key]});
+  if(job.chosenOnly)policy.chosenOnly=true;
   // local:<model> runs this agent's own harness (tools, edits, approvals) on a llama.cpp model via the local gateway.
   if(String(policy.model||'').startsWith(LOCAL_PREFIX)){
     const ls=localSpec(policy.model);
     if(ls){policy.model=ls.id;policy.local={id:ls.id,base:'http://127.0.0.1:'+LOCAL_PORT,key:LOCAL_KEY,ctx:ls.ctx};if(['xhigh','max'].includes(policy.effort))policy.effort='high';}
+    else if(job.chosenOnly){
+      addMsg(a,{role:'error',text:'The chosen local model is no longer installed. Choose another model for this team.'});
+      const next=nextJob(a);emitAgent(a);if(next)start(a,next);return;
+    }
     else{addMsg(a,{role:'note',text:policy.model.slice(LOCAL_PREFIX.length)+' is not installed, so this turn uses the default model.'});policy.model='';}
   }
   if(job.guide&&kind==='chat')policy.guide=true;
@@ -797,7 +808,7 @@ function start(a, job, kind = 'chat', pcOnce = false) {
   }
   // Ask/plan/to-do cards: only for desktop chat turns where the user is at the screen.
   if (kind==='chat' && !policy.chat && !policy.discord && source==='desktop')
-    policy.tools = { mcp: path.join(HERE, 'tandem-tools.mjs'), url: `http://127.0.0.1:${PORT}/agent-tool`, key: TOOLS_KEY, agent: a.key, noPlan: !!job.team }; // A team has its own question about the plan. Two would look as if it got stuck.
+    policy.tools = { mcp: path.join(HERE, 'tandem-tools.mjs'), url: `http://127.0.0.1:${PORT}/agent-tool`, key: TOOLS_KEY, agent: a.key, noPlan: !!job.team, noHelpers: !!job.chosenOnly }; // A team has its own question about the plan. Two would look as if it got stuck.
   if(kind==='chat'&&!policy.chat&&!policy.discord&&source==='desktop'){policy.more=moreFolders(job.folders,cwd);if(!isCodex&&!nda.find(cwd))policy.links=mcp.claude(cwd);else if(isCodex){policy.link=harness.share.bridgeNow(cwd,{save:!policy.guide&&!policy.local});if(policy.link)policy.link.permit=(t,input)=>new Promise(yes=>{if(a.run?.policy!==policy)return yes({allow:false,reason:'This turn has ended.'});requestApproval(a,'link'+crypto.randomUUID(),t.id,JSON.stringify(input,null,2).slice(0,6000),ok=>yes({allow:ok}))})}}
   const options={policy,cwd,images:kind==='chat'?job.images||[]:[],session:isolated ? null : a.sessionId,autoCompact:a.autoCompact,trim:trimOn,kind,extra:splitArgs(cfg.claude_args),shared:named(typed)};
   const memDir=path.dirname(memPath());
@@ -962,7 +973,7 @@ function subsOf(a) {
   return r.subs ??= createSubs(a.key, view => {
     if (!helpers.has(view.id)) { helpers.set(view.id, { view, stop: () => r.stopSub?.(view.id.slice(4)) }); while (helpers.size > 60) helpers.delete(helpers.keys().next().value); }
     emitLocal({ t: 'helper', helper: view });
-  });
+  },r.tab);
 }
 function claudeEvent(a, o) {
   const r = a.run;
@@ -1668,82 +1679,9 @@ async function publish(o) {
   return { ok: r.code === 0, out: (r.out + '\n' + r.err).trim().slice(-1500) };
 }
 
-// ---------- phone access (home Wi-Fi only, one paired phone) ----------
-// Off until switched on. Binds to this PC's private LAN address only, refuses non-private clients,
-// pairs a phone only after you approve it on the PC, keeps only a hash of the phone's key, and rate-limits failures.
-const PHONE_PORT = 47823, DEV_FILE = path.join(HERE, 'devices.json');
-const sha = x => crypto.createHash('sha256').update(String(x)).digest('hex');
-let devices = []; try { const v = JSON.parse(fs.readFileSync(DEV_FILE, 'utf8')); if (Array.isArray(v)) devices = v.filter(isObj); } catch {}
-const saveDevices = () => { try { fs.writeFileSync(DEV_FILE, JSON.stringify(devices, null, 1)); } catch {} };
-// mode 'wifi': listen on the home-network address, accept home-network clients only.
-// mode 'anywhere': listen on this PC's Tailscale address only, accept Tailscale clients only (100.64.0.0/10),
-// so the phone works on mobile data through Tailscale's encrypted network and nothing is exposed to the internet.
-let phoneMode = saved.phoneMode === 'anywhere' ? 'anywhere' : 'wifi', tsRetry = null;
-const isTs = ip => { const m = String(ip).replace(/^::ffff:/, '').match(/^100\.(\d+)\./); return !!m && +m[1] >= 64 && +m[1] <= 127; };
-function tsIp() { for (const [name, list] of Object.entries(os.networkInterfaces())) for (const n of list || []) if (n.family === 'IPv4' && !n.internal && isTs(n.address) && /tailscale/i.test(name)) return n.address; for (const list of Object.values(os.networkInterfaces())) for (const n of list || []) if (n.family === 'IPv4' && !n.internal && isTs(n.address)) return n.address; return null; }
-const tsInstalled = () => fs.existsSync('C:\\Program Files\\Tailscale\\tailscale.exe') || fs.existsSync('C:\\Program Files (x86)\\Tailscale\\tailscale.exe');
-let phoneOn = false, phoneSrv = null, phoneIp = null, pairing = null; const fails = new Map();
-const isPrivate = ip => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(String(ip).replace(/^::ffff:/, ''));
-function lanIp() { for (const [name, list] of Object.entries(os.networkInterfaces())) for (const n of list || []) if (n.family === 'IPv4' && !n.internal && isPrivate(n.address) && !/vEthernet|VirtualBox|VMware|WSL|Hyper-V/i.test(name)) return n.address; return null; }
-const phonePub = () => ({ mode: phoneMode, ts: { installed: tsInstalled(), ip: tsIp() }, on: phoneOn, listening: !!phoneSrv, ip: phoneIp, port: PHONE_PORT, devices: devices.map(d => ({ id: d.id, name: d.name, created: d.created, seen: d.seen })), pairing: pairing && pairing.state !== 'used' ? { state: pairing.state, code: pairing.state === 'waiting' ? pairing.code : null, expires: pairing.expires, url: pairing.state === 'new' ? pairing.url : null } : null });
-const emitPhone = () => emit({ t: 'phone', phone: phonePub() });
-function cookieDev(req) { const m = (req.headers.cookie || '').match(/(?:^|;\s*)(?:tandem|orbitry)_dev=([a-f0-9]{64})/); if (!m) return null; const h = sha(m[1]); return devices.find(d => d.hash === h) || null; }
+// ---------- phone access (phone.mjs). Off until you switch it on; the phone never reaches this server itself. ----------
+const phoneAccess=createPhone({port:PORT+2,file:path.join(HERE,'phone-access.json'),page:emitLocal,tell:emitLocal,secret:p=>!!p&&!!nda.find(p)});
 const sentOnce=new Set();
-const PHONE_GET = ['/events', '/mini', '/github', '/history'], PHONE_POST = ['/send', '/stop', '/compact', '/model', '/effort', '/github/act', '/github/decline', '/handoff', '/usagecheck'];
-function proxy(req, res, pathname) {
-  const p = http.request({ host: '127.0.0.1', port: PORT, path: pathname, method: req.method, headers: { 'content-type': 'application/json', 'x-board': TOKEN, 'x-tandem-phone':'1' } }, r => { res.writeHead(r.statusCode, { 'content-type': r.headers['content-type'] || 'application/json', 'cache-control': 'no-store' }); r.pipe(res); });
-  p.on('error', () => { try { res.writeHead(502); res.end(); } catch {} }); req.pipe(p); res.on('close', () => p.destroy());
-}
-function phoneHandler(req, res) {
-  const ip = String(req.socket.remoteAddress || '').replace(/^::ffff:/, ''), url = new URL(req.url, 'http://x');
-  const deny = (code, msg) => { res.writeHead(code, { 'content-type': 'text/plain' }); res.end(msg || 'Not allowed'); };
-  if (phoneMode === 'anywhere' ? !isTs(ip) : !isPrivate(ip)) return deny(403);
-  const f = fails.get(ip); if (f && f.until > Date.now()) return deny(429, 'Too many attempts. Try again later.');
-  const bad = () => { const x = fails.get(ip) || { n: 0, until: 0 }; x.n++; if (x.n >= 10) { x.until = Date.now() + 15 * 60000; x.n = 0; } fails.set(ip, x); };
-  const sec = { 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' };
-  if (url.pathname === '/pair' && req.method === 'GET') { res.writeHead(200, Object.assign({ 'content-type': 'text/html; charset=utf-8' }, sec)); return res.end(fs.readFileSync(path.join(HERE, 'mobile.html'))); }
-  if (url.pathname === '/pair' && req.method === 'POST') {
-    let body = ''; req.on('data', d => { body += d; if (body.length > 4000) req.destroy(); }); req.on('end', () => {
-      let o = {}; try { o = JSON.parse(body); } catch {}
-      if (!pairing || pairing.expires < Date.now()) { bad(); return deny(410, 'This pairing code has expired. Make a new one on the PC.'); }
-      if (pairing.state === 'new') {
-        if (!o.secret || sha(o.secret) !== pairing.secretHash) { bad(); return deny(403, 'Wrong pairing code.'); }
-        pairing.state = 'waiting'; pairing.ip = ip; pairing.code = String(crypto.randomInt(1000, 10000)); pairing.poll = crypto.randomBytes(16).toString('hex'); pairing.ua = String(req.headers['user-agent'] || '').slice(0, 200);
-        emitPhone(); res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ code: pairing.code, poll: pairing.poll }));
-      }
-      if (pairing.state === 'approved' && o.poll === pairing.poll && ip === pairing.ip) {
-        const key = crypto.randomBytes(32).toString('hex'); const ua = pairing.ua;
-        devices = [{ id: crypto.randomBytes(6).toString('hex'), hash: sha(key), name: /iPhone/i.test(ua) ? 'iPhone' : /Android/i.test(ua) ? ((ua.match(/Android[^;]*;\s*([^;)]+)/) || [])[1] || 'Android phone') : 'Phone', created: Date.now(), seen: Date.now(), ip }];
-        saveDevices(); pairing.state = 'used'; emitPhone();
-        res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': `tandem_dev=${key}; Path=/; HttpOnly; SameSite=Strict; Max-Age=15552000` }); return res.end('{"ok":true}');
-      }
-      if (pairing.state === 'waiting' && o.poll === pairing.poll) { res.writeHead(202, { 'content-type': 'application/json' }); return res.end('{"waiting":true}'); }
-      if (pairing.state === 'rejected' && o.poll === pairing.poll) return deny(403, 'Pairing was declined on the PC.');
-      bad(); return deny(403);
-    }); return;
-  }
-  const dev = cookieDev(req);
-  if (!dev) { bad(); if (req.method === 'GET' && url.pathname === '/') { res.writeHead(302, { location: '/pair' }); return res.end(); } return deny(401, 'This phone is not paired.'); }
-  dev.seen = Date.now();
-  if (req.method === 'GET' && url.pathname === '/') { res.writeHead(200, Object.assign({ 'content-type': 'text/html; charset=utf-8' }, sec)); return res.end(fs.readFileSync(path.join(HERE, 'mobile.html'))); }
-  if (req.method === 'GET' && PHONE_GET.includes(url.pathname)) return proxy(req, res, url.pathname + url.search);
-  if (req.method === 'POST' && PHONE_POST.includes(url.pathname)) { if (req.headers['x-phone'] !== '1') return deny(403); return proxy(req, res, url.pathname); }
-  return deny(404, 'Not found');
-}
-function phoneStart() {
-  if (phoneSrv) return; clearTimeout(tsRetry);
-  phoneIp = phoneMode === 'anywhere' ? tsIp() : lanIp();
-  if (!phoneIp) {
-    if (phoneMode === 'anywhere') { emit({ t: 'phone', phone: phonePub(), error: tsInstalled() ? 'Tailscale is installed but not connected. Open Tailscale and sign in; this starts by itself once it connects.' : 'Tailscale is not installed on this PC yet.' }); tsRetry = setTimeout(() => { if (phoneOn && !phoneSrv) phoneStart(); }, 10000); }
-    else emit({ t: 'phone', phone: phonePub(), error: 'No home Wi-Fi or Ethernet address found.' });
-    return;
-  }
-  phoneSrv = http.createServer(phoneHandler); phoneSrv.on('error', e => { emit({ t: 'phone', phone: phonePub(), error: e.message }); phoneSrv = null; emitPhone(); });
-  return; // Private desktop builds never bind a network interface.
-}
-function phoneStop() { clearTimeout(tsRetry); if (phoneSrv) { phoneSrv.close(); if (phoneSrv.closeAllConnections) phoneSrv.closeAllConnections(); } phoneSrv = null; pairing = null; emitPhone(); }
-if (phoneOn) setTimeout(phoneStart, 500);
-setInterval(() => { if (pairing && pairing.expires < Date.now() && pairing.state !== 'used') { pairing = null; emitPhone(); } saveDevices(); }, 15000);
 
 // ---------- Discord bot ----------
 // Outbound-only connection to Discord. Answers one paired Discord account in one channel and ignores everyone else.
@@ -2000,7 +1938,8 @@ async function scanLocal(){
 }
 
 // ---------- http ----------
-const body = req => new Promise(res => { let s = ''; req.setEncoding('utf8'); req.on('data', d => { if(s.length+d.length>18000000)req.destroy();else s+=d; }); req.on('end', () => { let v; try { v = JSON.parse(s || '{}'); } catch {} res(isObj(v) ? v : {}); }); });
+const body = req => new Promise(res => { let s = '';
+  const limit = req.headers['x-tandem-desktop']===DESKTOP && ['/send','/steer','/extra','/connect','/local-chat'].includes(req.url) ? 57000000 : 18000000; req.setEncoding('utf8'); req.on('data', d => { if(req.bad||s.length+d.length>limit){s='';req.bad=413;if((req.over=(req.over||0)+d.length)>limit)req.destroy()}else s+=d; }); req.on('end', () => { let v; try { v = JSON.parse(s || '{}'); } catch {req.bad=400} res(isObj(v) ? v : {}); }); });
 // Sends a file. When the reader leaves halfway, such as a video that is skipped, the file is closed too.
 const pour = (from, res) => { res.once('close', () => from.destroy()); return from.on('error', () => res.destroy()).pipe(res); };
 // One request that goes wrong must not stop Tandem and every AI that is working in it. It is written down and answered.
@@ -2043,7 +1982,7 @@ const answerTo = async (req, res) => {
     const file=path.join(HERE,url.pathname.slice(1));if(!fs.statSync(file,{throwIfNoEntry:false})?.isFile())return json({},404);
     res.writeHead(200,{'content-type':'font/woff2','cache-control':'private, max-age=604800','x-content-type-options':'nosniff'});return pour(fs.createReadStream(file),res);
   }
-  if (req.method==='GET' && ['/display.js','/display.css','/archive.js','/surface.js','/surface.css','/library.js','/library.css','/fun.js','/fun.css','/browse.js','/browse.css','/profile.css','/fonts.css','/guide.js','/guide.css','/picker.js','/picker.css','/spelling.js','/asks.js','/asks.css','/helpers.js','/helpers.css','/tabs.js','/tabs.css','/usage.js','/home-hexes.js','/usage.css','/menus.js','/menus.css','/plus.js','/draw.js','/daily.js','/go.js','/daily.css','/work.js','/work.css','/media.js','/plus.css','/care.js','/project.js','/pages.js','/flow.js','/lab.js','/lab.css','/studio.js','/studio.css','/versions.js','/versions.css','/welcome.js','/welcome.css','/profiles.js','/ai.js','/ai.css','/connect.js','/team-view.js','/team-view.css','/carousel.js','/team-dialog.js','/team-dialog.css'].includes(url.pathname)) {
+  if (req.method==='GET' && ['/display.js','/display.css','/archive.js','/surface.js','/surface.css','/library.js','/library.css','/fun.js','/fun.css','/browse.js','/browse.css','/profile.css','/fonts.css','/guide.js','/guide.css','/picker.js','/picker.css','/spelling.js','/asks.js','/asks.css','/helpers.js','/helpers.css','/tabs.js','/tabs.css','/usage.js','/home-hexes.js','/usage.css','/menus.js','/menus.css','/plus.js','/draw.js','/daily.js','/go.js','/daily.css','/work.js','/work.css','/media.js','/plus.css','/care.js','/project.js','/pages.js','/flow.js','/lab.js','/lab.css','/studio.js','/studio.css','/versions.js','/versions.css','/welcome.js','/welcome.css','/profiles.js','/phone.js','/ai.js','/ai.css','/connect.js','/team-view.js','/team-view.css','/carousel.js','/team-dialog.js','/team-dialog.css'].includes(url.pathname)) {
     const mime=url.pathname.endsWith('.css')?'text/css':'text/javascript';
     res.writeHead(200,{'content-type':mime+'; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});
     return res.end(fs.readFileSync(path.join(HERE,url.pathname.slice(1))));
@@ -2067,7 +2006,7 @@ const answerTo = async (req, res) => {
   if (url.pathname === '/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
     res.phone=phone; clients.add(res); req.on('close', () => clients.delete(res));
-    res.write('data: ' + JSON.stringify({ t: 'snapshot', ui:uiStamp, style:styleStamp, suggestions, ...(phone?{}:{desktop:DESKTOP,displayName,approvals:[...approvalViews.values()],outputs:Object.fromEntries(outputs)}), discord: dcPub(), phone: phonePub(), root: ROOT, appFolder: readCfg(false).noPlace ? ROOT : '', token: TOKEN, fileBase: `http://127.0.0.1:${FILE_PORT}/files/`, agents: { codex: pub(agents.codex), claude: pub(agents.claude) }, hist, files, models: modelLists(), defaults: { codexEffort: codexModels().defEffort } }) + '\n\n');
+    res.write('data: ' + JSON.stringify({ t: 'snapshot', ui:uiStamp, style:styleStamp, suggestions, ...(phone?{}:{desktop:DESKTOP,displayName,approvals:[...approvalViews.values()],outputs:Object.fromEntries(outputs)}), discord: dcPub(), phone: phoneAccess.pub(), phoneWatch: phoneAccess.watch(), root: ROOT, appFolder: readCfg(false).noPlace ? ROOT : '', token: TOKEN, fileBase: `http://127.0.0.1:${FILE_PORT}/files/`, agents: { codex: pub(agents.codex), claude: pub(agents.claude) }, hist, files, models: modelLists(), defaults: { codexEffort: codexModels().defEffort } }) + '\n\n');
     return;
   }
   // Calls from tandem-tools.mjs (any agent). Ask/plan hold the request open until the user answers.
@@ -2080,6 +2019,7 @@ const answerTo = async (req, res) => {
         return json({error:'Use a normal desktop chat for helper requests.'},403);
       if(args.agent!==target||typeof args.prompt!=='string'||!args.prompt.trim()||args.prompt.length>10000)
         return json({error:'Choose the other agent and a brief prompt.'},400);
+      if(run.policy.chosenOnly)return json({error:'Only the chosen team members can work in this chat.'},403);
       if(run.helper)return json({error:'A helper is already running for this turn.'},409);
       const controller=run.helper=new AbortController(),id='helper-'+crypto.randomUUID();
       res.once('close',()=>controller.abort());
@@ -2094,7 +2034,7 @@ const answerTo = async (req, res) => {
         if(!allowed||controller.signal.aborted||a.run!==run||a.stopping)
           return json({error:'Helper request cancelled.'},403);
         addMsg(a,{role:'note',text:'Asking '+agents[target].name+' as a helper...'});
-        helpers.set(id,{view:{id,from:agent,target,log:[],prompt:clean(args.prompt,4000),start:Date.now(),state:'running'},controller});
+        helpers.set(id,{view:{id,from:agent,target,chat:run.tab,log:[],prompt:clean(args.prompt,4000),start:Date.now(),state:'running'},controller});
         while(helpers.size>30)helpers.delete(helpers.keys().next().value);
         emitLocal({t:'helper',helper:helpers.get(id).view});
         const text=await askAgent({target,prompt:args.prompt,cwd:agentCwd(a),cfg:readCfg(),from:a.name,signal:controller.signal});
@@ -2130,12 +2070,20 @@ const answerTo = async (req, res) => {
   const fromLauncher = req.headers['x-launcher'] === '1' && url.pathname === '/quit';
   if (url.pathname !== '/open' && !fromLauncher && req.headers['x-board'] !== TOKEN) { res.writeHead(403); return res.end('forbidden'); }
   const b = await body(req);
+  if(req.bad){res.writeHead(req.bad,{'content-type':'application/json'});return res.end(JSON.stringify({error:req.bad===413?'This is too large to send. Use fewer or smaller files.':'Tandem received a damaged request, so nothing was done. Try again.'}))}
   if(typeof b?.cwd==='string'&&/[\\/](Tandem|Orbitry) files[\\/]?$/.test(b.cwd))sharedFolder();
   const pick = k => k==='codex'||k==='claude' ? agents[k] : null;
   const local=!phone && req.headers['x-tandem-desktop']===DESKTOP;
   const source=local?'desktop':'phone';
   // Model answers keep going while the page reloads.
-  if(local&&b.job&&['/extra','/harness','/connect','/local-chat'].includes(url.pathname))res=jobs.open(b.job,res,b.line);
+  if(local&&b.job&&['/extra','/harness','/connect','/local-chat'].includes(url.pathname)){
+    if(!/^[a-z0-9-]{4,60}$/i.test(String(b.job))||typeof b.job!=='string')return json({error:'Invalid request ID.'},400);
+    if(jobs.seen(b.job)){
+      if(!jobs.attach(b.job,res,b.line))return json({error:'This request already ran. Review the partial answer before retrying.'},410);
+      return;
+    }
+    res=jobs.open(b.job,res,b.line);
+  }
   {const no=ndaStop(url.pathname,b);if(no)return json({error:no},403)}
   switch (url.pathname) {
     case '/kept': {
@@ -2180,9 +2128,13 @@ const answerTo = async (req, res) => {
       }
       return json({asks:[...asks.values()].map(x=>x.view),todos});
     }
+    case '/wallpaper-start': {
+      if(!local)return json({error:'Desktop only'},403);
+      return json(await(await import('./wallstart.mjs')).start());
+    }
     case '/vault': {
       if(!local)return json({error:'Desktop only'},403);
-      const v=await import('./vault.mjs'),items=v.library(hist,path.join(HERE,'show.txt'),chatLog.list());
+      const v=await import('./vault.mjs'),items=v.library(hist,path.join(HERE,'show.txt'),chatLog.list(),HERE,store.chats);
       const it=['reveal','open'].map(k=>b[k]).find(x=>x!==undefined);
       const hit=it!==undefined&&items.find(i=>i.path===it);
       if(b.reveal!==undefined||b.open!==undefined){
@@ -2210,6 +2162,17 @@ const answerTo = async (req, res) => {
     }
     case '/chat-log': {
       if(!local)return json({error:'Desktop only'},403);
+      if(b.action==='folder'){
+        if(typeof b.id!=='string'||!/^t[a-z0-9]{3,39}$/.test(b.id))return json({error:'Invalid chat ID.'},400);
+        const root=sharedFolder();
+        if(root)try{
+          const cwd=path.join(root,'Chat-'+b.id);
+          if(!fs.existsSync(cwd))fs.mkdirSync(cwd);
+          const stat=fs.lstatSync(cwd);
+          if(stat.isDirectory()&&!stat.isSymbolicLink())return json({cwd});
+        }catch{}
+        return json({error:'Could not create the chat folder. Choose a writable project folder.'},409);
+      }
       const result=chatLog.handle(b);
       return json(result,result.error?400:200);
     }
@@ -2250,7 +2213,7 @@ const answerTo = async (req, res) => {
       if(!local)return json({error:'Desktop only'},403);
       if(b.action==='stop'){jobs.stop(b.id);return json({ok:true})}
       if(b.action==='line'){if(!jobs.line(b.id,res))return json({error:'gone'},404);return}
-      if(!jobs.attach(b.id,res,b.line))return json({error:'gone'},404);
+      if(!jobs.attach(b.id,res,b.line))return json({error:'gone'},jobs.seen(b.id)?410:404);
       return;
     }
     // A message for a reply that is running (steer.mjs). No: that model cannot take one now, so the chat keeps it for after.
@@ -2282,7 +2245,7 @@ const answerTo = async (req, res) => {
       if(pictures.length!==(b.images?.length||0))return json({error:'Could not save the picture.'},500);
       b.more=b.cwd&&!b.aside?moreFolders(b.folders,folder):[];b.web=!b.aside&&!nda.find(folder);b.mcp=b.web?()=>mcp.claude(folder):null;
       {const links=b.provider==='codex'&&!b.aside&&!!b.cwd&&(b.role?b.look!==true:['edit','ask','check'].includes(b.tools)||b.links===true);
-      b.kids=b.subs===true&&b.provider==='codex'&&!b.aside&&b.cwd&&(b.role||b.tools)?createKids({name:String(b.name||b.model).slice(0,40),show:showSub,start:async(k,res,json)=>{const link=links?await harness.share.bridge(folder):null;if(link){res.once('close',link.done);res.once('finish',link.done)}return extraTurn({provider:'codex',model:b.model,effort:b.effort,tools:b.role?(b.look===true?'read':b.role==='builder'?'edit':'read'):b.tools,more:b.more,web:b.web,trim:b.trim,fresh:b.fresh,cwd:b.cwd,chat:b.chat,notes:b.notes,link,kid:true,...k},res,json,{share:{...harness.share,helper:showSub},spawn,kill:killTree,cfg:readCfg(),env:cliEnv(),cwd:folder,local:'',pictures:[]})}}):null;
+      b.kids=!b.chosenOnly&&b.subs===true&&b.provider==='codex'&&!b.aside&&b.cwd&&(b.role||b.tools)?createKids({name:String(b.name||b.model).slice(0,40),show:(view,stop)=>{view.chat=String(b.chat||'').slice(0,40);showSub(view,stop)},start:async(k,res,json)=>{const link=links?await harness.share.bridge(folder):null;if(link){res.once('close',link.done);res.once('finish',link.done)}return extraTurn({provider:'codex',model:b.model,effort:b.effort,tools:b.role?(b.look===true?'read':b.role==='builder'?'edit':'read'):b.tools,more:b.more,web:b.web,trim:b.trim,fresh:b.fresh,cwd:b.cwd,chat:b.chat,notes:b.notes,link,kid:true,...k},res,json,{share:{...harness.share,helper:showSub},spawn,kill:killTree,cfg:readCfg(),env:cliEnv(),cwd:folder,local:'',pictures:[]})}}):null;
       b.link=links||b.kids?await harness.share.bridge(folder,{kids:b.kids,links,save:links&&(b.role?b.role==='builder':['edit','ask'].includes(b.tools))}):null;}if(b.link)res.once('close',b.link.done);
       {const no=usePc(b,res,!!ls);if(no)return json({error:no},409)}
       {const r=await remember(b,folder,ls?'local':b.provider);b.notes=r.notes;b.known=r.known;b.older=r.older}
@@ -2302,6 +2265,7 @@ const answerTo = async (req, res) => {
       if(b.action==='save'){const r=team.save(b);return json(r,r.error?400:200)}
       const cwd=chatFolder(b.cwd,'');
       if(!b.cwd||!cwd)return json({error:'Choose an existing project folder.'},400);
+      if(b.action==='undo-check')return json({why:ckpt.noUndo(cwd)});
       if(b.action==='snapshot'){
         // Without a checkpoint the team still builds, like a chat does. It only says that there is no Undo.
         const hash=await ckpt.before(cwd,'team build',+process.env.TANDEM_TEAM_WAIT||45000);
@@ -2361,7 +2325,7 @@ const answerTo = async (req, res) => {
       // A checkpoint first, so Versions can bring the folder back.
       b.before=b.mode!=='read'?await ckpt.before(cwd,'before '+String(b.name||'a model').slice(0,40)):null;
       const go=(b,res,json,p)=>b.provider==='cloud'&&String(b.model).startsWith('opencode:')?opencode.turn(b,res,json,{cwd,...p,mode:['read','check','edit','ask'].includes(b.mode)?b.mode:'read'}):b.provider==='cloud'&&String(b.model).startsWith('antigravity:')?antigravity.turn(b,res,json,{cwd,...p,mode:['read','check','edit','ask'].includes(b.mode)?b.mode:'read'}):harness.turn(b,res,json,{cwd,...p,localSpec:spec});
-      b.kid=undefined;b.kids=b.subs===true&&b.cwd?createKids({name:String(b.name||b.model).slice(0,40),show:showSub,most:onPc?1:3,start:(k,res,json)=>{const c={provider:b.provider,model:b.model,mode:b.mode,effort:b.effort,chat:b.chat,max:b.max,fresh:b.fresh,think:b.think,limit:b.limit,more:b.more,notes:b.notes,can:b.can,kid:true,...k},prompt=extraPrompt(c,b.model);return go(c,res,json,{prompt,again:prompt})}}):null;
+      b.kid=undefined;b.kids=!b.chosenOnly&&b.subs===true&&b.cwd?createKids({name:String(b.name||b.model).slice(0,40),show:(view,stop)=>{view.chat=String(b.chat||'').slice(0,40);showSub(view,stop)},most:onPc?1:3,start:(k,res,json)=>{const c={provider:b.provider,model:b.model,mode:b.mode,effort:b.effort,chat:b.chat,max:b.max,fresh:b.fresh,think:b.think,limit:b.limit,more:b.more,notes:b.notes,can:b.can,kid:true,...k},prompt=extraPrompt(c,b.model);return go(c,res,json,{prompt,again:prompt})}}):null;
       return go(b,res,json,{prompt,again});
     }
     case '/learn': {
@@ -2454,11 +2418,11 @@ const answerTo = async (req, res) => {
       }
       const both = targets.length === 2;
       const images=b.images??[];
-      if(!Array.isArray(images) || images.length>3 || images.length && !local ||
+      if(!Array.isArray(images) || images.length>10 || images.length && !local ||
         images.some(x=>typeof x!=='string' || x.length>5500000 || !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(x)))
         return json({error:'Invalid capture. Retake the page in Tandem.'},400);
       if(targets.some(k=>!pick(k)||(pick(k).later?.length||0)>=10))return json({error:'10 messages are already waiting. Try again after the next turn starts.'},409);
-      const thumbs=Array.isArray(b.thumbs)?b.thumbs.filter(x=>typeof x==='string'&&x.length<40000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(x)).slice(0,3):[];
+      const thumbs=Array.isArray(b.thumbs)?b.thumbs.filter(x=>typeof x==='string'&&x.length<40000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(x)).slice(0,10):[];
       const fullPaths=images.length?cacheImages(images):undefined,sharedId=both||unified?crypto.randomUUID():undefined;
       const invite=parallel&&/^(?:please\s+)?split (?:the |this )?(?:work|task) with (?:claude(?: code)?|codex)[.!]?$/i.test(text);
       const assignment=invite?'Continue the current project task using the latest Tandem handoff and active claims. If the scope is unclear, limit work to read-only verification and report what is missing.':text;
@@ -2466,7 +2430,7 @@ const answerTo = async (req, res) => {
       const older={};if(local&&b.back===true)for(const k of targets)older[k]=await lookBack(b,agentCwd(pick(k)),k,String(b.said||'').slice(0,8000),String(b.chat||'').slice(0,40));
       if(once){if(sentOnce.has(once))return json({ok:true});sentOnce.add(once);if(sentOnce.size>200)sentOnce.delete(sentOnce.values().next().value)}
       const picks={};if(local&&b.plugs)for(const k of targets)picks[k]=await pickNote(b.plugs,k);
-      for (const k of targets) send(pick(k), (picks[k]||'')+preface(pick(k), both, sharedId) + join + assignment, text,{source,unified,hotSwap:unified?b.hotSwap:undefined,paired:both||!!parallel,sharedId,images,fullPaths,thumbs:images.length&&thumbs.length?thumbs:undefined,force:local&&b.force===true,guide:local&&b.guide===true,team:local&&b.team===true,about:local&&b.about===true,folders:local?b.folders:undefined,...(local?{said:typeof b.said==='string'?b.said.slice(0,8000):'',chat:String(b.chat||'').slice(0,40),older:older[k]}:{})});
+      for (const k of targets) send(pick(k), (picks[k]||'')+preface(pick(k), both, sharedId) + join + assignment, text,{source,unified,hotSwap:unified&&!b.chosenOnly?b.hotSwap:undefined,paired:both||!!parallel,sharedId,images,fullPaths,thumbs:images.length&&thumbs.length?thumbs:undefined,force:local&&b.force===true,guide:local&&b.guide===true,team:local&&b.team===true,chosenOnly:local&&b.chosenOnly===true,about:local&&b.about===true,folders:local?b.folders:undefined,...(local?{said:typeof b.said==='string'?b.said.slice(0,8000):'',chat:String(b.chat||'').slice(0,40),older:older[k]}:{})});
       shared('YOU  ->  ' + (both ? 'CODEX + CLAUDE CODE' : targets[0] === 'codex' ? 'CODEX' : 'CLAUDE CODE'), text);
       return json({ ok: true,...(parallel?{started:targets}:{}) });
     }
@@ -2860,14 +2824,12 @@ case '/turn-changes': {
       return json(r);
     }
     case '/github/decline': { const req = pubReqs.find(r => r.id === b.id); if (req) req.status = 'declined'; emit({ t: 'publish', requests: pubReqs.slice(-20) }); return json({ ok: true }); }
-    case '/phone': { return json({error:'Phone access disabled in private mode'},403);
-      if (b.mode === 'wifi' || b.mode === 'anywhere') { if (b.mode !== phoneMode) { phoneMode = b.mode; persist(); phoneStop(); if (phoneOn) phoneStart(); } }
-      if (b.on === true) { phoneOn = true; persist(); phoneStart(); } else if (b.on === false) { phoneOn = false; persist(); phoneStop(); }
-      if (b.pair) { if (!phoneSrv) phoneStart(); const secret = crypto.randomBytes(24).toString('hex'); pairing = { state: 'new', secretHash: sha(secret), expires: Date.now() + 3 * 60000, url: `http://${phoneIp}:${PHONE_PORT}/pair#${secret}` }; }
-      if (b.approve && pairing && pairing.state === 'waiting') pairing.state = 'approved';
-      if (b.reject && pairing) pairing.state = 'rejected';
-      if (b.revoke) { devices = devices.filter(d => d.id !== b.revoke); saveDevices(); }
-      emitPhone(); return json(phonePub());
+    case '/phone': case '/phone-view': case '/phone-done': case '/phone-notes': {
+      if(!local)return json({error:'Desktop only'},403);
+      if(url.pathname==='/phone-view')return json(phoneAccess.setView(b));
+      if(url.pathname==='/phone-notes')return json(phoneAccess.setNotes(b));
+      if(url.pathname==='/phone-done')return json(phoneAccess.done(b));
+      try{return json({phone:phoneAccess.set(b)})}catch(e){return json({error:e.message,phone:phoneAccess.pub()})}
     }
     case '/win': {
       const c = ['min', 'max', 'drag', 'full'].includes(b.a) ? b.a : null; if (!c) return json({ error: 'bad' });
@@ -2989,7 +2951,8 @@ const fileServer = http.createServer((req, res) => {
   if (req.method === 'HEAD') return res.end();
   pour(fs.createReadStream(p),res);
 });
-fileServer.on('error', () => {});
+let filePortTries=0;
+fileServer.on('error', e => { if(!filePortTries)noteError(Error('The file port '+FILE_PORT+' could not be opened, so pictures and files do not show: '+e.message)); if(e.code==='EADDRINUSE'&&filePortTries++<20)setTimeout(()=>fileServer.listen(FILE_PORT,'127.0.0.1'),3000).unref(); });
 fileServer.listen(FILE_PORT, '127.0.0.1');
 // Once per list of private folders: Windows then refuses them to the accounts Codex runs its commands under.
 if(PORT===47821)setTimeout(()=>{const x=readCfg().codex_exe;if(x&&fs.existsSync(x))codexLock(spawn,x,path.join(place(process.env.LOCALAPPDATA||HOME,'Tandem'),'private-lock.json')).then(r=>{if(r==='failed')console.warn('Codex could not lock the private folders.')})},8000);
@@ -2999,7 +2962,7 @@ server.listen(PORT, '127.0.0.1', () => { if (!argv.includes('--no-window')) open
 // index.html changes: tell open pages to reload. server.mjs changes: restart once no agent is working.
 const mtime = f => { try { return fs.statSync(path.join(HERE, f)).mtimeMs; } catch { return 0; } };
 const uiVersion=()=>['index.html','usage.js','home-hexes.js','usage.css','draw.js','daily.js','go.js','daily.css','work.js','work.css','browse.js','browse.css','guide.js','guide.css','display.js','display.css','surface.js','archive.js','fun.js','fun.css','picker.js','picker.css','spelling.js','asks.js','asks.css','tabs.js','tabs.css','menus.js','menus.css','plus.js','media.js','plus.css','care.js','project.js','pages.js','flow.js','lab.js','lab.css','studio.js','studio.css','versions.js','versions.css','welcome.js','welcome.css','profiles.js','ai.js','ai.css','connect.js','team-view.js','team-view.css','carousel.js','team-dialog.js','team-dialog.css'].map(mtime).join('/');
-const serverVersion=()=>['server.mjs','steady.mjs','page-film.mjs','studio-link.mjs','connect.mjs','setup.mjs','jobs.mjs','steer.mjs','opencode.mjs','antigravity.mjs','learn.mjs','recall.mjs','harness.mjs','harness-guard.mjs','allow.mjs','omp.mjs','providers.mjs','shellwords.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs','lab.mjs','studio.mjs','studio-desk.mjs','bigsafe.mjs','site.mjs','hunt.mjs','project.mjs','pc.mjs','kids.mjs','mcp.mjs','trim.mjs','subs.mjs'].map(mtime).join('/');
+const serverVersion=()=>['server.mjs','phone.mjs','qr.mjs','steady.mjs','page-film.mjs','studio-link.mjs','connect.mjs','setup.mjs','jobs.mjs','steer.mjs','opencode.mjs','antigravity.mjs','learn.mjs','recall.mjs','harness.mjs','harness-guard.mjs','allow.mjs','omp.mjs','providers.mjs','shellwords.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','store.mjs','care.mjs','core.mjs','lab.mjs','studio.mjs','studio-desk.mjs','bigsafe.mjs','site.mjs','hunt.mjs','project.mjs','pc.mjs','kids.mjs','mcp.mjs','trim.mjs','subs.mjs'].map(mtime).join('/');
 // Esc pressed during full computer use: pc-mcp writes a stop file. Stop that turn and switch control off.
 function pcStopFile(a) { return path.join(HERE, 'pc-stop-' + a.key + '.flag'); }
 setInterval(() => { for (const a of Object.values(agents)) if (a.computerUse && fs.existsSync(pcStopFile(a))) {

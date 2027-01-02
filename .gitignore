@@ -40,3 +40,10 @@ board/pc-*.jsonl
 board/pc-*.flag
 tests/runs/
 tests/shots/
+board/phone-access.json
+board/window.txt
+board/omp-versions/
+board/*-usage.json
+board/*.tmp
+backup-*/
+.claude/

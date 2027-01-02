@@ -4,9 +4,10 @@
   const APP={claude:'Claude Code',codex:'Codex'},AIS=['claude','codex','local','cloud'],state={};let need=false,busy=null,at=0,timer=0,held=false;
   const ready=id=>{const s=state[id];return !!s&&(id==='cloud'?s.names?.length>0:id==='local'?!!s.ready:s.installed&&s.signedIn!==false)};
   const localRunning=()=>window.localMain?.duo?.ids?.().length>0;
+  const connected=()=>window.tandemConnect?.models?.length>0;
   const repaint=()=>window.tandemTabs?.paint();
   function settle(){
-    const ok=AIS.some(ready)||localRunning(),known=AIS.every(id=>state[id]),was=need;
+    const ok=AIS.some(ready)||localRunning()||connected(),known=AIS.every(id=>state[id]),was=need;
     if(ok){need=false;localStorage.tandemReady='1'}else if(known){need=true;delete localStorage.tandemReady}
     if(was!==need)repaint();
   }
@@ -19,11 +20,11 @@
   const el=document.createElement('section');el.className='cxEmpty gd';el.setAttribute('aria-label','How to set up Tandem');
   const chip=(p,name)=>'<span class="gdChip">'+(p==='local'?'<i class="xDot"></i>':icon(p))+name+'</span>',ptr='<svg class="gdPtr" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v11l3-2.7 1.9 4.2 2-.9L8 9l4-.3z" fill="#fff" stroke="#000" stroke-width=".8" stroke-linejoin="round"/></svg>';
   const STEPS=[
-    ['Connect an AI','Use your Claude or ChatGPT account, a free model that runs on this PC, or an API key.','<div class="gdRows"><p>'+icon('claude')+'<b>Claude Code</b><em class="gdBtn hit"><s>Install</s><u>Ready</u></em></p><p>'+icon('codex')+'<b>Codex</b><em class="gdBtn">Install</em></p><p><i class="xDot"></i><b>Local models</b><em class="gdBtn">Set up</em></p></div>'+ptr],
+    ['Connect an AI','Use your Claude or ChatGPT account, a free model that runs on this PC, or an API key.','<div class="gdRows"><p>'+icon('claude')+'<b>Claude Code</b><em class="gdBtn hit"><s>Set up</s><u>Ready</u></em></p><p>'+icon('codex')+'<b>Codex</b><em class="gdBtn">Set up</em></p><p><i class="xDot"></i><b>Local models</b><em class="gdBtn">Set up</em></p></div>'+ptr],
     ['Choose who answers','Pick a model under the message box. Add more to compare them, or make them a team.','<div class="gdBox"><div class="gdPop"><span class="hit">'+icon('claude')+'Claude</span><span class="hit two">'+icon('codex')+'Codex</span><span><i class="xDot"></i>Qwen on this PC</span></div><div class="gdFoot">'+chip('claude','Claude')+chip('codex','Codex')+'<span class="gdAdd">Add model</span></div></div>'+ptr],
     ['Send a message','Ask in plain words. They can read and change the files in your project folder.','<div class="gdTalk"><span class="you">Make me a calculator</span><span class="ai">'+icon('claude')+'<i></i><i></i><i></i></span><div class="gdBox"><div class="gdFoot"><span class="gdType">Make me a calculator</span><span class="gdSend"><svg viewBox="0 0 16 16" width="13" height="13"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div></div></div>']
   ];
-  el.innerHTML='<h2>Set up Tandem in three steps</h2><p class="gdLead">No AI is connected yet, so nobody can answer.</p><div class="gdMain"><div class="gdStage" aria-hidden="true"></div><ol>'+STEPS.map(([t,d],i)=>'<li><button type="button" data-i="'+i+'"><b>'+t+'</b><span>'+d+'</span><i></i></button></li>').join('')+'</ol></div>'+
+  el.innerHTML='<h2>Set up Tandem in three steps</h2><p class="gdLead">No AI is connected yet, so nobody can answer.</p><div class="gdMain"><div class="gdShow"><div class="gdStage" aria-hidden="true"></div><small>Example only. Use the buttons below to start.</small></div><ol>'+STEPS.map(([t,d],i)=>'<li><button type="button" data-i="'+i+'"><b>'+t+'</b><span>'+d+'</span><i></i></button></li>').join('')+'</ol></div>'+
     '<div class="gdGo"><button type="button" class="gdStart">Set up Tandem</button><button type="button" data-go="key">Use an API key</button><button type="button" data-go="local">Use a model on this PC</button></div><p class="gdSaid" role="status"></p>';
   const stage=$('.gdStage',el),still=()=>boardMotion.matches||document.documentElement.classList.contains('still');
   function show(i,byHand){
@@ -35,7 +36,7 @@
   $('ol',el).onclick=e=>{const b=e.target.closest('[data-i]');if(b){held=true;show(+b.dataset.i,true)}};
   el.addEventListener('mouseleave',()=>{if(held){held=false;show(at)}});
   $('.gdStart',el).onclick=setup;
-  $('.gdGo',el).addEventListener('click',e=>{const k=e.target.dataset.go;if(k==='key')window.tandemConnect.show();if(k==='local')window.openLocalLLM(true)});
+  $('.gdGo',el).addEventListener('click',e=>{const k=e.target.dataset.go;if(k==='key')window.tandemConnect.show();if(k==='local')window.openLocalLLM('setup')});
   // Setup or a connection window closed, or the user came back from an installer: look again.
   document.addEventListener('close',e=>{if(need&&e.target.matches?.('#welcomeDlg,#connectDlg,#localChat'))check()},true);
   addEventListener('focus',()=>{if(need)check()});
@@ -52,11 +53,11 @@
     return null;
   }
   window.tandemGuide={
-    get needed(){return need},el,explain,check,plain:m=>explain(m)?.text||m.error,
+    get needed(){return need&&!connected()},el,explain,check,plain:m=>explain(m)?.text||m.error,
     missing:k=>!!APP[k]&&!!state[k]&&!ready(k),
     mount(col){if(col.firstChild!==el||col.childNodes.length>1){col.replaceChildren(el);show(at)}},
     // Sending with nothing connected keeps the message and points at the first step.
-    block(){if(!need)return false;held=false;show(0);$('.gdSaid',el).textContent='Your message is still in the box. Connect an AI first, then send it.';$('.gdStart',el).classList.remove('nudge');$('.gdStart',el).offsetWidth;$('.gdStart',el).classList.add('nudge');check();return true}
+    block(){if(!need||connected())return false;held=false;show(0);$('.gdSaid',el).textContent='Your message is still in the box. Connect an AI first, then send it.';$('.gdStart',el).classList.remove('nudge');$('.gdStart',el).offsetWidth;$('.gdStart',el).classList.add('nudge');check();return true}
   };
   if(!localStorage.tandemReady){const go=()=>TOKEN?check():setTimeout(go,200);go()}
 })();

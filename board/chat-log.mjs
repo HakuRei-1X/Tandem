@@ -2,6 +2,58 @@
 // not only the browser's copy. The board sends the whole chat after each change; list returns them all.
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
+
+const PICTURE = /^[a-f0-9]{64}$/;
+// Keep full pictures out of the chat index, browser cache and repeated saves.
+// A reference is meaningful only inside the chat which stored the JPEG.
+function pictures(dir) {
+  const root = path.join(dir,'pictures');
+  const folder = id => path.join(root,id);
+  const valid = id => typeof id === 'string' && ID.test(id);
+  function use(id, create=false) {
+    if (!valid(id)) return false;
+    for (const d of [root, folder(id)]) {
+      if (create && !fs.existsSync(d)) fs.mkdirSync(d);
+      const stat = fs.lstatSync(d,{throwIfNoEntry:false});
+      if (!stat?.isDirectory() || stat.isSymbolicLink()) return false;
+    }
+    return true;
+  }
+  function store({id,src}) {
+    if (typeof src !== 'string' || src.length > 5500000 || !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(src) || !use(id,true)) return {error:'Invalid picture.'};
+    const bytes = Buffer.from(src.slice(src.indexOf(',')+1),'base64');
+    const ref = createHash('sha256').update(bytes).digest('hex');
+    const file = path.join(folder(id),ref+'.jpg');
+    if (!fs.existsSync(file)) {
+      const tmp = file+'.tmp';
+      fs.writeFileSync(tmp,bytes,{flag:'wx'});
+      fs.renameSync(tmp,file);
+    }
+    return {ref};
+  }
+  function load({id,ref}) {
+    if (typeof ref === 'string' && PICTURE.test(ref) && use(id)) {
+      const file = path.join(folder(id),ref+'.jpg'), stat = fs.lstatSync(file,{throwIfNoEntry:false});
+      if (stat?.isFile() && stat.size <= 4125000) return {src:'data:image/jpeg;base64,'+fs.readFileSync(file,'base64')};
+    }
+    return {error:'This picture is no longer saved. Attach it again.'};
+  }
+  function clean(id,chat) {
+    if (!use(id)) return;
+    const kept = new Set();
+    for (const m of chat?.msgs || []) for (const s of m.shots || []) if (s.ref) kept.add(s.ref);
+    for (const q of chat?.queue || []) for (const x of q.refs || []) kept.add(x.ref);
+    for (const name of fs.readdirSync(folder(id))) {
+      if (!/^[a-f0-9]{64}\.jpg(?:\.tmp)?$/.test(name) || kept.has(name.slice(0,64))) continue;
+      const file = path.join(folder(id),name);
+      // Allow other saves, an in-progress upload or a short Undo to finish.
+      if (!chat || fs.lstatSync(file).mtimeMs < Date.now()-3600000) fs.unlinkSync(file);
+    }
+    if (!chat && !fs.readdirSync(folder(id)).length) fs.rmdirSync(folder(id));
+  }
+  return {store,load,clean};
+}
 
 const ID = /^[a-z0-9]{4,40}$/, MAX_CHATS = 300, MAX_MSGS = 20000, MAX_TEXT = 200000;
 const HASH = /^[0-9a-f]{40}$/, SESSION = /^[\w-]{8,80}$/, ROLES = ['planner', 'builder', 'auditor'];
@@ -10,7 +62,7 @@ const num = v => Number.isFinite(v) ? v : undefined;
 function team(v, ids) {
   if (!v || typeof v !== 'object') return undefined;
   const ok = x => ids.has(x) ? x : '';
-  return { planner: ok(v.planner), auditor: ok(v.auditor), builders: (Array.isArray(v.builders) ? v.builders : []).filter(x => ids.has(x)).slice(0, 4), fixes: v.fixes === 'auto' ? 'auto' : Math.min(5, Math.max(0, +v.fixes || 0)), approve: v.approve !== false,
+  return { planner: ok(v.planner), auditor: ok(v.auditor), builders: (Array.isArray(v.builders) ? v.builders : []).filter(x => ids.has(x)).slice(0, 8), chosenOnly: v.chosenOnly !== false, fixes: v.fixes === 'auto' ? 'auto' : Math.min(5, Math.max(0, +v.fixes || 0)), approve: v.approve !== false,
     ...kits(v), ...(v.flow ? { flow: flow(v.flow, ok) } : {}),
     ...(v.no?.planner || v.no?.auditor ? { no: { ...(v.no.planner ? { planner: true } : {}), ...(v.no.auditor ? { auditor: true } : {}) } } : {}),
     ...(v.names && typeof v.names === 'object' ? { names: Object.fromEntries(ROLES.filter(k => typeof v.names[k] === 'string' && v.names[k]).map(k => [k, v.names[k].slice(0, 40)])) } : {}),
@@ -92,10 +144,15 @@ const lines = l => (Array.isArray(l) ? l : []).slice(0, 6).filter(b => b && type
 const proof = p => ({ page: str(p.page, 400) || '', ok: p.ok === true, clicks: Math.min(99, +p.clicks || 0), at: +p.at || 0, bugs: lines(p.bugs), minor: lines(p.minor), ...Object.fromEntries(['desk', 'phone'].filter(k => typeof p[k] === 'string' && p[k].length < 120000 && THUMB.test(p[k])).map(k => [k, p[k]])), ...(p.test?.name ? { test: { name: str(p.test.name, 120), ok: p.test.ok === true, by: str(p.test.by, 80) || '' } } : {}), ...(p.audit ? { audit: str(p.audit, 80) } : {}), ...(p.error ? { error: str(p.error, 200) } : {}) });
 // Who came and went, small previews of pictures, changed files, and where a message came from.
 const extra = m => ({
+  ...(m.teamRequest===true ? {teamRequest:true} : {}),
+  ...(m.replyTo ? { replyTo: str(m.replyTo, 40) } : {}),
+  ...(m.who === 'you' && Array.isArray(m.delivery) ? { delivery: m.delivery.filter(x => x && ['sent','received','working','done','failed','stopped','plan'].includes(x.phase)).slice(0, 8).map(x => ({
+    phase: x.phase, at: +x.at || 0, who: str(x.who, 260), label: str(x.label, 80), reply: str(x.reply, 40)
+  })) } : {}),
   ...(typeof m.think === 'string' && m.think ? { think: m.think.slice(-12000), ...(+m.thinkEnd > +m.thinkMs ? { thinkMs: +m.thinkMs, thinkEnd: +m.thinkEnd } : {}) } : {}),
   ...(Array.isArray(m.thinks) && m.thinks.length ? { thinks: m.thinks.slice(-200).filter(x => x && typeof x.text === 'string' && x.text).map(x => ({ text: x.text.slice(0, 200000), after: str(x.after, 80) || '', from: +x.from || 0, to: +x.to || 0 })) } : {}),
   ...(['who', 'sum', 'recap'].includes(m.event) ? { event: m.event } : {}),
-  ...(Array.isArray(m.subs) && m.subs.length ? { subs: m.subs.slice(-20).filter(h => h && typeof h.id === 'string').map(h => ({ id: str(h.id, 120), from: str(h.from, 80), target: str(h.target, 80), native: true, name: str(h.name, 80), prompt: str(h.prompt, 4000), state: ['done', 'stopped', 'failed'].includes(h.state) ? h.state : 'stopped', start: +h.start || 0, end: +h.end || +h.start || 0, result: str(h.result, 8000), log: (Array.isArray(h.log) ? h.log : []).slice(-60).filter(Boolean).map(x => typeof x.say === 'string' ? { say: x.say.slice(0, 4000) } : { id: str(x.id, 80), tool: str(x.tool, 30), text: str(x.text, 200), ok: x.ok !== false }) })) } : {}),
+  ...(Array.isArray(m.subs) && m.subs.length ? { subs: m.subs.slice(-20).filter(h => h && typeof h.id === 'string').map(h => ({ id: str(h.id, 120), chat: str(h.chat, 40), from: str(h.from, 80), target: str(h.target, 80), native: true, name: str(h.name, 80), prompt: str(h.prompt, 4000), state: ['done', 'stopped', 'failed'].includes(h.state) ? h.state : 'stopped', start: +h.start || 0, end: +h.end || +h.start || 0, result: str(h.result, 8000), log: (Array.isArray(h.log) ? h.log : []).slice(-60).filter(Boolean).map(x => typeof x.say === 'string' ? { say: x.say.slice(0, 4000) } : { id: str(x.id, 80), tool: str(x.tool, 30), text: str(x.text, 200), ok: x.ok !== false }) })) } : {}),
   ...(m.proof && typeof m.proof === 'object' ? { proof: proof(m.proof) } : {}),
   ...(typeof m.recall === 'string' && m.recall ? { recall: m.recall.slice(0, 200) } : {}),
   ...(m.saved === true ? { saved: true } : {}),
@@ -104,14 +161,15 @@ const extra = m => ({
   ...(+m.cut?.n > 0 ? { cut: { n: Math.min(9999, +m.cut.n), tokens: +m.cut.tokens || 0 } } : {}),
   ...(+m.fresh?.n > 0 ? { fresh: { n: Math.min(99, +m.fresh.n), from: +m.fresh.from || 0, to: +m.fresh.to || 0 } } : {}),
   ...(m.event === 'who' && Array.isArray(m.was) ? { was: m.was.slice(0, 8).filter(Boolean).map(x => ({ id: str(x.id, 260), label: str(x.label, 80) })) } : {}),
-  ...(Array.isArray(m.shots) ? { shots: m.shots.slice(0, 3).filter(s => s && typeof s.thumb === 'string' && s.thumb.length < 60000 && THUMB.test(s.thumb)).map(s => ({ thumb: s.thumb, ...(s.still ? { still: true } : {}), ...(s.full ? { full: str(s.full, 400) } : {}) })) } : {}),
+  ...(Array.isArray(m.shots) ? { shots: m.shots.slice(0, 10).filter(s => s && typeof s.thumb === 'string' && s.thumb.length < 60000 && THUMB.test(s.thumb)).map(s => ({ thumb: s.thumb, ...(PICTURE.test(s.ref) ? {ref:s.ref} : {}), ...(s.still ? { still: true } : {}), ...(s.full ? { full: str(s.full, 400) } : {}) })) } : {}),
   ...(typeof m.app === 'string' && m.app ? { app: str(m.app, 400) } : {}), ...(typeof m.doc === 'string' && m.doc ? { doc: str(m.doc, 400) } : {}),
   ...(m.edits && +m.edits.files > 0 && ['codex', 'claude'].includes(m.src?.agent) ? { edits: { files: +m.edits.files, add: +m.edits.add || 0, del: +m.edits.del || 0 }, src: { agent: m.src.agent, id: +m.src.id || 0 } } : {}),
   ...(Number.isSafeInteger(m.usageTotal) && m.usageTotal > 0 ? { usageTotal: m.usageTotal } : {}),
   ...(m.use && (+m.use.in > 0 || +m.use.out > 0) ? { use: { in: +m.use.in || 0, out: +m.use.out || 0, ...(+m.use.cached > 0 ? { cached: +m.use.cached } : {}), ...(m.use.about ? { about: true } : {}) } } : {}),
   ...(m.from ? { from: str(m.from, 40) } : {}), ...(m.ext ? { ext: str(m.ext, 80) } : {})
 });
-const queue = v => (Array.isArray(v) ? v : []).filter(q => q && typeof q.text === 'string').slice(0, 200).map(q => ({ id: str(q.id, 40), text: str(q.text, MAX_TEXT), ...(Number.isInteger(q.requiredPics) && q.requiredPics > 0 ? { requiredPics: Math.min(3, q.requiredPics) } : {}), ...(Array.isArray(q.sel) ? { sel: q.sel.filter(x => typeof x === 'string').slice(0, 8) } : {}), ...(Array.isArray(q.to) ? { to: q.to.filter(x => typeof x === 'string').slice(0, 8) } : {}) }));
+const queue = v => (Array.isArray(v) ? v : []).filter(q => q && typeof q.text === 'string').slice(0, 200).map(q => ({ id: str(q.id, 40), text: str(q.text, MAX_TEXT), ...(Number.isInteger(q.requiredPics) && q.requiredPics > 0 ? { requiredPics: Math.min(10, q.requiredPics) } : {}),
+  ...(Array.isArray(q.refs) ? {refs:q.refs.slice(0,10).filter(x=>x && typeof x.ref === 'string' && PICTURE.test(x.ref)).map(x=>({ref:x.ref,...(x.still?{still:true}:{})}))} : {}), ...(Array.isArray(q.sel) ? { sel: q.sel.filter(x => typeof x === 'string').slice(0, 8) } : {}), ...(Array.isArray(q.to) ? { to: q.to.filter(x => typeof x === 'string').slice(0, 8) } : {}) }));
 const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : undefined;
 
 export function cleanChat(c) {
@@ -125,7 +183,8 @@ export function cleanChat(c) {
     prompt: str(m.prompt, 20000), text: str(m.text, MAX_TEXT) || '', error: str(m.error, 400), stats: str(m.stats, 80), ...(m.ctx?.used > 0 ? { ctx: { used: +m.ctx.used, size: +m.ctx.size || 0, ...(m.ctx.about ? { about: true } : {}) } } : {}), ...work(m), ...extra(m),
     ...(Array.isArray(m.to) ? { to: m.to.filter(x => typeof x === 'string').slice(0, 8).map(x => x.slice(0, 200)) } : {})
   }));
-  return { id: c.id, type: c.type, name: str(c.name, 60) || 'Chat', ...(c.type === 'group' ? { members } : { member: members[0] }),
+  return { id: c.id, ...(c.forked===true?{forked:true}:{}), ...(c.personal===true?{personal:true}:{}),...(+c.recentAt>0?{recentAt:+c.recentAt}:{}),
+    ...(HASH.test(c.fileRecovery?.hash||'')&&c.fileRecovery.cwd===c.cwd?{fileRecovery:{hash:c.fileRecovery.hash,cwd:str(c.cwd,400)}}:{}), type: c.type, name: str(c.name, 60) || 'Chat', ...(c.type === 'group' ? { members } : { member: members[0] }),
     rounds: Math.min(5, Math.max(1, +c.rounds || 2)), ...(c.talk === true ? { talk: true } : {}), mode: ['turns', 'team'].includes(c.mode) ? c.mode : 'together',
     team: team(c.team, new Set(members.map(m => m.id))), sessions: sessions(c.sessions), work: Object.fromEntries(Object.entries(c.work && typeof c.work === 'object' ? c.work : {}).filter(([k, v]) => k.length <= 300 && /^[\w-]{8,80}$/.test(String(v))).slice(-24)), ...(['off', 'read', 'edit', 'ask'].includes(c.tools) ? { tools: c.tools } : {}), cwd: str(c.cwd, 400) || '', closed: c.closed === true, ...(c.pinned === true ? { pinned: true } : {}), ...(c.queue?.length ? { queue: queue(c.queue), held: c.held === true } : {}), from: str(c.from, 220),
     ...(Array.isArray(c.folders) && c.folders.length ? { folders: c.folders.filter(f => f && typeof f.path === 'string').slice(0, 5).map(f => ({ path: f.path.slice(0, 400), edit: f.edit === true })) } : {}),
@@ -148,6 +207,7 @@ export function cleanChat(c) {
 
 export function createChatLog(dir) {
   fs.mkdirSync(dir, { recursive: true });
+  const pics = pictures(dir), pruned = new Map();
   const file = id => path.join(dir, id + '.json'), newest = new Map(), gone = new Map(); // id -> the time of its newest save, and when it was deleted
   function list() {
     const out = [];
@@ -159,9 +219,24 @@ export function createChatLog(dir) {
   }
   function handle(b) {
     if (b.action === 'list') return { chats: list() };
+    if (b.action === 'copyPictures') {
+      if (!Array.isArray(b.refs) || b.refs.length>MAX_MSGS*10 || !ID.test(b.id) || !ID.test(b.from)) return {error:'Invalid picture list.'};
+      let ok=true;
+      for(const ref of new Set(b.refs)){
+        try{
+          const {src}=pics.load({id:b.from,ref});
+          if(!src||!pics.store({id:b.id,src}).ref)ok=false;
+        }catch{ok=false}
+      }
+      return {ok};
+    }
+    if (b.action === 'picture' || b.action === 'putPicture') {
+      try { return b.action === 'picture' ? pics.load(b) : pics.store(b); }
+      catch { return {error:'Could not access the saved picture.'}; }
+    }
     if (b.action === 'save') {
       const c = cleanChat(b.chat); if (!c) return { error: 'Bad chat.' };
-      if (!fs.existsSync(file(c.id)) && fs.readdirSync(dir).length >= MAX_CHATS) return { error: 'Too many saved chats. Delete some first.' };
+      if (!fs.existsSync(file(c.id)) && fs.readdirSync(dir).filter(f=>f.endsWith('.json')).length >= MAX_CHATS) return { error: 'Too many saved chats. Delete some first.' };
       if (gone.get(c.id) >= c.updated && b.back !== true) return { ok: true, older: true }; // Another window still had it open.
       // Two windows can save one chat. The one that is behind does not win (a time in the future is a changed clock).
       let at = newest.get(c.id);
@@ -170,13 +245,16 @@ export function createChatLog(dir) {
         try { at = +JSON.parse(s).updated || 0; } catch {}
       }
       if (at > c.updated && at <= Date.now() + 60000 && fs.existsSync(file(c.id))) return { ok: true, older: true };
-      const tmp = file(c.id) + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(c)); fs.renameSync(tmp, file(c.id)); newest.set(c.id, c.updated); gone.delete(c.id);
+      const tmp = file(c.id) + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(c)); fs.renameSync(tmp, file(c.id)); newest.set(c.id, c.updated);
+      if ((pruned.get(c.id)||0) < Date.now()-3600000) {
+        try { pics.clean(c.id,c);pruned.set(c.id,Date.now()); } catch {}
+      } gone.delete(c.id);
       return { ok: true };
     }
     if (b.action === 'delete') {
       if (!ID.test(String(b.id))) return { error: 'Bad chat.' };
       let had = false; try { had = JSON.parse(fs.readFileSync(file(b.id), 'utf8')).msgs?.length > 0; } catch {}
-      fs.rmSync(file(b.id), { force: true }); if (had) gone.set(String(b.id), Date.now()); return { ok: true };
+      fs.rmSync(file(b.id), { force: true }); pics.clean(b.id);pruned.delete(b.id); if (had) gone.set(String(b.id), Date.now()); return { ok: true };
     }
     return { error: 'Unknown action.' };
   }

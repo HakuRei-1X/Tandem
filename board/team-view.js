@@ -67,16 +67,27 @@
   const clash=(a,b)=>!a.files.length||!b.files.length||a.files.some(x=>b.files.some(y=>{x=norm(x);y=norm(y);return !x||!y||x===y||x.startsWith(y+'/')||y.startsWith(x+'/')}));
   // crew: workers; one full agent takes one task at a time, chat models take several.
   // task.give: the member the user chose. held: stopped tasks waiting for the user; what depends on them waits too.
-  function wave(tasks,open,crew,turn=0,max=4,held=[]){
+  function wave(tasks,open,crew,turn=0,max=8,held=[],load=new Map(),available=()=>true){
     const pick=[],used=new Set(),left=[...open,...held],waits=i=>(tasks[i].after||[]).some(n=>left.includes(n-1));
     for(const i of open){
       if(pick.length>=max)break;
       const x=tasks[i],before=left.filter(j=>j<i);
       // An earlier task on the same files goes first, but not while it waits for others itself.
       if(waits(i)||before.some(j=>clash(tasks[j],x)&&(held.includes(j)||!waits(j))&&!needs(tasks,j,i)))continue;
-      if(x.give&&x.give.kind==='agent'&&used.has(x.give.id))continue;
-      let who=x.give||null;for(let k=0;k<crew.length&&!who;k++){const c=crew[(turn+pick.length+k)%crew.length];if(c.kind!=='agent'||!used.has(c.id))who=c}
-      if(!who)continue;used.add(who.id);pick.push({i,who});
+      // Keep user assignments. A planner's suggestion only breaks a tie in workload.
+      let who=x.give&&available(x.give)?x.give:null;
+      if(who?.kind==='agent'&&used.has(who.id))continue;
+      if(!who){
+        let least=Infinity;
+        for(let k=0;k<crew.length;k++){
+          const c=crew[(turn+pick.length+k)%crew.length];
+          if(!available(c)||c.kind==='agent'&&used.has(c.id)||x.eligible&&!x.eligible.includes(c.id))continue;
+          const n=load.get(c.id)||0;
+          if(n<least||n===least&&x.preferred===c.id){who=c;least=n}
+        }
+      }
+      if(!who)continue;
+      load.set(who.id,(load.get(who.id)||0)+1);used.add(who.id);pick.push({i,who});
     }
     return pick;
   }
@@ -174,7 +185,7 @@
     grep:['find','Searching','Searched'],glob:['find','Finding files','Found files'],run:['run','Running','Ran'],bash:['run','Running','Ran'],powershell:['run','Running','Ran'],shell:['run','Running','Ran'],
     websearch:['web','Searching the web','Searched the web'],webfetch:['web','Opening','Opened'],image:['make','Creating an image','Created an image'],agent:['tool','Asking a helper','Asked a helper'],task:['tool','Asking a helper','Asked a helper']};
   // Tandem's own page, video and Blender tools, whether a model calls them by name or through a command.
-  const MEDIA={'page look':['read','Looking at','Looked at'],'page film':['make','Filming','Filmed'],'page pdf':['make','Making a PDF of','Made a PDF of'],'page picture':['make','Making a picture of','Made a picture of'],'video info':['read','Checking','Checked'],'video watch':['read','Watching','Watched'],'video pace':['read','Checking the pace of','Checked the pace of'],'video words':['read','Listening to','Listened to'],'video cut':['edit','Cutting','Cut'],'video silence':['edit','Cutting the silence from','Cut the silence from'],'video join':['make','Joining','Joined'],'video shrink':['make','Shrinking','Shrank'],'video subtitles':['make','Writing subtitles for','Wrote subtitles for'],'video burn':['make','Adding subtitles to','Added subtitles to'],'blender look':['read','Looking at','Looked at'],'blender render':['make','Rendering','Rendered'],'blender export':['make','Exporting','Exported'],'blender run':['run','Running in Blender','Ran in Blender']};
+  const MEDIA={'page look':['read','Looking at','Looked at'],'page film':['make','Filming','Filmed'],'page pdf':['make','Making a PDF of','Made a PDF of'],'page picture':['make','Making a picture of','Made a picture of'],'video info':['read','Checking','Checked'],'video watch':['read','Watching','Watched'],'video pace':['read','Checking the pace of','Checked the pace of'],'video words':['read','Listening to','Listened to'],'video cut':['edit','Cutting','Cut'],'video silence':['edit','Cutting the silence from','Cut the silence from'],'video join':['make','Joining','Joined'],'video patch':['edit','Replacing a part of','Replaced a part of'],'video shrink':['make','Shrinking','Shrank'],'video subtitles':['make','Writing subtitles for','Wrote subtitles for'],'video burn':['make','Adding subtitles to','Added subtitles to'],'blender look':['read','Looking at','Looked at'],'blender render':['make','Rendering','Rendered'],'blender export':['make','Exporting','Exported'],'blender run':['run','Running in Blender','Ran in Blender']};
   function media(s){
     const t=String(s.text||''),named=/(^|__)media_tools$/.test(s.tool||'');let w;
     if(named)w=[...(t.split('"args":')[1]||'').matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(m=>m[1].replace(/\\(.)/g,'$1'));
@@ -223,10 +234,51 @@
   // Rows far from view are dropped and built again later, so what was opened is remembered by message.
   const opened=new Set(),remember=(key,on)=>on?opened.add(key):opened.delete(key);
   // Replaces only what differs, from the first changed block on: a long streaming reply keeps the part already written.
-  function patch(el,html){
+  // Keep completed Markdown blocks in place while more tokens arrive. A
+  // blank line inside a fence, a display formula or a list is not a boundary.
+  const streamCache=new WeakMap();
+  function boundary(text){
+    if(text.length<480)return 0;
+    let at=0,cut=0,fence=0,math='',blank=false;
+    for(let end;(end=text.indexOf('\n',at))>=0;at=end+1){
+      const line=text.slice(at,end).trim();
+      if(fence){if(line.startsWith('`'.repeat(fence)))fence=0;continue}
+      if(math){if(line.endsWith(math))math='';continue}
+      if(!line){blank=true;continue}
+      if(blank&&!/^(?:[-*]|\d+[.)])\s/.test(line))cut=at;
+      blank=false;
+      const match=/^(`{3,})/.exec(line);
+      if(match)fence=match[1].length;
+      else if(line.startsWith('$$')||line.startsWith('\\[')){
+        const close=line.startsWith('$$')?'$$':'\\]';
+        if(!line.slice(2).endsWith(close))math=close;
+      }
+    }
+    return cut;
+  }
+  function streamMarkdown(el,text,render){
+    let state=streamCache.get(el);
+    if(!state||!text.startsWith(state.prefix)||state.last&&state.last.parentNode!==el){
+      state={prefix:'',count:0,last:null};streamCache.set(el,state);
+    }
+    if(state.text===text&&el.hasChildNodes())return;
+    state.text=text;
+    let tail=text.slice(state.prefix.length);
+    const cut=boundary(tail);
+    if(cut){
+      // Only the suffix changes. Parse completed blocks once and leave
+      // existing nodes (and selections inside them) untouched.
+      const head=tail.slice(0,cut);
+      patch(el,render(head),state.count);
+      state.count=el.childNodes.length;state.last=el.lastChild;
+      state.prefix+=head;tail=tail.slice(cut);
+    }
+    patch(el,render(tail),state.count);
+  }
+  function patch(el,html,from=0){
     const t=document.createElement('template');t.innerHTML=html;const want=[...t.content.childNodes];
-    let i=0;while(i<want.length&&el.childNodes[i]?.isEqualNode(want[i]))i++;
-    while(el.childNodes.length>i)el.lastChild.remove();
+    let i=0;while(i<want.length&&el.childNodes[from+i]?.isEqualNode(want[i]))i++;
+    while(el.childNodes.length>from+i)el.lastChild.remove();
     el.append(...want.slice(i));
   }
   // brief: a card in the Work tab shows the steps only. The thinking is in the chat.
@@ -317,7 +369,7 @@
   function paintRow(r,force){
     const m=r._m,t=r._t,mine=m.who==='you',note=!mine&&(m.who==='tandem'||!m.provider);
     const names=new Map(people(t).map(x=>[x.id,x.label])),planner=t.mode==='team'&&names.get(t.team?.planner);
-    const to=note?'':mine?((m.to||[]).map(id=>names.get(id)).filter(Boolean).join(', ')||planner||(t.type==='group'?'Everyone':names.values().next().value||'')):m.dir||(t.type==='group'?'Everyone':'You');
+    const to=note?'':mine?((m.to||[]).map(id=>names.get(id)).filter(Boolean).join(', ')||planner||(t.type==='group'?'Everyone':t.msgs.find(x=>x.replyTo===m.id&&x.provider)?.label||names.values().next().value||'')):m.dir||(t.type==='group'?'Everyone':'You');
     const last=m.streaming&&Array.isArray(m.steps)?m.steps.at(-1):null,files=!m.streaming&&Array.isArray(m.files)?m.files:[];
     const sig=[me(),m.streaming,m.text,wrong(m),m.note,m.time,m.label,m.role,m.undone,to,last&&last.id+last.ok+last.text,m.steps?.length,files.length,m.task?.title,m.task?.details].join('\u0001');
     if(!force&&r._sig===sig)return;r._sig=sig;
@@ -328,9 +380,10 @@
     const v=m.role==='auditor'?verdict(m.text):'',vb=$('.tvVerdict',h);vb.hidden=!v;flag(vb,'v',v);put(vb,v==='pass'?'✓ Passed':v==='fix'?'Needs fixes':'');
     const say=$('.tvBubble',r),body=$('.md',say),text=String(m.text||'');
     when(body,[text,wrong(m),!!m.streaming].join('\u0001'),()=>{
-      if(text)patch(body,(window.tandemTabs?.hue||((t,h)=>h))(t,mine?esc(text).replace(/\n/g,'<br>'):md(pretty(text,!m.streaming))));
+      if(text&&m.streaming&&!mine)streamMarkdown(body,pretty(text,false),part=>window.tandemTabs?.hue(t,md(part))??md(part));
+      else if(text)patch(body,(window.tandemTabs?.hue||((t,h)=>h))(t,mine?esc(text).replace(/\n/g,'<br>'):md(pretty(text,!m.streaming))));
       else body.replaceChildren();
-      if(m.error)body.append(make('p','tvErr',wrong(m)));
+      if(m.error){const p=make('p','tvErr',m.stats==='Paused'?'Paused':wrong(m));if(m.error==='Stopped')p.style.color='var(--tv-dim)';body.append(p)}
     });
     body.hidden=!text&&!m.error;
     const live=$('.tvLive',say);live.hidden=!m.streaming;
@@ -349,7 +402,7 @@
       paintRow(r);keep.add(m.id);want.push(r);
     }
     for(const id of rows.keys())if(!keep.has(id))rows.delete(id);
-    if(!want.length)want.push(el._dock.empty||=make('p','tvEmpty','In Split view, replies from all models appear here in order.'));
+    if(!want.length)want.push(el._dock.empty||=make('p','tvEmpty','Replies from all models appear here in order.'));
     arrange(el,want);
   }
   // ---------- the Work tab: every model in the chat as a card, with what it is doing right now ----------
@@ -432,7 +485,7 @@
     const ico=ctx.badge?.(m)||'';when($('.tvIco',c),ico,()=>{$('.tvIco',c).innerHTML=ico});{const l=String(m.label||''),k=l.lastIndexOf(' · ');put($('.tvOpen b',c),k<0?'Summary':l.slice(0,k));put($('small',c),'by '+l.slice(k<0?0:k+3))}put($('time',c),hhmm(m.time));
     $('.tvOpen',c).setAttribute('aria-expanded',String(!shut));$('.tvOpen',c).title=shut?'Show the summary':'Hide the summary';
     const live=$('.tvNow',c);live.hidden=!m.streaming||!!m.text;put($('span',live),'Reading the answers…');
-    const body=$('.md',c);body.hidden=shut||!m.text;when(body,m.text+'|'+!!m.streaming,()=>patch(body,md(pretty(m.text||'',!m.streaming))));
+    const body=$('.md',c);body.hidden=shut||!m.text;when(body,m.text+'|'+!!m.streaming,()=>m.streaming?streamMarkdown(body,pretty(m.text||'',false),md):patch(body,md(pretty(m.text||'',true))));
     const i=(t.msgs||[]).indexOf(m),from=(t.msgs||[]).slice(0,i).findLastIndex(x=>x.who==='you'),last=new Map();for(const x of (t.msgs||[]).slice(from+1,i))if(x.text&&!x.event&&x.who!=='tandem')last.set(x.who,x);
     const tw=[...last.values()];when($('.tvTwigs',c),JSON.stringify([shut,tw.map(x=>[x.id,x.label,x.text.length])]),()=>{$('.tvTwigs',c).hidden=shut;$('.tvTwigs',c).replaceChildren(...tw.map(x=>{const r=make('button','tvTwig');r.type='button';r.dataset.msg=x.id;r.title='Go to this answer';r.innerHTML='<b></b><span></span>';put($('b',r),x.label);put($('span',r),one(x.text).replace(/[#*_`>]+/g,'').slice(0,120));const k=window.tandemAI?.of(x);if(k)r.style.setProperty('--ai',k.rgb);return r}))});
     requestAnimationFrame(()=>{const box=$('.tvSumBox',c);if(c.isConnected)c.style.setProperty('--trunk',box.offsetTop+21+'px')});
@@ -459,8 +512,8 @@
       put($('header b',c),p.label);
       {const x=$('.tvTools',c),h=t.mode!=='team'&&ctx.edit?(ctx.edit.ring(p)+'<button type="button" class="cxNick" title="'+(p.job?'Role: '+esc(p.job.slice(0,200)):'Give it a nickname and a role')+'" aria-label="Name and role"'+(p.job?' data-job':'')+'><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 13l.700-3L10.500 3.200l2.300 2.300L6 12.300z"/></svg></button>'):'';when(x,h,()=>{x.innerHTML=h});c._nick=()=>ctx.edit?.nick(p.id)}
       const names=team.names||{},r=t.mode!=='team'?'':step?step.name:roleOf(t,m||{})||[names.planner||'Orchestrator',names.builder||'Worker',names.auditor||'Auditor'][rank(p)],role=$('.tvRole',c);role.hidden=!r;put(role,r);
-      const state=live?'now':!m?'todo':m.error?'failed':'ok';flag(c,'s',state);flag($('.tvNow',c),'s',state);
-      put($('.tvNow span',c),live?last&&last.ok===undefined?cap((window.tandemAI?.tool(m,kind(last)[0],true)||phrase(last,true))+' '+short(last),110):m.note||(m.text?cap((window.tandemTabs?.doing?.(m)||'is writing…').replace(/^is /,'')):window.tandemAI?.verb(m)||'Thinking'):!m?busy?'Waiting for its turn':'Ready':m.error?cap(wrong(m),140):steps.length?'Finished · '+steps.length+(steps.length===1?' step':' steps'):'Answered');
+      const state=live?'now':!m||m.error==='Stopped'?'todo':m.error?'failed':'ok';flag(c,'s',state);flag($('.tvNow',c),'s',state);
+      put($('.tvNow span',c),live?last&&last.ok===undefined?cap((window.tandemAI?.tool(m,kind(last)[0],true)||phrase(last,true))+' '+short(last),110):m.note||(m.text?cap((window.tandemTabs?.doing?.(m)||'is writing…').replace(/^is /,'')):window.tandemAI?.verb(m)||'Thinking'):!m?busy?'Waiting for its turn':'Ready':m.stats==='Paused'?'Paused':m.error?cap(wrong(m),140):steps.length?'Finished · '+steps.length+(steps.length===1?' step':' steps'):'Answered');
       put($('time',c),live?mins(Date.now()-m.time):m?hhmm(m.time):'');
       const task=$('.tvTask',c);task.hidden=!m?.task;if(m?.task)put(task,'Task '+(m.task.n||1)+(m.task.of?' of '+m.task.of:'')+': '+one(m.task.title));
       // The end of what it is writing, so a model without tools still shows progress.
@@ -475,5 +528,5 @@
     const wide=b.wide||=(()=>{const w=make('button','tvWide');w.type='button';w.onclick=()=>window.tandemDockFull?.();return w})();if(b.pipe.firstChild&&wide.parentNode!==b.pipe.firstChild)b.pipe.firstChild.append(wide);
     const isFull=!!el.closest('.dockFull');put(wide,isFull?'Back to chat':'Full board');wide.setAttribute('aria-pressed',String(isFull));
   }
-  window.teamView={parseTasks,wave,verdict,pretty,pipe,work,dock,board,patch,phrase:s=>'is '+phrase(s,true).replace(/^./,c=>c.toLowerCase())+' '+short(s).slice(0,60)};
+  window.teamView={parseTasks,wave,verdict,pretty,pipe,work,dock,board,patch,streamMarkdown,phrase:s=>'is '+phrase(s,true).replace(/^./,c=>c.toLowerCase())+' '+short(s).slice(0,60)};
 })();

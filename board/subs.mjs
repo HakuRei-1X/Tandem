@@ -1,15 +1,15 @@
 import {bare,noHits} from './shellwords.mjs';
 // What subagents do, from any program that reports it: who asked, what for, every message and step, and how it ended.
-// One view per subagent: {id,from,target,name,prompt,state,start,end,log:[{say}|{id,tool,text,ok}],result,can}
+// One view per subagent: {id,chat,from,target,name,prompt,state,start,end,log:[{say}|{id,tool,text,ok}],result,can}
 const one=(s,n)=>String(s??'').replace(/\s+/g,' ').trim().slice(0,n);
 const MOST=120;
 // show(view) sends a changed one to the screen. Many quick changes go out together.
-export function createSubs(from,show){
+export function createSubs(from,show,chat=''){
   const all=new Map(),late=new Map();
   const put=(v,now)=>{if(now){clearTimeout(late.get(v.id));late.delete(v.id);return show(v)}if(!late.has(v.id))late.set(v.id,setTimeout(()=>{late.delete(v.id);show(v)},200))};
   const open=(id,o={})=>{
     let v=all.get(id);const fresh=!v;
-    if(fresh)all.set(id,v={id:'sub-'+id,from,target:from,native:true,name:'',prompt:'',state:'running',start:Date.now(),log:[],can:false});
+    if(fresh)all.set(id,v={id:'sub-'+id,chat:String(chat||'').slice(0,40),from,target:from,native:true,name:'',prompt:'',state:'running',start:Date.now(),log:[],can:false});
     if(o.name)v.name=one(o.name,80);if(o.prompt)v.prompt=String(o.prompt).slice(0,4000);if(o.can)v.can=true;
     put(v,fresh);return v;
   };

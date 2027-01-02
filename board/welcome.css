@@ -28,3 +28,6 @@
 #welcomeDlg .wlOther input{flex:1;min-width:0;height:32px;box-sizing:border-box;padding:0 10px;border:1px solid var(--line2);border-radius:var(--r,4px);background:#0003;color:var(--fg);font:13px var(--sans)}
 #connectDlg .cnMine .cnRow>i{flex:none;display:grid;width:22px;height:22px}#connectDlg .cnMine .cnRow>i svg{width:22px;height:22px}
 #connectDlg .cnWarn{margin:0 0 10px;padding:9px 12px;border-left:3px solid #e2b45c;background:rgba(226,180,92,.09);font:13px/1.5 var(--sans)}#connectDlg .cnWarn a{color:inherit;text-decoration:underline;white-space:nowrap}
+/* Every API provider by name, under its row. */
+#welcomeDlg li:has(.wlClouds){flex-wrap:wrap}.wlClouds{flex:0 0 100%;display:flex;flex-wrap:wrap;gap:6px;padding:2px 0 10px 20px;box-sizing:border-box}.wlClouds:empty{display:none}
+#welcomeDlg .wlClouds button{height:26px;padding:0 9px;font-size:12px}#welcomeDlg .wlClouds button.on{border-color:rgb(var(--acc));color:rgb(var(--acc))}
