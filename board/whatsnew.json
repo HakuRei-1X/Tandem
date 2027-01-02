@@ -92,6 +92,7 @@
     "Blender for models: a close look at one object, four moments of an animation in one picture, and scripts that fit your version.",
     "Usage limits update by themselves for Claude and Codex, also when you only use chats in Tandem.",
     "Teams: everyone who builds at the same time gets the same agreement on names and formats, so their parts fit and the work goes faster.",
-    "If the window crashes, it opens again by itself, and a slow first start gets more time."
+    "If the window crashes, it opens again by itself, and a slow first start gets more time.",
+    "Every model has its own moving mark while it starts and thinks."
   ]
 }
